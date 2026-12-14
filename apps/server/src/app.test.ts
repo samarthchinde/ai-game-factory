@@ -1,5 +1,9 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { getTemplateById } from '@ai-game-factory/gdl';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildApp } from './app.js';
+import { buildApp, buildGamesApp } from './app.js';
 import { loadConfig } from './config.js';
 import { openDatabase, type SqliteDb } from './db/connection.js';
 import { runMigrations } from './db/migrate.js';
@@ -171,6 +175,77 @@ describe('apps/server', () => {
       expect(() =>
         db.prepare('UPDATE versions SET spec_json = ? WHERE id = ?').run('{"title":"hacked"}', v1.id),
       ).toThrow(/immutable/);
+    });
+  });
+
+  describe('build & play serving', () => {
+    const tempDirs: string[] = [];
+
+    afterEach(() => {
+      while (tempDirs.length > 0) {
+        const d = tempDirs.pop();
+        if (d && fs.existsSync(d)) {
+          fs.rmSync(d, { recursive: true, force: true });
+        }
+      }
+    });
+
+    it('builds a version via API, serves it on gamesApp with security headers, and blocks path traversal', async () => {
+      const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gf-server-build-'));
+      tempDirs.push(dataDir);
+
+      const db = createMemoryDb();
+      const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', DATA_DIR: dataDir });
+      const app = buildApp(config, { db });
+      const gamesApp = buildGamesApp(config);
+
+      const projectRepo = new SqliteProjectRepository(db);
+      const versionRepo = new SqliteVersionRepository(db);
+      const tpl = getTemplateById('quiz')!;
+
+      const project = projectRepo.create({
+        name: 'Quiz Build Test',
+        prompt: 'Test build',
+      });
+      versionRepo.create({
+        projectId: project.id,
+        specJson: JSON.stringify(tpl.spec),
+        source: 'template',
+      });
+
+      const buildRes = await app.inject({
+        method: 'POST',
+        url: `/api/projects/${project.id}/versions/1/build`,
+      });
+      expect(buildRes.statusCode).toBe(201);
+      const buildBody = buildRes.json() as { hash: string; playUrl: string; files: string[] };
+      expect(buildBody.hash).toBeTruthy();
+      expect(buildBody.playUrl).toContain(`/play/${project.id}/1/`);
+      expect(buildBody.files).toContain('index.html');
+
+      const playRes = await gamesApp.inject({
+        method: 'GET',
+        url: `/play/${project.id}/1/`,
+      });
+      expect(playRes.statusCode).toBe(200);
+      expect(playRes.headers['content-security-policy']).toContain("default-src 'none'");
+      expect(playRes.headers['x-content-type-options']).toBe('nosniff');
+      expect(playRes.body).toContain('runtime.js');
+
+      const traversal1 = await gamesApp.inject({
+        method: 'GET',
+        url: `/play/${project.id}/1/..%2f..%2ffactory.db`,
+      });
+      expect(traversal1.statusCode).toBe(403);
+
+      const traversal2 = await gamesApp.inject({
+        method: 'GET',
+        url: `/play/${project.id}/1/../../secret.txt`,
+      });
+      expect([403, 404]).toContain(traversal2.statusCode);
+
+      await gamesApp.close();
+      await app.close();
     });
   });
 });

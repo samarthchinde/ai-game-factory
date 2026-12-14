@@ -86,6 +86,17 @@ export class SqliteVersionRepository implements VersionRepository {
     return row ? mapVersion(row) : null;
   }
 
+  getByProjectAndNumber(projectId: string, number: number): Version | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, project_id, number, spec_json, parent_version_id, source, listing_json, created_at
+         FROM versions WHERE project_id = ? AND number = ?`,
+      )
+      .get(projectId, number) as VersionRow | undefined;
+
+    return row ? mapVersion(row) : null;
+  }
+
   listByProject(projectId: string): Version[] {
     const rows = this.db
       .prepare(
