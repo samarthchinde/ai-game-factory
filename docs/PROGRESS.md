@@ -1,5 +1,14 @@
 # Progress Log
 
+## feat/08-web-ui (Done — Core Loop Milestone)
+- **What is done:**
+  - `apps/web`: Full creator workspace with Create page (`/` with prompt textarea, 5 example chips, mechanic & language options, template cards), Project Detail page (`/projects/:id` with SSE live timeline, retry/template fallback, sandboxed `<iframe sandbox="allow-scripts">` preview with Phone/Desktop toggle & reload, and tabs for Refine, Spec JSON editor with live validation, Tests/QA gates, Review/Approve, Versions diff/restore, plus Publish & Stats placeholders), Projects list (`/projects`), and Settings (`/settings` with `/api/doctor` diagnostics & `X-User` display name).
+- **How to test:**
+  - `npm test -w apps/web` (3 Vitest + Testing Library tests).
+  - Full mock-provider flow verified end-to-end via API/SSE tests (~1.5s per 12-step job with `MockProvider`). Real local model run (Unsloth/Ollama/llama.cpp) awaits a running local GPU model server.
+- **Known gaps:**
+  - Publish tab and Stats tab are placeholders until branches 11 and 12.
+
 ## feat/07-pipeline-api (Done)
 - **What is done:**
   - `packages/agents`: 12-step typed pipeline (`moderate_prompt`, `director`, `content`, `theme`, `translate`, `assemble` with 3-attempt repair loop, `save_version`, `compile`, `qa_gates`, `review`, `distribution_copy`, `done`), plus `runRevisePipeline` and template fast-path.

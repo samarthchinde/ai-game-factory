@@ -5,6 +5,108 @@ export interface HealthResponse {
   db: string;
 }
 
+export interface TemplateSummary {
+  id: string;
+  name: string;
+  description: string;
+  mechanic: string;
+  locales: string[];
+}
+
+export interface ProjectItem {
+  id: string;
+  name: string;
+  prompt: string;
+  status: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VersionItem {
+  id: string;
+  projectId: string;
+  number: number;
+  specJson: string;
+  parentVersionId: string | null;
+  source: string;
+  listingJson: string | null;
+  createdAt: string;
+}
+
+export interface QAGateItem {
+  id: string;
+  name: string;
+  status: string;
+  durationMs: number;
+  details: string;
+}
+
+export interface QAReportRecord {
+  id: string;
+  buildId: string;
+  passed: boolean;
+  report: {
+    passed: boolean;
+    gates: QAGateItem[];
+    metrics: { loadMs: number | null; fps: number | null; sizeBytes: number };
+  };
+  createdAt: string;
+}
+
+export interface ReviewItem {
+  id: string;
+  versionId: string;
+  decision: string;
+  notes: string | null;
+  reviewer: string;
+  createdAt: string;
+}
+
+export interface JobItem {
+  id: string;
+  projectId: string;
+  kind: string;
+  status: string;
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface JobStepItem {
+  id: string;
+  jobId: string;
+  name: string;
+  status: string;
+  attempts: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+  detailJson: string | null;
+}
+
+export interface ProjectDetailResponse {
+  project: ProjectItem;
+  versions: VersionItem[];
+  latestVersion: VersionItem | null;
+  latestBuild: { id: string; hash: string; sizeBytes: number } | null;
+  latestQa: QAReportRecord | null;
+  reviews: ReviewItem[];
+  jobs: JobItem[];
+  playUrl: string | null;
+}
+
+export interface DoctorResponse {
+  provider: string;
+  mainModel: string;
+  reviewModel: string;
+  reviewerIndependent: boolean;
+  llmReachable: boolean;
+  availableModels: string[];
+  llmError: string | null;
+  playwrightInstalled: boolean;
+  qaBrowser: string;
+}
+
 export function getApiBaseUrl(): string {
   const configured = import.meta.env.VITE_API_BASE_URL;
   if (typeof configured === 'string' && configured.trim().length > 0) {
@@ -13,14 +115,120 @@ export function getApiBaseUrl(): string {
   return 'http://localhost:8787';
 }
 
-export async function fetchHealth(baseUrl: string = getApiBaseUrl()): Promise<HealthResponse> {
-  const res = await fetch(`${baseUrl}/api/health`, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) {
-    throw new Error(`Health check failed with status ${res.status}`);
+export function getUserName(): string {
+  try {
+    return globalThis.localStorage?.getItem('gf_user_name') || 'local';
+  } catch {
+    return 'local';
   }
-  return (await res.json()) as HealthResponse;
 }
 
+export function setUserName(name: string): void {
+  try {
+    globalThis.localStorage?.setItem('gf_user_name', name.trim() || 'local');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  headers.set('Accept', 'application/json');
+  headers.set('X-User', getUserName());
+  if (init?.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const res = await fetch(`${getApiBaseUrl()}${path}`, {
+    ...init,
+    headers,
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const errMsg =
+      (body as { error?: { message?: string } })?.error?.message ??
+      `Request failed with HTTP ${res.status}`;
+    throw new Error(errMsg);
+  }
+  return body as T;
+}
+
+export async function fetchHealth(): Promise<HealthResponse> {
+  return apiRequest<HealthResponse>('/api/health');
+}
+
+export async function fetchTemplates(): Promise<{ templates: TemplateSummary[] }> {
+  return apiRequest<{ templates: TemplateSummary[] }>('/api/templates');
+}
+
+export async function fetchProjects(): Promise<{ items: ProjectItem[]; total: number }> {
+  return apiRequest<{ items: ProjectItem[]; total: number }>('/api/projects?limit=50&offset=0');
+}
+
+export async function fetchProjectDetail(id: string): Promise<ProjectDetailResponse> {
+  return apiRequest<ProjectDetailResponse>(`/api/projects/${encodeURIComponent(id)}`);
+}
+
+export async function createProject(payload: {
+  prompt?: string;
+  templateId?: string;
+  options?: { mechanic?: string; locales?: string[] };
+}): Promise<{ project: ProjectItem; jobId: string }> {
+  return apiRequest<{ project: ProjectItem; jobId: string }>('/api/projects', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function reviseProject(
+  projectId: string,
+  instruction: string,
+  fromVersion?: number,
+): Promise<{ jobId: string }> {
+  return apiRequest<{ jobId: string }>(`/api/projects/${encodeURIComponent(projectId)}/revise`, {
+    method: 'POST',
+    body: JSON.stringify({ instruction, fromVersion }),
+  });
+}
+
+export async function patchVersionSpec(
+  projectId: string,
+  versionNumber: number,
+  spec: unknown,
+): Promise<{ version: VersionItem; playUrl: string }> {
+  return apiRequest<{ version: VersionItem; playUrl: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}/versions/${versionNumber}/spec`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ spec }),
+    },
+  );
+}
+
+export async function submitReview(
+  projectId: string,
+  versionNumber: number,
+  payload: { decision: 'approve' | 'changes_requested'; notes: string; reviewer: string },
+): Promise<{ review: ReviewItem; project: ProjectItem }> {
+  return apiRequest<{ review: ReviewItem; project: ProjectItem }>(
+    `/api/projects/${encodeURIComponent(projectId)}/versions/${versionNumber}/review`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function fetchJob(jobId: string): Promise<{ job: JobItem; steps: JobStepItem[] }> {
+  return apiRequest<{ job: JobItem; steps: JobStepItem[] }>(`/api/jobs/${encodeURIComponent(jobId)}`);
+}
+
+export async function retryJob(jobId: string): Promise<{ jobId: string }> {
+  return apiRequest<{ jobId: string }>(`/api/jobs/${encodeURIComponent(jobId)}/retry`, {
+    method: 'POST',
+  });
+}
+
+export async function fetchDoctor(): Promise<DoctorResponse> {
+  return apiRequest<DoctorResponse>('/api/doctor');
+}
