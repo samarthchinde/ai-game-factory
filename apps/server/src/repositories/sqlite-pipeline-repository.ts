@@ -428,5 +428,163 @@ export class SqlitePipelineRepository {
       createdAt: row.created_at,
     };
   }
+
+  insertEventsBatch(
+    events: Array<{
+      versionId: string;
+      name: string;
+      sessionId: string;
+      platform: string;
+      locale?: string;
+      device?: string;
+      ts: string;
+      props?: Record<string, unknown>;
+    }>,
+  ): { accepted: number; ignored: number } {
+    let accepted = 0;
+    let ignored = 0;
+    const findVersion = this.db.prepare('SELECT id, project_id FROM versions WHERE id = ?');
+    const insert = this.db.prepare(
+      `INSERT INTO events (id, project_id, version_id, name, session_id, platform, locale, device, ts, props_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+
+    const tx = this.db.transaction(() => {
+      for (const evt of events) {
+        const v = findVersion.get(evt.versionId) as { id: string; project_id: string } | undefined;
+        if (!v) {
+          ignored += 1;
+          continue;
+        }
+        insert.run(
+          crypto.randomUUID(),
+          v.project_id,
+          v.id,
+          evt.name,
+          evt.sessionId,
+          evt.platform,
+          evt.locale ?? null,
+          evt.device ?? null,
+          evt.ts,
+          evt.props ? JSON.stringify(evt.props) : null,
+        );
+        accepted += 1;
+      }
+    });
+    tx();
+    return { accepted, ignored };
+  }
+
+  getProjectStats(projectId: string, includePreview = false) {
+    const rows = this.db
+      .prepare(
+        `SELECT name, session_id, platform, locale, device, ts, props_json
+         FROM events WHERE project_id = ? ORDER BY ts ASC`,
+      )
+      .all(projectId) as Array<{
+      name: string;
+      session_id: string;
+      platform: string;
+      locale: string | null;
+      device: string | null;
+      ts: string;
+      props_json: string | null;
+    }>;
+
+    const filtered = includePreview ? rows : rows.filter((r) => r.platform !== 'preview');
+    const plays = filtered.filter((r) => r.name === 'game_started').length;
+    const completions = filtered.filter((r) => r.name === 'game_finished').length;
+    const replays = filtered.filter((r) => r.name === 'game_replayed').length;
+    const pauses = filtered.filter((r) => r.name === 'game_paused').length;
+
+    const completionRate = plays > 0 ? completions / plays : 0;
+    const replayRate = plays > 0 ? replays / plays : 0;
+    const pauseRate = plays > 0 ? pauses / plays : 0;
+
+    let scoreSum = 0;
+    let scoreCount = 0;
+    const sessionTimes = new Map<string, { min: number; max: number }>();
+    const byPlatform: Record<string, number> = {};
+    const byLocale: Record<string, number> = {};
+    const byDevice: Record<string, number> = {};
+    const dailyMap = new Map<string, { plays: number; completions: number }>();
+
+    for (const r of filtered) {
+      const ms = Date.parse(r.ts);
+      if (Number.isFinite(ms)) {
+        const cur = sessionTimes.get(r.session_id) ?? { min: ms, max: ms };
+        cur.min = Math.min(cur.min, ms);
+        cur.max = Math.max(cur.max, ms);
+        sessionTimes.set(r.session_id, cur);
+      }
+
+      if (r.name === 'game_started') {
+        byPlatform[r.platform] = (byPlatform[r.platform] ?? 0) + 1;
+        const loc = r.locale || 'unknown';
+        byLocale[loc] = (byLocale[loc] ?? 0) + 1;
+        const dev = r.device || 'unknown';
+        byDevice[dev] = (byDevice[dev] ?? 0) + 1;
+      }
+
+      if (r.name === 'game_finished' && r.props_json) {
+        try {
+          const props = JSON.parse(r.props_json) as { score?: number };
+          if (typeof props.score === 'number') {
+            scoreSum += props.score;
+            scoreCount += 1;
+          }
+        } catch {
+          // ignore invalid props
+        }
+      }
+
+      const day = r.ts.slice(0, 10);
+      const dayEntry = dailyMap.get(day) ?? { plays: 0, completions: 0 };
+      if (r.name === 'game_started') dayEntry.plays += 1;
+      if (r.name === 'game_finished') dayEntry.completions += 1;
+      dailyMap.set(day, dayEntry);
+    }
+
+    let durSum = 0;
+    for (const s of sessionTimes.values()) {
+      durSum += Math.max(0, (s.max - s.min) / 1000);
+    }
+    const averageSessionDurationSeconds =
+      sessionTimes.size > 0 ? Math.round(durSum / sessionTimes.size) : 0;
+    const averageScore = scoreCount > 0 ? Math.round(scoreSum / scoreCount) : 0;
+
+    const insights: string[] = [];
+    if (plays >= 3 && completionRate < 0.4) {
+      insights.push('Players quit early: shorten the game or reduce time pressure.');
+    }
+    if (plays >= 3 && pauseRate > 0.3) {
+      insights.push('High pause rate detected: check pacing or mobile ergonomics.');
+    }
+    if (plays >= 3 && replayRate >= 0.25) {
+      insights.push('Strong replay rate: players are coming back for higher scores.');
+    }
+    if (plays === 0) {
+      insights.push('No non-preview plays recorded yet. Share the game link to collect player data.');
+    }
+
+    const dailySeries = Array.from(dailyMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, counts]) => ({ date, ...counts }));
+
+    return {
+      plays,
+      completions,
+      completionRate,
+      replayRate,
+      pauseRate,
+      averageSessionDurationSeconds,
+      averageScore,
+      byPlatform,
+      byLocale,
+      byDevice,
+      dailySeries,
+      insights,
+    };
+  }
 }
 

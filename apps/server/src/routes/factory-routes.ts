@@ -65,6 +65,32 @@ const exportSchema = z.object({
   overrideReason: z.string().trim().max(500).optional(),
 });
 
+const eventsBatchSchema = z.object({
+  events: z
+    .array(
+      z.object({
+        versionId: z.string().min(1).max(120),
+        name: z.enum([
+          'game_started',
+          'level_started',
+          'level_completed',
+          'game_finished',
+          'game_replayed',
+          'game_paused',
+          'game_resumed',
+        ]),
+        sessionId: z.string().min(1).max(120),
+        platform: z.string().min(1).max(40).default('web'),
+        locale: z.string().max(16).optional(),
+        device: z.string().max(40).optional(),
+        ts: z.string().min(1).max(64),
+        props: z.record(z.unknown()).optional(),
+      }),
+    )
+    .min(1)
+    .max(50),
+});
+
 export interface FactoryRouteDeps {
   config: AppConfig;
   projects: SqliteProjectRepository;
@@ -560,6 +586,26 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     return reply.send(
       `<!doctype html><html><head><meta charset="utf-8"><title>Parivestra Game Portal</title></head><body style="font-family:sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem"><h1>Parivestra Game Portal</h1><ul>${itemsHtml || '<li>No approved games yet.</li>'}</ul></body></html>`,
     );
+  });
+
+  app.post('/api/events', { bodyLimit: 64 * 1024 }, async (req, reply) => {
+    const parsed = eventsBatchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Invalid events batch', parsed.error.issues);
+    }
+    const result = pipelineRepo.insertEventsBatch(parsed.data.events);
+    return reply.status(202).send(result);
+  });
+
+  app.get('/api/projects/:id/stats', async (req) => {
+    const { id } = req.params as { id: string };
+    const project = projects.getById(id);
+    if (!project) {
+      throw new AppError(404, 'PROJECT_NOT_FOUND', `Project "${id}" not found`);
+    }
+    const query = req.query as { includePreview?: string };
+    const includePreview = query.includePreview === 'true';
+    return pipelineRepo.getProjectStats(id, includePreview);
   });
 }
 

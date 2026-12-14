@@ -5,6 +5,7 @@ import {
   fetchExportTargets,
   fetchJob,
   fetchProjectDetail,
+  fetchProjectStats,
   fetchVersionExports,
   getApiBaseUrl,
   getUserName,
@@ -17,6 +18,7 @@ import {
   type JobItem,
   type JobStepItem,
   type ProjectDetailResponse,
+  type ProjectStatsResponse,
   type VersionItem,
 } from '../api.js';
 
@@ -90,6 +92,9 @@ export function ProjectDetailPage() {
   const [exportError, setExportError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  // Stats tab
+  const [stats, setStats] = useState<ProjectStatsResponse | null>(null);
+
   const loadDetail = useCallback(async () => {
     if (!id) return;
     try {
@@ -124,6 +129,13 @@ export function ProjectDetailPage() {
       .then((res) => setExportsList(res.exports))
       .catch(() => undefined);
   }, [id, detail, selectedVersionNum]);
+
+  useEffect(() => {
+    if (!id || activeTab !== 'stats') return;
+    fetchProjectStats(id)
+      .then((res) => setStats(res))
+      .catch(() => undefined);
+  }, [id, activeTab]);
 
   // SSE subscription for active job
   useEffect(() => {
@@ -759,7 +771,70 @@ export function ProjectDetailPage() {
 
         {activeTab === 'stats' && (
           <div className="tab-panel">
-            <p className="muted">Player analytics and insights will be enabled in Branch 12.</p>
+            {!stats ? (
+              <p className="muted">Loading stats...</p>
+            ) : (
+              <div className="stack-gap">
+                <div className="chip-row">
+                  <span className="step-chip">
+                    <strong>Plays:</strong> {stats.plays}
+                  </span>
+                  <span className="step-chip">
+                    <strong>Completions:</strong> {stats.completions}
+                  </span>
+                  <span className="step-chip">
+                    <strong>Completion Rate:</strong> {Math.round(stats.completionRate * 100)}%
+                  </span>
+                  <span className="step-chip">
+                    <strong>Replay Rate:</strong> {Math.round(stats.replayRate * 100)}%
+                  </span>
+                  <span className="step-chip">
+                    <strong>Avg Score:</strong> {stats.averageScore}
+                  </span>
+                  <span className="step-chip">
+                    <strong>Avg Duration:</strong> {stats.averageSessionDurationSeconds}s
+                  </span>
+                </div>
+
+                {stats.dailySeries.length > 0 && (
+                  <div>
+                    <strong>Daily Plays Sparkline</strong>
+                    <svg width="240" height="48" viewBox="0 0 240 48" aria-label="Daily plays sparkline">
+                      {(() => {
+                        const maxPlays = Math.max(1, ...stats.dailySeries.map((d) => d.plays));
+                        const pts = stats.dailySeries
+                          .map((d, idx) => {
+                            const x =
+                              stats.dailySeries.length === 1
+                                ? 120
+                                : (idx / (stats.dailySeries.length - 1)) * 220 + 10;
+                            const y = 42 - (d.plays / maxPlays) * 34;
+                            return `${x},${y}`;
+                          })
+                          .join(' ');
+                        return (
+                          <polyline
+                            fill="none"
+                            stroke="#ea580c"
+                            strokeWidth="2.5"
+                            points={pts}
+                          />
+                        );
+                      })()}
+                    </svg>
+                  </div>
+                )}
+
+                <div>
+                  <strong>Insights</strong>
+                  <ul className="small-text">
+                    {stats.insights.map((ins) => (
+                      <li key={ins}>{ins}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </section>

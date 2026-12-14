@@ -1,5 +1,14 @@
 # Progress Log
 
+## feat/12-analytics (Done)
+- **What is done:**
+  - `apps/server`: Added `POST /api/events` (size-capped, Zod-validated batch of 1..50 anonymous events, ignores unknown versions, CORS allows `GAMES_PORT` origin) and `GET /api/projects/:id/stats` (plays, completions, completion/replay/pause rates, average duration & score, platform/locale/device breakdown, daily series, rule-based insights, excluding `platform=preview` by default).
+  - `apps/web`: Implemented Stats tab with metric counters, SVG sparkline, and rule-based insights.
+- **How to test:**
+  - `npm test -w apps/server` (includes seeded-event analytics & preview-exclusion assertions).
+- **Known gaps:**
+  - None for v1 analytics.
+
 ## feat/11-publishing (Done)
 - **What is done:**
   - `packages/adapters`: Pure-JS ZIP export (`jszip`) for all 8 targets (`portal`, `web`, `itch.io`, `telegram` with `ready()`/`expand()`/`BOTFATHER_SETUP.md`, `discord` scaffold-only, `crazygames`/`poki`/`youtube-playables` submission kits), plus `rightsCheck()` with Poki exclusivity warning.
