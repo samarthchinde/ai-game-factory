@@ -232,3 +232,48 @@ export async function retryJob(jobId: string): Promise<{ jobId: string }> {
 export async function fetchDoctor(): Promise<DoctorResponse> {
   return apiRequest<DoctorResponse>('/api/doctor');
 }
+
+export interface ExportTargetInfo {
+  id: string;
+  name: string;
+  status: string;
+  description: string;
+  deploySteps: string[];
+}
+
+export interface ExportItem {
+  id: string;
+  versionId: string;
+  target: string;
+  path: string;
+  status: string;
+  notesJson: string | null;
+  createdAt: string;
+}
+
+export async function fetchExportTargets(): Promise<{ targets: ExportTargetInfo[] }> {
+  return apiRequest<{ targets: ExportTargetInfo[] }>('/api/export-targets');
+}
+
+export async function fetchVersionExports(
+  projectId: string,
+  versionNumber: number,
+): Promise<{ exports: ExportItem[] }> {
+  return apiRequest<{ exports: ExportItem[] }>(
+    `/api/projects/${encodeURIComponent(projectId)}/versions/${versionNumber}/exports`,
+  );
+}
+
+export async function createVersionExports(
+  projectId: string,
+  versionNumber: number,
+  payload: { targets: string[]; rightsReviewed: boolean; overrideReason?: string },
+): Promise<{ exports: ExportItem[]; rightsNotes: Array<{ code: string; severity: string; message: string }> }> {
+  return apiRequest<{
+    exports: ExportItem[];
+    rightsNotes: Array<{ code: string; severity: string; message: string }>;
+  }>(`/api/projects/${encodeURIComponent(projectId)}/versions/${versionNumber}/exports`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}

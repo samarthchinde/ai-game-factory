@@ -40,6 +40,16 @@ export interface ReviewRecord {
   createdAt: string;
 }
 
+export interface ExportRecord {
+  id: string;
+  versionId: string;
+  target: string;
+  path: string;
+  status: string;
+  notesJson: string | null;
+  createdAt: string;
+}
+
 export class SqlitePipelineRepository {
   constructor(private readonly db: SqliteDb) {}
 
@@ -336,6 +346,87 @@ export class SqlitePipelineRepository {
         .prepare('UPDATE projects SET status = ?, updated_at = ? WHERE id = ?')
         .run(patch.status, now, projectId);
     }
+  }
+
+  saveExport(input: {
+    versionId: string;
+    target: string;
+    path: string;
+    status: string;
+    notesJson?: string | null;
+  }): ExportRecord {
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO exports (id, version_id, target, path, status, notes_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, input.versionId, input.target, input.path, input.status, input.notesJson ?? null, now);
+    return {
+      id,
+      versionId: input.versionId,
+      target: input.target,
+      path: input.path,
+      status: input.status,
+      notesJson: input.notesJson ?? null,
+      createdAt: now,
+    };
+  }
+
+  listExportsByVersionId(versionId: string): ExportRecord[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, version_id, target, path, status, notes_json, created_at
+         FROM exports WHERE version_id = ? ORDER BY created_at DESC`,
+      )
+      .all(versionId) as Array<{
+      id: string;
+      version_id: string;
+      target: string;
+      path: string;
+      status: string;
+      notes_json: string | null;
+      created_at: string;
+    }>;
+    return rows.map((r) => ({
+      id: r.id,
+      versionId: r.version_id,
+      target: r.target,
+      path: r.path,
+      status: r.status,
+      notesJson: r.notes_json,
+      createdAt: r.created_at,
+    }));
+  }
+
+  getExportById(id: string): ExportRecord | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, version_id, target, path, status, notes_json, created_at
+         FROM exports WHERE id = ?`,
+      )
+      .get(id) as
+      | {
+          id: string;
+          version_id: string;
+          target: string;
+          path: string;
+          status: string;
+          notes_json: string | null;
+          created_at: string;
+        }
+      | undefined;
+    if (!row) return null;
+    return {
+      id: row.id,
+      versionId: row.version_id,
+      target: row.target,
+      path: row.path,
+      status: row.status,
+      notesJson: row.notes_json,
+      createdAt: row.created_at,
+    };
   }
 }
 

@@ -351,6 +351,14 @@ describe('apps/server', () => {
       expect(patchRes.statusCode).toBe(201);
       expect((patchRes.json() as { version: { number: number } }).version.number).toBe(3);
 
+      // Export is blocked before human approval
+      const blockedExport = await app.inject({
+        method: 'POST',
+        url: `/api/projects/${project.id}/versions/3/exports`,
+        payload: { targets: ['itch.io'], rightsReviewed: true },
+      });
+      expect(blockedExport.statusCode).toBe(403);
+
       // Human approve v3
       const approveRes = await app.inject({
         method: 'POST',
@@ -359,6 +367,37 @@ describe('apps/server', () => {
       });
       expect(approveRes.statusCode).toBe(201);
       expect((approveRes.json() as { project: { status: string } }).project.status).toBe('approved');
+
+      // Export succeeds after approval
+      const exportRes = await app.inject({
+        method: 'POST',
+        url: `/api/projects/${project.id}/versions/3/exports`,
+        payload: { targets: ['portal', 'itch.io', 'telegram'], rightsReviewed: true },
+      });
+      expect(exportRes.statusCode).toBe(201);
+      const exportBody = exportRes.json() as { exports: Array<{ id: string; target: string }> };
+      expect(exportBody.exports).toHaveLength(3);
+
+      // Download ZIP
+      const dlRes = await app.inject({
+        method: 'GET',
+        url: `/api/exports/${exportBody.exports[0]!.id}/download`,
+      });
+      expect(dlRes.statusCode).toBe(200);
+      expect(dlRes.headers['content-type']).toBe('application/zip');
+
+      // Path-traversal check on export download
+      db.prepare(
+        `INSERT INTO exports (id, version_id, target, path, status, notes_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run('bad-export', (v2Res.json() as { version: { id: string } }).version.id, 'web', path.join(dataDir, '..', 'evil.zip'), 'ready', null, new Date().toISOString());
+      const badDl = await app.inject({ method: 'GET', url: '/api/exports/bad-export/download' });
+      expect(badDl.statusCode).toBe(403);
+
+      // Portal HTML page lists approved game
+      const portalRes = await app.inject({ method: 'GET', url: '/portal' });
+      expect(portalRes.statusCode).toBe(200);
+      expect(portalRes.body).toContain('Parivestra Game Portal');
 
       await app.close();
     });
