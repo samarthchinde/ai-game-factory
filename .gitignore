@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Runtime data, builds, exports, models
+data/
+exports/
+models/
+*.gguf
+*.bin
+*.safetensors
+*.onnx
+
+# Build outputs
+dist/
+build/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
