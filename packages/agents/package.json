@@ -15,6 +15,11 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@ai-game-factory/compiler": "*",
+    "@ai-game-factory/gdl": "*",
+    "@ai-game-factory/llm": "*",
+    "@ai-game-factory/qa": "*"
   }
 }
-

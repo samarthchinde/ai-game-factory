@@ -248,5 +248,120 @@ describe('apps/server', () => {
       await app.close();
     });
   });
+
+  describe('pipeline REST API & SSE', () => {
+    const tempDirs: string[] = [];
+
+    afterEach(() => {
+      while (tempDirs.length > 0) {
+        const d = tempDirs.pop();
+        if (d && fs.existsSync(d)) {
+          fs.rmSync(d, { recursive: true, force: true });
+        }
+      }
+    });
+
+    it('creates a project, runs 12-step MockProvider job, streams SSE, revises, edits spec, and approves', async () => {
+      const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gf-api-pipe-'));
+      tempDirs.push(dataDir);
+
+      const db = createMemoryDb();
+      const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', DATA_DIR: dataDir });
+      const app = buildApp(config, { db });
+
+      // GET /api/templates, /api/mechanics, /api/doctor
+      const tplRes = await app.inject({ method: 'GET', url: '/api/templates' });
+      expect(tplRes.statusCode).toBe(200);
+      expect((tplRes.json() as { templates: unknown[] }).templates.length).toBe(7);
+
+      const mechRes = await app.inject({ method: 'GET', url: '/api/mechanics' });
+      expect(mechRes.statusCode).toBe(200);
+
+      const docRes = await app.inject({ method: 'GET', url: '/api/doctor' });
+      expect(docRes.statusCode).toBe(200);
+      expect((docRes.json() as { provider: string }).provider).toBe('mock');
+
+      // POST /api/projects
+      const createRes = await app.inject({
+        method: 'POST',
+        url: '/api/projects',
+        headers: { 'x-user': 'intern-1' },
+        payload: { prompt: 'A two-minute quiz about Indian cities' },
+      });
+      expect(createRes.statusCode).toBe(201);
+      const { project, jobId } = createRes.json() as { project: { id: string; createdBy: string }; jobId: string };
+      expect(project.createdBy).toBe('intern-1');
+
+      // Poll GET /api/jobs/:id until completed
+      let jobStatus = 'queued';
+      let steps: Array<{ name: string; status: string }> = [];
+      for (let i = 0; i < 40; i++) {
+        const jRes = await app.inject({ method: 'GET', url: `/api/jobs/${jobId}` });
+        const body = jRes.json() as { job: { status: string }; steps: Array<{ name: string; status: string }> };
+        jobStatus = body.job.status;
+        steps = body.steps;
+        if (jobStatus === 'completed' || jobStatus === 'failed') break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(jobStatus).toBe('completed');
+      expect(steps).toHaveLength(12);
+
+      // SSE endpoint returns snapshot for completed job
+      const sseRes = await app.inject({ method: 'GET', url: `/api/jobs/${jobId}/events` });
+      expect(sseRes.statusCode).toBe(200);
+      expect(sseRes.headers['content-type']).toContain('text/event-stream');
+      expect(sseRes.body).toContain('"type":"snapshot"');
+
+      // GET /api/projects/:id
+      const detailRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}` });
+      expect(detailRes.statusCode).toBe(200);
+      const detail = detailRes.json() as {
+        project: { status: string };
+        playUrl: string;
+        latestQa: { passed: boolean };
+      };
+      expect(detail.project.status).toBe('ready_for_review');
+      expect(detail.playUrl).toContain(`/play/${project.id}/1/`);
+      expect(detail.latestQa.passed).toBe(true);
+
+      // Revise -> creates v2
+      const revRes = await app.inject({
+        method: 'POST',
+        url: `/api/projects/${project.id}/revise`,
+        payload: { instruction: 'Make audio arcade and increase points' },
+      });
+      expect(revRes.statusCode).toBe(202);
+      const { jobId: revJobId } = revRes.json() as { jobId: string };
+      for (let i = 0; i < 40; i++) {
+        const jRes = await app.inject({ method: 'GET', url: `/api/jobs/${revJobId}` });
+        if ((jRes.json() as { job: { status: string } }).job.status === 'completed') break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+
+      // Manual spec PATCH -> creates v3
+      const v2Res = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/versions/2` });
+      expect(v2Res.statusCode).toBe(200);
+      const v2Spec = JSON.parse((v2Res.json() as { version: { specJson: string } }).version.specJson);
+      v2Spec.audio.preset = 'calm';
+      const patchRes = await app.inject({
+        method: 'PATCH',
+        url: `/api/projects/${project.id}/versions/2/spec`,
+        payload: { spec: v2Spec },
+      });
+      expect(patchRes.statusCode).toBe(201);
+      expect((patchRes.json() as { version: { number: number } }).version.number).toBe(3);
+
+      // Human approve v3
+      const approveRes = await app.inject({
+        method: 'POST',
+        url: `/api/projects/${project.id}/versions/3/review`,
+        payload: { decision: 'approve', notes: 'Looks great!', reviewer: 'intern-1' },
+      });
+      expect(approveRes.statusCode).toBe(201);
+      expect((approveRes.json() as { project: { status: string } }).project.status).toBe('approved');
+
+      await app.close();
+    });
+  });
 });
 

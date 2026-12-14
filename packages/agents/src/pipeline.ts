@@ -1,0 +1,555 @@
+import path from 'node:path';
+import { compile } from '@ai-game-factory/compiler';
+import {
+  getTemplateById,
+  mergePartialSpec,
+  normalizeSpec,
+  validateSpec,
+  type GdlSpec,
+  type MechanicType,
+} from '@ai-game-factory/gdl';
+import {
+  buildContentPrompt,
+  buildDistributionPrompt,
+  buildPlanPrompt,
+  buildReviewPrompt,
+  buildThemePrompt,
+  type LLMRouter,
+} from '@ai-game-factory/llm';
+import { checkTextSafety, runGates } from '@ai-game-factory/qa';
+import type { DirectorPlan, GenerationPipelineInput, PipelineCallbacks } from './types.js';
+
+export class PromptRejectedError extends Error {
+  public readonly code = 'PROMPT_REJECTED';
+  constructor(reasons: string[]) {
+    super(`Prompt rejected by safety moderation: ${reasons.join('; ')}`);
+    this.name = 'PromptRejectedError';
+  }
+}
+
+export class JobCancelledError extends Error {
+  constructor() {
+    super('Job was cancelled');
+    this.name = 'JobCancelledError';
+  }
+}
+
+function checkCancelled(cb: PipelineCallbacks): void {
+  if (cb.isCancelled()) {
+    throw new JobCancelledError();
+  }
+}
+
+function slugifyTitle(title: string): string {
+  const s = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return s.length >= 2 ? s : 'ai-game';
+}
+
+function assembleSpecObject(input: {
+  plan: DirectorPlan;
+  contentPart: { params: Record<string, unknown>; content?: Record<string, unknown> };
+  themePart: {
+    palette: { primary: string; accent: string; background: string; text: string };
+    fontFamily: string;
+    emoji: { icon: string };
+    audioPreset?: string;
+  };
+  translations?: Record<string, Record<string, unknown>>;
+}): unknown {
+  const { plan, contentPart, themePart, translations } = input;
+  const primaryLocale = plan.locales[0] ?? 'en';
+
+  const titleMap: Record<string, string> = { [primaryLocale]: plan.title };
+  const descMap: Record<string, string> = {
+    [primaryLocale]: `${plan.title} — designed for ${plan.audience}.`,
+  };
+  const shareMap: Record<string, string> = {
+    [primaryLocale]: `I just played ${plan.title}! Can you beat my score?`,
+  };
+
+  if (translations) {
+    for (const [loc, tr] of Object.entries(translations)) {
+      if (typeof tr.title === 'string' && tr.title.trim()) titleMap[loc] = tr.title.trim();
+      if (typeof tr.description === 'string' && tr.description.trim()) descMap[loc] = tr.description.trim();
+      if (typeof tr.shareText === 'string' && tr.shareText.trim()) shareMap[loc] = tr.shareText.trim();
+    }
+  }
+
+  const content = structuredClone(contentPart.content ?? {});
+  if (translations && plan.mechanic === 'quiz' && Array.isArray(content.questions)) {
+    for (const [loc, tr] of Object.entries(translations)) {
+      const items = Array.isArray(tr.items) ? (tr.items as Array<Record<string, unknown>>) : [];
+      content.questions = (content.questions as Array<Record<string, unknown>>).map((q, idx) => {
+        const tq = items[idx];
+        const nextPrompt =
+          typeof q.prompt === 'string' ? { [primaryLocale]: q.prompt } : { ...(q.prompt as Record<string, string>) };
+        if (tq && typeof tq.prompt === 'string') {
+          nextPrompt[loc] = tq.prompt;
+        }
+        const rawOpts = Array.isArray(q.options) ? q.options : [];
+        const tOpts = tq && Array.isArray(tq.options) ? (tq.options as string[]) : [];
+        const nextOpts = rawOpts.map((opt, oIdx) => {
+          const base =
+            typeof opt === 'string' ? { [primaryLocale]: opt } : { ...(opt as Record<string, string>) };
+          if (typeof tOpts[oIdx] === 'string') {
+            base[loc] = tOpts[oIdx]!;
+          }
+          return base;
+        });
+        return { ...q, prompt: nextPrompt, options: nextOpts };
+      });
+    }
+  }
+
+  const spec: Record<string, unknown> = {
+    gdlVersion: '1.0',
+    identity: {
+      id: slugifyTitle(plan.title),
+      title: titleMap,
+      description: descMap,
+      locales: plan.locales,
+      ageRating: 'all',
+    },
+    mechanic: {
+      type: plan.mechanic,
+      params: contentPart.params,
+    },
+    scoring: {
+      pointsPerCorrect: 100,
+      timeBonus: 20,
+      streakBonus: 25,
+    },
+    input: plan.mechanic === 'dodge' || plan.mechanic === 'draw' ? ['move', 'tap'] : ['tap'],
+    theme: {
+      palette: themePart.palette,
+      fontFamily: themePart.fontFamily,
+      emoji: themePart.emoji,
+    },
+    audio: {
+      preset: themePart.audioPreset ?? 'playful',
+    },
+    strings: {},
+    social: {
+      scorecard: true,
+      shareText: shareMap,
+    },
+    monetisation: { adMoments: [] },
+    distribution: { targets: ['portal', 'web'] },
+  };
+
+  if (plan.mechanic !== 'dodge' && plan.mechanic !== 'stack') {
+    spec.content = content;
+  }
+
+  return spec;
+}
+
+export async function runGenerationPipeline(input: GenerationPipelineInput): Promise<{
+  versionId: string;
+  versionNumber: number;
+  buildId: string;
+}> {
+  const { callbacks: cb, router } = input;
+
+  // Template fast-path (no LLM needed)
+  if (input.templateId) {
+    const tpl = getTemplateById(input.templateId);
+    if (!tpl) {
+      throw new Error(`Template "${input.templateId}" not found`);
+    }
+    cb.onStepStart('moderate_prompt', 1);
+    cb.onStepComplete('moderate_prompt', 1, { skipped: true, reason: 'template' });
+
+    cb.onStepStart('director', 1);
+    cb.onStepComplete('director', 1, { templateId: tpl.id, mechanic: tpl.mechanic });
+
+    cb.onStepStart('save_version', 1);
+    const saved = cb.saveVersion({ spec: tpl.spec, source: 'template' });
+    cb.updateProject({ name: tpl.name, status: 'building' });
+    cb.onStepComplete('save_version', 1, { versionNumber: saved.number });
+
+    cb.onStepStart('compile', 1);
+    const buildDir = path.join(input.buildsDir, input.projectId, String(saved.number));
+    const compiled = await compile(tpl.spec, {
+      outDir: buildDir,
+      versionId: saved.id,
+      analyticsUrl: `${input.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
+    });
+    const build = cb.saveBuild({
+      versionId: saved.id,
+      path: buildDir,
+      hash: compiled.hash,
+      sizeBytes: compiled.sizeBytes,
+      status: 'built',
+    });
+    cb.onStepComplete('compile', 1, { hash: compiled.hash, sizeBytes: compiled.sizeBytes });
+
+    cb.onStepStart('qa_gates', 1);
+    const qaReport = await runGates(buildDir, tpl.spec, { browser: input.qaBrowser });
+    cb.saveQaReport({ buildId: build.id, passed: qaReport.passed, report: qaReport });
+    cb.onStepComplete('qa_gates', 1, { passed: qaReport.passed });
+
+    cb.onStepStart('done', 1);
+    cb.updateProject({ status: 'ready_for_review' });
+    cb.onStepComplete('done', 1, { versionNumber: saved.number });
+
+    return { versionId: saved.id, versionNumber: saved.number, buildId: build.id };
+  }
+
+  const prompt = input.prompt ?? '';
+
+  // 1. moderate_prompt
+  checkCancelled(cb);
+  cb.onStepStart('moderate_prompt', 1);
+  const safety = checkTextSafety(prompt);
+  if (!safety.ok) {
+    cb.onStepFail('moderate_prompt', 1, { code: 'PROMPT_REJECTED', reasons: safety.reasons });
+    throw new PromptRejectedError(safety.reasons);
+  }
+  cb.onStepComplete('moderate_prompt', 1, { ok: true });
+
+  // 2. director
+  checkCancelled(cb);
+  cb.onStepStart('director', 1);
+  const planPrompt = buildPlanPrompt(prompt, input.options);
+  const planRes = await router.callJSON<DirectorPlan>({
+    jobId: input.jobId,
+    task: 'plan',
+    system: planPrompt.system,
+    user: planPrompt.user,
+    maxTokens: planPrompt.maxTokens,
+    validate: (v: unknown) => {
+      if (!v || typeof v !== 'object') return { ok: false, issues: ['Expected object'] };
+      const obj = v as Record<string, unknown>;
+      const validMechs: MechanicType[] = ['quiz', 'guess', 'match', 'dodge', 'stack', 'draw'];
+      const issues: string[] = [];
+      if (typeof obj.title !== 'string' || !obj.title.trim()) issues.push('title must be non-empty string');
+      if (typeof obj.mechanic !== 'string' || !validMechs.includes(obj.mechanic as MechanicType)) {
+        issues.push('mechanic must be one of quiz, guess, match, dodge, stack, draw');
+      }
+      if (issues.length > 0) return { ok: false, issues };
+
+      const forcedMech =
+        input.options?.mechanic && input.options.mechanic !== 'auto'
+          ? input.options.mechanic
+          : (obj.mechanic as MechanicType);
+      const forcedLocales =
+        input.options?.locales && input.options.locales.length > 0
+          ? input.options.locales
+          : Array.isArray(obj.locales) && obj.locales.length > 0
+            ? (obj.locales as string[])
+            : ['en'];
+
+      return {
+        ok: true,
+        data: {
+          title: (obj.title as string).trim(),
+          mechanic: forcedMech,
+          audience: typeof obj.audience === 'string' ? obj.audience : 'all ages',
+          locales: forcedLocales,
+          difficulty: obj.difficulty === 'easy' || obj.difficulty === 'hard' ? obj.difficulty : 'medium',
+          themeDirection: typeof obj.themeDirection === 'string' ? obj.themeDirection : 'vibrant arcade',
+          itemCount: typeof obj.itemCount === 'number' ? Math.max(5, Math.min(15, Math.round(obj.itemCount))) : 5,
+          tone: typeof obj.tone === 'string' ? obj.tone : 'playful',
+        },
+      };
+    },
+  });
+  const plan = planRes.data;
+  cb.updateProject({ name: plan.title });
+  cb.onStepComplete('director', planRes.attempts, { title: plan.title, mechanic: plan.mechanic, locales: plan.locales });
+
+  // 3. content
+  checkCancelled(cb);
+  cb.onStepStart('content', 1);
+  const contentPrompt = buildContentPrompt(plan.mechanic, plan.title, prompt, plan.itemCount);
+  const contentRes = await router.callJSON<{ params: Record<string, unknown>; content?: Record<string, unknown> }>({
+    jobId: input.jobId,
+    task: 'content',
+    system: contentPrompt.system,
+    user: contentPrompt.user,
+    maxTokens: contentPrompt.maxTokens,
+    validate: (v: unknown) => {
+      if (!v || typeof v !== 'object') return { ok: false, issues: ['Expected object'] };
+      const obj = v as Record<string, unknown>;
+      if (!obj.params || typeof obj.params !== 'object') return { ok: false, issues: ['Missing params object'] };
+      return { ok: true, data: obj as { params: Record<string, unknown>; content?: Record<string, unknown> } };
+    },
+  });
+  let contentPart = contentRes.data;
+  cb.onStepComplete('content', contentRes.attempts, { mechanic: plan.mechanic });
+
+  // 4. theme
+  checkCancelled(cb);
+  cb.onStepStart('theme', 1);
+  const themePrompt = buildThemePrompt(plan.title, plan.themeDirection, plan.tone);
+  const themeRes = await router.callJSON<{
+    palette: { primary: string; accent: string; background: string; text: string };
+    fontFamily: string;
+    emoji: { icon: string };
+    audioPreset?: string;
+  }>({
+    jobId: input.jobId,
+    task: 'theme',
+    system: themePrompt.system,
+    user: themePrompt.user,
+    maxTokens: themePrompt.maxTokens,
+    validate: (v: unknown) => {
+      if (!v || typeof v !== 'object') return { ok: false, issues: ['Expected object'] };
+      const obj = v as Record<string, unknown>;
+      if (!obj.palette || typeof obj.palette !== 'object') return { ok: false, issues: ['Missing palette'] };
+      if (!obj.emoji || typeof obj.emoji !== 'object') return { ok: false, issues: ['Missing emoji'] };
+      return { ok: true, data: obj as never };
+    },
+  });
+  let themePart = themeRes.data;
+  cb.onStepComplete('theme', themeRes.attempts, { emoji: themePart.emoji.icon });
+
+  // 5. translate (for extra locales beyond primary)
+  checkCancelled(cb);
+  const extraLocales = plan.locales.slice(1);
+  const translations: Record<string, Record<string, unknown>> = {};
+  cb.onStepStart('translate', 1);
+  if (extraLocales.length === 0) {
+    cb.onStepComplete('translate', 1, { skipped: true });
+  } else {
+    let translateAttempts = 0;
+    for (const loc of extraLocales) {
+      const trRes = await router.callJSON<Record<string, unknown>>({
+        jobId: input.jobId,
+        task: 'translate',
+        system: `Translate the game title, description, shareText, and items into locale "${loc}". Return ONLY JSON.`,
+        user: JSON.stringify({ title: plan.title, content: contentPart.content ?? {} }),
+        maxTokens: 1400,
+        validate: (v) =>
+          v && typeof v === 'object' ? { ok: true, data: v as Record<string, unknown> } : { ok: false, issues: ['Expected object'] },
+      });
+      translations[loc] = trRes.data;
+      translateAttempts += trRes.attempts;
+    }
+    cb.onStepComplete('translate', translateAttempts, { locales: extraLocales });
+  }
+
+  // 6. assemble + repair loop (up to 3 attempts)
+  checkCancelled(cb);
+  cb.onStepStart('assemble', 1);
+  let assembledSpec: GdlSpec | null = null;
+  let assembleAttempts = 0;
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    assembleAttempts = attempt;
+    const raw = assembleSpecObject({ plan, contentPart, themePart, translations });
+    const normalized = normalizeSpec(raw);
+    const validated = validateSpec(normalized.spec);
+
+    if (validated.ok) {
+      assembledSpec = normalized.spec;
+      break;
+    }
+
+    if (attempt === 3) {
+      const detail = {
+        issues: validated.issues,
+        suggestion: 'You can start from a template instead.',
+      };
+      cb.onStepFail('assemble', attempt, detail);
+      throw new Error(
+        `Spec assembly failed after 3 repair attempts: ${validated.issues.map((i) => i.message).join('; ')}. Try starting from a template instead.`,
+      );
+    }
+
+    const issueSummary = validated.issues.map((i) => `${i.path}: ${i.message}`).join('\n');
+    const needsThemeRepair = validated.issues.some((i) => i.path.includes('.theme'));
+    if (needsThemeRepair) {
+      const fixTheme = await router.callJSON<typeof themePart>({
+        jobId: input.jobId,
+        task: 'theme',
+        system: themePrompt.system,
+        user: `${themePrompt.user}\nFix these validation issues:\n${issueSummary}`,
+        maxTokens: themePrompt.maxTokens,
+        validate: (v) => (v && typeof v === 'object' ? { ok: true, data: v as never } : { ok: false, issues: ['Expected object'] }),
+      });
+      themePart = fixTheme.data;
+    } else {
+      const fixContent = await router.callJSON<typeof contentPart>({
+        jobId: input.jobId,
+        task: 'content',
+        system: contentPrompt.system,
+        user: `${contentPrompt.user}\nFix these validation issues:\n${issueSummary}`,
+        maxTokens: contentPrompt.maxTokens,
+        validate: (v) =>
+          v && typeof v === 'object' && 'params' in v
+            ? { ok: true, data: v as typeof contentPart }
+            : { ok: false, issues: ['Missing params'] },
+      });
+      contentPart = fixContent.data;
+    }
+  }
+
+  if (!assembledSpec) {
+    throw new Error('Failed to assemble valid spec');
+  }
+  cb.onStepComplete('assemble', assembleAttempts, { mechanic: assembledSpec.mechanic.type });
+
+  // 7. save_version
+  checkCancelled(cb);
+  cb.onStepStart('save_version', 1);
+  const saved = cb.saveVersion({ spec: assembledSpec, source: 'agent' });
+  cb.onStepComplete('save_version', 1, { versionNumber: saved.number });
+
+  // 8. compile
+  checkCancelled(cb);
+  cb.onStepStart('compile', 1);
+  const buildDir = path.join(input.buildsDir, input.projectId, String(saved.number));
+  const compiled = await compile(assembledSpec, {
+    outDir: buildDir,
+    versionId: saved.id,
+    analyticsUrl: `${input.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
+  });
+  const build = cb.saveBuild({
+    versionId: saved.id,
+    path: buildDir,
+    hash: compiled.hash,
+    sizeBytes: compiled.sizeBytes,
+    status: 'built',
+  });
+  cb.onStepComplete('compile', 1, { hash: compiled.hash, sizeBytes: compiled.sizeBytes });
+
+  // 9. qa_gates
+  checkCancelled(cb);
+  cb.onStepStart('qa_gates', 1);
+  const qaReport = await runGates(buildDir, assembledSpec, { browser: input.qaBrowser });
+  cb.saveQaReport({ buildId: build.id, passed: qaReport.passed, report: qaReport });
+  cb.onStepComplete('qa_gates', 1, { passed: qaReport.passed });
+
+  // 10. review (non-critical: warn & continue on failure)
+  checkCancelled(cb);
+  cb.onStepStart('review', 1);
+  try {
+    const revPrompt = buildReviewPrompt(JSON.stringify(assembledSpec).slice(0, 3500));
+    const revRes = await router.callJSON<{
+      score: number;
+      strengths: string[];
+      problems: string[];
+      suggestions: string[];
+    }>({
+      jobId: input.jobId,
+      task: 'review',
+      system: revPrompt.system,
+      user: revPrompt.user,
+      maxTokens: revPrompt.maxTokens,
+      validate: (v: unknown) => {
+        if (!v || typeof v !== 'object' || typeof (v as Record<string, unknown>).score !== 'number') {
+          return { ok: false, issues: ['Missing numeric score'] };
+        }
+        return { ok: true, data: v as never };
+      },
+    });
+    cb.saveReview({
+      versionId: saved.id,
+      decision: 'ai_review',
+      notes: JSON.stringify({ ...revRes.data, reviewerIndependent: revRes.reviewerIndependent }),
+      reviewer: `${revRes.provider}:${revRes.model}`,
+    });
+    cb.onStepComplete('review', revRes.attempts, { score: revRes.data.score });
+  } catch (err) {
+    cb.onStepWarn('review', 1, { warning: err instanceof Error ? err.message : String(err) });
+  }
+
+  // 11. distribution_copy (non-critical: warn & continue on failure)
+  checkCancelled(cb);
+  cb.onStepStart('distribution_copy', 1);
+  try {
+    const distPrompt = buildDistributionPrompt(plan.title, prompt);
+    const distRes = await router.callJSON<Record<string, unknown>>({
+      jobId: input.jobId,
+      task: 'distribution',
+      system: distPrompt.system,
+      user: distPrompt.user,
+      maxTokens: distPrompt.maxTokens,
+      validate: (v) =>
+        v && typeof v === 'object' ? { ok: true, data: v as Record<string, unknown> } : { ok: false, issues: ['Expected object'] },
+    });
+    cb.onStepComplete('distribution_copy', distRes.attempts, { listing: distRes.data });
+  } catch (err) {
+    cb.onStepWarn('distribution_copy', 1, { warning: err instanceof Error ? err.message : String(err) });
+  }
+
+  // 12. done
+  cb.onStepStart('done', 1);
+  cb.updateProject({ status: 'ready_for_review' });
+  cb.onStepComplete('done', 1, { versionNumber: saved.number });
+
+  return { versionId: saved.id, versionNumber: saved.number, buildId: build.id };
+}
+
+export async function runRevisePipeline(input: {
+  jobId: string;
+  projectId: string;
+  baseSpec: GdlSpec;
+  parentVersionId: string;
+  instruction: string;
+  router: LLMRouter;
+  buildsDir: string;
+  publicBaseUrl: string;
+  qaBrowser: boolean;
+  callbacks: PipelineCallbacks;
+}): Promise<{ versionId: string; versionNumber: number; buildId: string }> {
+  const { callbacks: cb, router } = input;
+
+  cb.onStepStart('revise', 1);
+  const revRes = await router.callJSON<Record<string, unknown>>({
+    jobId: input.jobId,
+    task: 'revise',
+    system: 'You are modifying an existing GDL game spec. Return ONLY a JSON object containing ONLY the top-level sections to replace.',
+    user: `Instruction: "${input.instruction}"\nCurrent spec:\n${JSON.stringify(input.baseSpec).slice(0, 3500)}`,
+    maxTokens: 1400,
+    validate: (v: unknown) => {
+      if (!v || typeof v !== 'object') return { ok: false, issues: ['Expected partial spec object'] };
+      const merged = mergePartialSpec(input.baseSpec, v as Record<string, unknown>);
+      const norm = normalizeSpec(merged);
+      const val = validateSpec(norm.spec);
+      if (!val.ok) {
+        return { ok: false, issues: val.issues.map((i) => `${i.path}: ${i.message}`) };
+      }
+      return { ok: true, data: norm.spec as unknown as Record<string, unknown> };
+    },
+  });
+  const nextSpec = revRes.data as unknown as GdlSpec;
+  cb.onStepComplete('revise', revRes.attempts, { sections: Object.keys(revRes.data) });
+
+  cb.onStepStart('save_version', 1);
+  const saved = cb.saveVersion({
+    spec: nextSpec,
+    parentVersionId: input.parentVersionId,
+    source: 'agent',
+  });
+  cb.onStepComplete('save_version', 1, { versionNumber: saved.number });
+
+  cb.onStepStart('compile', 1);
+  const buildDir = path.join(input.buildsDir, input.projectId, String(saved.number));
+  const compiled = await compile(nextSpec, {
+    outDir: buildDir,
+    versionId: saved.id,
+    analyticsUrl: `${input.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
+  });
+  const build = cb.saveBuild({
+    versionId: saved.id,
+    path: buildDir,
+    hash: compiled.hash,
+    sizeBytes: compiled.sizeBytes,
+    status: 'built',
+  });
+  cb.onStepComplete('compile', 1, { hash: compiled.hash });
+
+  cb.onStepStart('qa_gates', 1);
+  const qa = await runGates(buildDir, nextSpec, { browser: input.qaBrowser });
+  cb.saveQaReport({ buildId: build.id, passed: qa.passed, report: qa });
+  cb.onStepComplete('qa_gates', 1, { passed: qa.passed });
+
+  return { versionId: saved.id, versionNumber: saved.number, buildId: build.id };
+}

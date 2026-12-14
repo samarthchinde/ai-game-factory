@@ -13,9 +13,12 @@ import type { AppConfig } from './config.js';
 import { openDatabase, type SqliteDb } from './db/connection.js';
 import { runMigrations } from './db/migrate.js';
 import { AppError, type ApiErrorBody } from './errors.js';
+import { createRouterFromConfig, JobRunner } from './job-runner.js';
 import { SqliteBuildRepository } from './repositories/sqlite-build-repository.js';
+import { SqlitePipelineRepository } from './repositories/sqlite-pipeline-repository.js';
 import { SqliteProjectRepository } from './repositories/sqlite-project-repository.js';
 import { SqliteVersionRepository } from './repositories/sqlite-version-repository.js';
+import { registerFactoryRoutes } from './routes/factory-routes.js';
 
 export const SERVER_VERSION = '0.1.0';
 
@@ -49,6 +52,9 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   const projects = new SqliteProjectRepository(db);
   const versions = new SqliteVersionRepository(db);
   const builds = new SqliteBuildRepository(db);
+  const pipelineRepo = new SqlitePipelineRepository(db);
+  const router = createRouterFromConfig(config, pipelineRepo);
+  const jobRunner = new JobRunner(config, projects, versions, builds, pipelineRepo, router);
 
   const app = Fastify({
     logger: {
@@ -175,6 +181,15 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
       }
       throw err;
     }
+  });
+
+  registerFactoryRoutes(app, {
+    config,
+    projects,
+    versions,
+    builds,
+    pipelineRepo,
+    jobRunner,
   });
 
   if (config.staticWebDir && fs.existsSync(config.staticWebDir)) {
