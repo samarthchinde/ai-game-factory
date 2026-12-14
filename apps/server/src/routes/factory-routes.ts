@@ -22,6 +22,7 @@ import { z } from 'zod';
 import type { AppConfig } from '../config.js';
 import { AppError } from '../errors.js';
 import type { JobEventPayload, JobRunner } from '../job-runner.js';
+import { IpRateLimiter } from '../rate-limit.js';
 import type { SqliteBuildRepository } from '../repositories/sqlite-build-repository.js';
 import type { SqlitePipelineRepository } from '../repositories/sqlite-pipeline-repository.js';
 import type { SqliteProjectRepository } from '../repositories/sqlite-project-repository.js';
@@ -105,8 +106,11 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   const gamesBaseUrl = `http://localhost:${config.gamesPort}`;
   const playUrlFor = (projectId: string, versionNumber: number) =>
     `${gamesBaseUrl}/play/${projectId}/${versionNumber}/`;
+  const genLimiter = new IpRateLimiter(config.nodeEnv === 'test' ? 1000 : 20, 60_000);
+  const eventsLimiter = new IpRateLimiter(config.nodeEnv === 'test' ? 1000 : 120, 60_000);
 
   app.post('/api/projects', async (req, reply) => {
+    genLimiter.check(req.ip);
     const parsed = createProjectSchema.safeParse(req.body);
     if (!parsed.success) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Invalid project input', parsed.error.issues);
@@ -255,6 +259,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.post('/api/projects/:id/revise', async (req, reply) => {
+    genLimiter.check(req.ip);
     const { id } = req.params as { id: string };
     const project = projects.getById(id);
     if (!project) {
@@ -589,6 +594,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.post('/api/events', { bodyLimit: 64 * 1024 }, async (req, reply) => {
+    eventsLimiter.check(req.ip);
     const parsed = eventsBatchSchema.safeParse(req.body);
     if (!parsed.success) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Invalid events batch', parsed.error.issues);

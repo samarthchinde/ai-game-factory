@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "engines": {
     "node": ">=20.0.0"
@@ -16,6 +16,10 @@
     "doctor": "node scripts/doctor.mjs",
     "eval:llm": "node scripts/eval-llm.mjs",
     "qa": "node scripts/qa.mjs",
+    "backup": "node scripts/backup.mjs",
+    "cleanup:builds": "node scripts/cleanup-builds.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "e2e:browser": "node scripts/e2e-browser.mjs",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",

@@ -1,5 +1,17 @@
 # Progress Log
 
+## feat/13-hardening-team (Done)
+- **What is done:**
+  - Security & Reliability: Fastify `bodyLimit` (1 MB), per-IP rate limiting (`IpRateLimiter`) on `/api/projects`, `/api/projects/:id/revise`, and `/api/events`, `scripts/backup.mjs` (`npm run backup`), `scripts/cleanup-builds.mjs` (`npm run cleanup:builds`).
+  - E2E: `scripts/e2e.mjs` (`npm run e2e`) and `scripts/e2e-browser.mjs` (`npm run e2e:browser`).
+  - Team Docs: `docs/TEAM_GUIDE.md`, `docs/MODELS.md`, `docs/ARCHITECTURE.md` (with Mermaid diagram), `docs/ROADMAP.md`.
+  - Root `package.json`: ordered workspaces (`packages/*` before `apps/*`) so `npm run build` always builds libraries before apps.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run doctor && npm run e2e`
+  - All 65 tests across 9 test files pass, `doctor` passes, and `e2e` passes all 8 export ZIP targets.
+- **Known gaps:**
+  - Real local LLM run (Qwen3.5 / Phi-4-mini via Unsloth, Ollama, or llama.cpp) and optional Playwright Chromium browser smoke test (`QA_BROWSER=on`) were not executed in this offline/headless environment.
+
 ## feat/12-analytics (Done)
 - **What is done:**
   - `apps/server`: Added `POST /api/events` (size-capped, Zod-validated batch of 1..50 anonymous events, ignores unknown versions, CORS allows `GAMES_PORT` origin) and `GET /api/projects/:id/stats` (plays, completions, completion/replay/pause rates, average duration & score, platform/locale/device breakdown, daily series, rule-based insights, excluding `platform=preview` by default).
