@@ -1,5 +1,15 @@
 # Progress Log
 
+## feat/05-llm-gateway (Done)
+- **What is done:**
+  - `packages/llm`: `LLMProvider` interface, `OpenAICompatibleProvider` (AbortController timeout, typed errors `Unreachable`/`Unauthorized` with Unsloth hint/`ModelNotFound`/`Timeout`/`BadResponse`, `listModels()`), `MockProvider` (deterministic keyword-driven fixtures + `MOCK_FAIL_FIRST_N`).
+  - `LLMRouter.callJSON()`: strips `<think>` tags and markdown fences, extracts balanced JSON, repairs trailing commas/quotes, retries with exact validation issues at lower temperature, enforces `LLM_CONCURRENCY` via `Semaphore`, and emits `AgentRunRecord` callbacks.
+  - `scripts/eval-llm.mjs` (`npm run eval:llm`) running 10 fixed prompts and saving reports to `data/eval/`.
+- **How to test:**
+  - `npm test -w packages/llm` (4 tests) and `npm run eval:llm -- --mock`.
+- **Known gaps:**
+  - Real local model evaluation (Qwen3.5 4B vs 9B) will be run when a local model server is active.
+
 ## feat/04-compiler (Done)
 - **What is done:**
   - `packages/compiler`: Deterministic `compile(spec, opts)` that normalizes & validates GDL, generates self-contained `index.html` (CSP meta, SVG emoji favicon, OG tags, zero external URLs), copies `runtime.js`, writes canonical `game.json`, `runtime-config.json`, and `manifest.json` (SHA-256 per file, deterministic hash), and enforces 3 MB warn / 6 MB max size budget.
