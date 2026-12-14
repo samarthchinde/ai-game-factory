@@ -1,5 +1,14 @@
 # Progress Log
 
+## feat/06-qa-gates (Done)
+- **What is done:**
+  - `packages/qa`: `runGates(buildDir, spec, opts)` running 5 gates: `spec_validation`, `semantic_checks`, `bundle_integrity` (SHA-256 manifest verification, size budget, zero external URLs), `content_safety` (`packages/qa/data/blocklist.json` English + Hindi/Hinglish + email/phone PII), and optional `browser_smoke` (Playwright Chromium + `runQuizBot` via `window.__GAME_TEST__`, skipping cleanly when `QA_BROWSER=off` or Chromium is missing).
+  - `scripts/qa.mjs` (`npm run qa -- <buildDir>`) CLI saving reports to `data/qa/`.
+- **How to test:**
+  - `npm test -w packages/qa` (2 tests covering known-good build, broken `answerIndex`, external URL injection, unsafe content/PII, and browser gate skip).
+- **Known gaps:**
+  - Bots for `guess`, `match`, `dodge`, `stack`, `draw` will be added alongside their mechanics in branches 09 and 10.
+
 ## feat/05-llm-gateway (Done)
 - **What is done:**
   - `packages/llm`: `LLMProvider` interface, `OpenAICompatibleProvider` (AbortController timeout, typed errors `Unreachable`/`Unauthorized` with Unsloth hint/`ModelNotFound`/`Timeout`/`BadResponse`, `listModels()`), `MockProvider` (deterministic keyword-driven fixtures + `MOCK_FAIL_FIRST_N`).
