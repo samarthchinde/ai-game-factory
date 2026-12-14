@@ -74,4 +74,14 @@ describe('@ai-game-factory/qa', () => {
     expect(r3.passed).toBe(false);
     expect(r3.gates.find((g) => g.id === 'content_safety')?.status).toBe('fail');
   });
+
+  it('passes QA gates for guess and match starter templates', async () => {
+    for (const id of ['guess', 'match']) {
+      const tpl = getTemplateById(id)!;
+      const outDir = makeTempDir();
+      await compile(tpl.spec, { outDir, versionId: '1' });
+      const report = await runGates(outDir, tpl.spec, { browser: false });
+      expect(report.passed, `Template ${id} failed QA`).toBe(true);
+    }
+  });
 });

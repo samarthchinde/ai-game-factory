@@ -1,9 +1,13 @@
-import { getTemplateById, type QuizSpec } from '@ai-game-factory/gdl';
+import { getTemplateById, type GuessSpec, type MatchSpec, type QuizSpec } from '@ai-game-factory/gdl';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  advanceGuessItem,
   advanceQuizQuestion,
   answerQuizQuestion,
   calculateScore,
+  clearMismatchedSelection,
+  createGuessState,
+  createMatchState,
   createQuizState,
   EventBus,
   GameStorage,
@@ -11,6 +15,9 @@ import {
   InputBus,
   MemoryStorage,
   resolveLocalizedText,
+  revealNextClue,
+  selectMatchCard,
+  submitGuessOption,
   tickQuizTimer,
 } from './index.js';
 
@@ -129,5 +136,52 @@ describe('@ai-game-factory/runtime pure core', () => {
     }
     state = advanceQuizQuestion(state);
     expect(state.phase).toBe('finished');
+  });
+
+  it('runs guess state machine with progressive clues, points decay, and completion', () => {
+    const tpl = getTemplateById('guess')!;
+    const spec = tpl.spec as GuessSpec;
+    let state = createGuessState(spec);
+    expect(state.revealedClues).toBe(1);
+
+    state = revealNextClue(state);
+    expect(state.revealedClues).toBe(2);
+
+    const item0 = state.items[0]!;
+    const ansText = resolveLocalizedText(item0.answer, 'en').toLowerCase();
+    const ansIdx = item0.options.findIndex((o) => resolveLocalizedText(o, 'en').toLowerCase() === ansText);
+    state = submitGuessOption(state, spec, ansIdx, 'en');
+    expect(state.phase).toBe('feedback');
+    expect(state.lastCorrect).toBe(true);
+    expect(state.score).toBeLessThan(spec.scoring.pointsPerCorrect);
+
+    state = advanceGuessItem(state);
+    expect(state.currentIndex).toBe(1);
+    expect(state.phase).toBe('playing');
+  });
+
+  it('runs match state machine for memory and pairs modes', () => {
+    const tpl = getTemplateById('match')!;
+    const spec = tpl.spec as MatchSpec;
+    let state = createMatchState(spec, 'en', false);
+    expect(state.cards).toHaveLength(spec.content.pairs.length * 2);
+
+    // Mismatch first two from different pairs
+    const c0 = state.cards[0]!;
+    const c2 = state.cards[2]!;
+    state = selectMatchCard(state, spec, c0.uid).state;
+    const mismatchRes = selectMatchCard(state, spec, c2.uid);
+    expect(mismatchRes.mismatchNow).toBe(true);
+    state = clearMismatchedSelection(mismatchRes.state);
+    expect(state.selectedUids).toEqual([]);
+
+    // Match all pairs
+    for (let p = 0; p < spec.content.pairs.length; p++) {
+      const pairCards = state.cards.filter((c) => c.pairIndex === p);
+      state = selectMatchCard(state, spec, pairCards[0]!.uid).state;
+      state = selectMatchCard(state, spec, pairCards[1]!.uid).state;
+    }
+    expect(state.finished).toBe(true);
+    expect(state.matchedPairs).toBe(spec.content.pairs.length);
   });
 });

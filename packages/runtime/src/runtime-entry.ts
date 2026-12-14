@@ -5,6 +5,8 @@ import { EventBus } from './core/events.js';
 import { InputBus } from './core/input.js';
 import { createNoopPlatformAdapter, type PlatformAdapter } from './core/platform.js';
 import { GameStorage } from './core/storage.js';
+import { createGuessMechanic } from './mechanics/guess-mechanic.js';
+import { createMatchMechanic } from './mechanics/match-mechanic.js';
 import { createQuizMechanic } from './mechanics/quiz-mechanic.js';
 import { registerMechanic } from './mechanics/registry.js';
 import { BootScene } from './scenes/BootScene.js';
@@ -28,6 +30,8 @@ function ensureDefaultMechanics(): void {
   if (registered) return;
   registered = true;
   registerMechanic('quiz', createQuizMechanic);
+  registerMechanic('guess', createGuessMechanic);
+  registerMechanic('match', createMatchMechanic);
 }
 
 export function startGame(options: StartGameOptions): { destroy(): void } {

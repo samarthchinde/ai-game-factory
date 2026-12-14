@@ -1,5 +1,16 @@
 # Progress Log
 
+## feat/09-mechanics-guess-match (Done)
+- **What is done:**
+  - `packages/runtime`: Pure logic (`guess-logic.ts`, `match-logic.ts`) + Phaser mechanics (`guess-mechanic.ts`, `match-mechanic.ts`) with `__GAME_TEST__` hooks.
+  - `packages/qa`: Added `guess` and `match` QA bots + template gate verification.
+  - `apps/server`: Marked `guess` and `match` as `ready` in `/api/mechanics`.
+  - `docs/mechanics.md`: Documented all 6 mechanics and their GDL schemas.
+- **How to test:**
+  - `npm test -w packages/runtime && npm test -w packages/qa` (7 runtime tests + 3 QA tests).
+- **Known gaps:**
+  - `dodge`, `stack`, `draw` mechanics will be implemented in branch 10.
+
 ## feat/08-web-ui (Done — Core Loop Milestone)
 - **What is done:**
   - `apps/web`: Full creator workspace with Create page (`/` with prompt textarea, 5 example chips, mechanic & language options, template cards), Project Detail page (`/projects/:id` with SSE live timeline, retry/template fallback, sandboxed `<iframe sandbox="allow-scripts">` preview with Phone/Desktop toggle & reload, and tabs for Refine, Spec JSON editor with live validation, Tests/QA gates, Review/Approve, Versions diff/restore, plus Publish & Stats placeholders), Projects list (`/projects`), and Settings (`/settings` with `/api/doctor` diagnostics & `X-User` display name).

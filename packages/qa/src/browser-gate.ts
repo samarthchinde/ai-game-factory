@@ -3,6 +3,8 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { MechanicType } from '@ai-game-factory/gdl';
+import { runGuessBot } from './bots/guess.js';
+import { runMatchBot } from './bots/match.js';
 import { runQuizBot } from './bots/quiz.js';
 
 export interface BrowserGateResult {
@@ -140,7 +142,7 @@ export async function runBrowserSmokeGate(
         screenshots.push(menuShot);
       }
 
-      if (viewport.width === 390 && mechanic === 'quiz') {
+      if (viewport.width === 390) {
         const hook = {
           getState: () =>
             page.evaluate(() => {
@@ -163,7 +165,9 @@ export async function runBrowserSmokeGate(
         };
 
         await hook.act('start');
-        await runQuizBot(hook);
+        if (mechanic === 'quiz') await runQuizBot(hook);
+        else if (mechanic === 'guess') await runGuessBot(hook);
+        else if (mechanic === 'match') await runMatchBot(hook);
       }
 
       if (consoleErrors.length > 0 || failedRequests.length > 0) {
