@@ -57,6 +57,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   const jobRunner = new JobRunner(config, projects, versions, builds, pipelineRepo, router);
 
   const app = Fastify({
+    bodyLimit: 1024 * 1024,
     logger: {
       level: config.logLevel,
       redact: ['req.headers.authorization'],
