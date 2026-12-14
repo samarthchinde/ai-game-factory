@@ -384,9 +384,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       { id: 'quiz', name: 'Quiz', description: 'Timed multiple-choice questions with streaks', status: 'ready' },
       { id: 'guess', name: 'Guess', description: 'Progressive clue guessing game', status: 'ready' },
       { id: 'match', name: 'Match', description: 'Memory & pair matching cards', status: 'ready' },
-      { id: 'dodge', name: 'Dodge', description: 'Arcade falling-object reflex game', status: 'coming_soon' },
-      { id: 'stack', name: 'Stack', description: 'Timing tower-stacking game', status: 'coming_soon' },
-      { id: 'draw', name: 'Draw', description: 'Solo sketch prompt challenge', status: 'coming_soon' },
+      { id: 'dodge', name: 'Dodge', description: 'Arcade falling-object reflex game', status: 'ready' },
+      { id: 'stack', name: 'Stack', description: 'Timing tower-stacking game', status: 'ready' },
+      { id: 'draw', name: 'Draw', description: 'Solo sketch prompt challenge (no AI judging in v1)', status: 'ready' },
     ],
   }));
 

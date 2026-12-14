@@ -5,9 +5,12 @@ import { EventBus } from './core/events.js';
 import { InputBus } from './core/input.js';
 import { createNoopPlatformAdapter, type PlatformAdapter } from './core/platform.js';
 import { GameStorage } from './core/storage.js';
+import { createDodgeMechanic } from './mechanics/dodge-mechanic.js';
+import { createDrawMechanic } from './mechanics/draw-mechanic.js';
 import { createGuessMechanic } from './mechanics/guess-mechanic.js';
 import { createMatchMechanic } from './mechanics/match-mechanic.js';
 import { createQuizMechanic } from './mechanics/quiz-mechanic.js';
+import { createStackMechanic } from './mechanics/stack-mechanic.js';
 import { registerMechanic } from './mechanics/registry.js';
 import { BootScene } from './scenes/BootScene.js';
 import { MenuScene } from './scenes/MenuScene.js';
@@ -32,6 +35,9 @@ function ensureDefaultMechanics(): void {
   registerMechanic('quiz', createQuizMechanic);
   registerMechanic('guess', createGuessMechanic);
   registerMechanic('match', createMatchMechanic);
+  registerMechanic('dodge', createDodgeMechanic);
+  registerMechanic('stack', createStackMechanic);
+  registerMechanic('draw', createDrawMechanic);
 }
 
 export function startGame(options: StartGameOptions): { destroy(): void } {

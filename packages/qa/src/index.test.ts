@@ -75,8 +75,8 @@ describe('@ai-game-factory/qa', () => {
     expect(r3.gates.find((g) => g.id === 'content_safety')?.status).toBe('fail');
   });
 
-  it('passes QA gates for guess and match starter templates', async () => {
-    for (const id of ['guess', 'match']) {
+  it('passes QA gates for guess, match, dodge, stack, and draw starter templates', async () => {
+    for (const id of ['guess', 'match', 'dodge', 'stack', 'draw']) {
       const tpl = getTemplateById(id)!;
       const outDir = makeTempDir();
       await compile(tpl.spec, { outDir, versionId: '1' });
