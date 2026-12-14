@@ -1,5 +1,16 @@
 # Progress Log
 
+## feat/03-runtime (Done)
+- **What is done:**
+  - `packages/runtime`: Phaser 3 + Vite IIFE bundle (`dist/runtime.js`, ~1.5 MB / 347 KB gzip) exposing `window.GameFactory.start({ spec, container, analyticsUrl?, versionId?, platform? })`.
+  - Pure unit-testable core modules (`storage`, `i18n` with EN+HI, `events`, `platform`, `input`, `audio` WebAudio procedural SFX, `scoring`, `quiz-logic`).
+  - Thin Phaser scenes (`BootScene`, `MenuScene`, `PlayScene`, `ResultsScene`), responsive `360x640` scale-to-fit, pause overlay (button, Esc/P, tab visibility auto-pause), `?test=1` `window.__GAME_TEST__` hooks, and full `quiz` mechanic.
+  - Dev harness at `packages/runtime/dev/index.html`.
+- **How to test:**
+  - `npm test -w packages/runtime` (5 tests covering event order, input mapping, storage fallback, i18n, scoring & quiz logic).
+- **Known gaps:**
+  - Mechanics `guess`, `match`, `dodge`, `stack`, `draw` will be added in branches 09 and 10.
+
 ## feat/02-gdl (Done)
 - **What is done:**
   - `packages/gdl`: JSON Schema (Draft 2020-12) and matching TypeScript types for GDL 1.0 across all 6 mechanics (`quiz`, `guess`, `match`, `dodge`, `stack`, `draw`).

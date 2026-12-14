@@ -1,2 +1,12 @@
 export const RUNTIME_PACKAGE_NAME = '@ai-game-factory/runtime';
-
+export const RUNTIME_VERSION = '0.1.0';
+export * from './core/audio.js';
+export * from './core/events.js';
+export * from './core/i18n.js';
+export * from './core/input.js';
+export * from './core/platform.js';
+export * from './core/quiz-logic.js';
+export * from './core/scoring.js';
+export * from './core/storage.js';
+export * from './mechanics/registry.js';
+export * from './mechanics/types.js';
