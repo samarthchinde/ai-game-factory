@@ -14,6 +14,7 @@
     "setup": "node scripts/setup.mjs",
     "dev": "node scripts/dev.mjs",
     "doctor": "node scripts/doctor.mjs",
+    "eval:llm": "node scripts/eval-llm.mjs",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",

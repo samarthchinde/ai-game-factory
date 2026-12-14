@@ -1,0 +1,220 @@
+import type { LLMChatRequest, LLMChatResponse, LLMProvider } from './types.js';
+
+export interface MockProviderOptions {
+  model?: string;
+  failFirstN?: number;
+}
+
+function detectMechanicFromPrompt(text: string): 'quiz' | 'guess' | 'match' | 'dodge' | 'stack' | 'draw' {
+  const lower = text.toLowerCase();
+  if (lower.includes('guess') || lower.includes('clue')) return 'guess';
+  if (lower.includes('match') || lower.includes('memory') || lower.includes('pairs')) return 'match';
+  if (lower.includes('dodge') || lower.includes('falling') || lower.includes('avoid')) return 'dodge';
+  if (lower.includes('stack') || lower.includes('tower')) return 'stack';
+  if (lower.includes('draw') || lower.includes('sketch')) return 'draw';
+  return 'quiz';
+}
+
+export class MockProvider implements LLMProvider {
+  public readonly id = 'mock';
+  public readonly model: string;
+  private failRemaining: number;
+
+  constructor(options: MockProviderOptions = {}) {
+    this.model = options.model ?? 'mock-qwen3.5';
+    this.failRemaining =
+      options.failFirstN ?? Number(process.env.MOCK_FAIL_FIRST_N || 0);
+  }
+
+  async listModels(): Promise<string[]> {
+    return [this.model, 'mock-phi-4-mini'];
+  }
+
+  async chat(request: LLMChatRequest): Promise<LLMChatResponse> {
+    const started = Date.now();
+
+    if (this.failRemaining > 0) {
+      this.failRemaining -= 1;
+      return {
+        content: '```json\n{ "invalid": true }\n```',
+        model: this.model,
+        provider: this.id,
+        latencyMs: Date.now() - started,
+      };
+    }
+
+    const userText = request.messages.map((m) => m.content).join('\n');
+    const lower = userText.toLowerCase();
+    const mechanic = detectMechanicFromPrompt(userText);
+
+    let payload: unknown;
+
+    switch (request.task) {
+      case 'plan': {
+        const isIndianCities = lower.includes('indian') || lower.includes('cities');
+        const locales = lower.includes('hindi') || lower.includes('"hi"') ? ['en', 'hi'] : ['en'];
+        payload = {
+          title: isIndianCities ? 'Indian Cities Challenge' : `Mock ${mechanic.toUpperCase()} Game`,
+          mechanic,
+          audience: 'students and casual players',
+          locales,
+          difficulty: 'medium',
+          themeDirection: 'vibrant playful arcade',
+          itemCount: 5,
+          tone: 'friendly',
+        };
+        break;
+      }
+      case 'content': {
+        if (mechanic === 'guess') {
+          payload = {
+            params: { maxAttempts: 3, pointsDecayPerClue: 25 },
+            content: {
+              items: [
+                { id: 'g1', answer: 'Jaipur', clues: ['Founded in 1727', 'Capital of Rajasthan', 'Known as the Pink City'], options: ['Jaipur', 'Udaipur', 'Jodhpur', 'Kota'], emoji: '🏰' },
+                { id: 'g2', answer: 'Mango', clues: ['Tropical stone fruit', 'Rich in vitamin A', 'King of fruits in India'], options: ['Mango', 'Guava', 'Papaya', 'Apple'], emoji: '🥭' },
+                { id: 'g3', answer: 'Compass', clues: ['Uses magnetism', 'Points north', 'Used by sailors'], options: ['Compass', 'Watch', 'Map', 'Ruler'], emoji: '🧭' },
+                { id: 'g4', answer: 'Tiger', clues: ['Largest cat species', 'Striped coat', 'National animal of India'], options: ['Tiger', 'Lion', 'Leopard', 'Cheetah'], emoji: '🐯' },
+                { id: 'g5', answer: 'Cricket', clues: ['Played on a 22-yard pitch', 'Uses bat and ball', 'India loves this sport'], options: ['Cricket', 'Hockey', 'Tennis', 'Football'], emoji: '🏏' },
+              ],
+            },
+          };
+        } else if (mechanic === 'match') {
+          payload = {
+            params: { mode: 'memory', timeLimitSeconds: 90 },
+            content: {
+              pairs: [
+                { id: 'p1', a: 'Jaipur', b: 'Pink City' },
+                { id: 'p2', a: 'Mumbai', b: 'Gateway of India' },
+                { id: 'p3', a: 'Kolkata', b: 'Howrah Bridge' },
+                { id: 'p4', a: 'Hyderabad', b: 'Charminar' },
+                { id: 'p5', a: 'Agra', b: 'Taj Mahal' },
+              ],
+            },
+          };
+        } else if (mechanic === 'dodge') {
+          payload = {
+            params: {
+              playerEmoji: '🐱',
+              obstacleEmojis: ['🌶️', '🔥'],
+              collectibleEmojis: ['⭐'],
+              lives: 3,
+              baseSpeed: 180,
+              speedRamp: 10,
+              spawnEveryMs: 700,
+              goalScore: 400,
+            },
+          };
+        } else if (mechanic === 'stack') {
+          payload = {
+            params: {
+              blockColors: ['#f97316', '#f59e0b', '#10b981', '#06b6d4'],
+              startWidth: 180,
+              speed: 180,
+              speedRamp: 10,
+              perfectTolerancePx: 6,
+              targetLevel: 12,
+            },
+          };
+        } else if (mechanic === 'draw') {
+          payload = {
+            params: {
+              secondsPerPrompt: 45,
+              brushColors: ['#0f172a', '#ef4444', '#22c55e', '#3b82f6'],
+              brushSizes: [4, 10, 18],
+            },
+            content: {
+              prompts: [
+                { id: 'd1', word: 'Rocket', hint: 'Spacecraft' },
+                { id: 'd2', word: 'Umbrella', hint: 'Rain gear' },
+                { id: 'd3', word: 'Bicycle', hint: 'Two wheels' },
+                { id: 'd4', word: 'Mango', hint: 'Summer fruit' },
+                { id: 'd5', word: 'Lighthouse', hint: 'Guides ships' },
+              ],
+            },
+          };
+        } else {
+          payload = {
+            params: { secondsPerQuestion: 20, shuffle: false },
+            content: {
+              questions: [
+                { id: 'q1', prompt: 'Which city is called the Pink City of India?', options: ['Jaipur', 'Udaipur', 'Jodhpur', 'Ajmer'], answerIndex: 0, explanation: 'Jaipur buildings were painted pink in 1876.', emoji: '🏰' },
+                { id: 'q2', prompt: 'Which city is known as the Silicon Valley of India?', options: ['Pune', 'Bengaluru', 'Chennai', 'Noida'], answerIndex: 1, explanation: 'Bengaluru is India’s top tech hub.', emoji: '💻' },
+                { id: 'q3', prompt: 'Where is the Charminar located?', options: ['Hyderabad', 'Lucknow', 'Bhopal', 'Patna'], answerIndex: 0, explanation: 'Charminar stands in old Hyderabad.', emoji: '🕌' },
+                { id: 'q4', prompt: 'Which city is famous for the Howrah Bridge?', options: ['Mumbai', 'Kochi', 'Kolkata', 'Surat'], answerIndex: 2, explanation: 'Howrah Bridge spans the Hooghly River in Kolkata.', emoji: '🌉' },
+                { id: 'q5', prompt: 'Which city is home to the Taj Mahal?', options: ['Delhi', 'Agra', 'Varanasi', 'Kanpur'], answerIndex: 1, explanation: 'The Taj Mahal is in Agra on the Yamuna river.', emoji: '🏛️' },
+              ],
+            },
+          };
+        }
+        break;
+      }
+      case 'theme': {
+        payload = {
+          palette: {
+            primary: '#ea580c',
+            accent: '#0284c7',
+            background: '#0f172a',
+            text: '#f8fafc',
+          },
+          fontFamily: 'system-ui, -apple-system, sans-serif',
+          emoji: { icon: '🎮' },
+          audioPreset: 'playful',
+        };
+        break;
+      }
+      case 'translate': {
+        payload = {
+          title: 'भारतीय शहर क्विज़',
+          description: 'भारत के शहरों पर आधारित एक तेज़ क्विज़!',
+          shareText: 'मैंने यह क्विज़ खेला! आप भी खेलें!',
+          items: [
+            { prompt: 'भारत का गुलाबी शहर कौन सा है?', options: ['जयपुर', 'उदयपुर', 'जोधपुर', 'अजमेर'], explanation: 'जयपुर को गुलाबी शहर कहा जाता है।' },
+            { prompt: 'भारत की सिलिकॉन वैली कौन सा शहर है?', options: ['पुणे', 'बेंगलुरु', 'चेन्नई', 'नोएडा'], explanation: 'बेंगलुरु भारत का प्रमुख टेक शहर है।' },
+            { prompt: 'चारमीनार कहाँ स्थित है?', options: ['हैदराबाद', 'लखनऊ', 'भोपाल', 'पटना'], explanation: 'चारमीनार हैदराबाद में है।' },
+            { prompt: 'हावड़ा ब्रिज किस शहर में है?', options: ['मुंबई', 'कोच्चि', 'कोलकाता', 'सूरत'], explanation: 'हावड़ा ब्रिज कोलकाता में है।' },
+            { prompt: 'ताजमहल किस शहर में है?', options: ['दिल्ली', 'आगरा', 'वाराणसी', 'कानपुर'], explanation: 'ताजमहल आगरा में स्थित है।' },
+          ],
+        };
+        break;
+      }
+      case 'revise': {
+        payload = {
+          audio: { preset: 'arcade' },
+          scoring: { pointsPerCorrect: 150, timeBonus: 30, streakBonus: 40 },
+        };
+        break;
+      }
+      case 'distribution': {
+        payload = {
+          titleOptions: ['Indian Cities Quiz', 'Guess the City India'],
+          description: 'Test your knowledge of iconic Indian cities in this fast HTML5 quiz!',
+          tags: ['quiz', 'trivia', 'india', 'educational', 'html5'],
+          shareText: 'Can you beat my score in Indian Cities Quiz?',
+          perTarget: {
+            portal: { headline: 'Play Indian Cities Quiz' },
+            'itch.io': { genre: 'Educational', tags: ['quiz', 'trivia'] },
+          },
+        };
+        break;
+      }
+      case 'review': {
+        payload = {
+          score: 8,
+          strengths: ['Clear rules and concise prompts', 'Good pacing for mobile play'],
+          problems: ['Could include a few harder bonus questions'],
+          suggestions: ['Add more regional landmarks in the next version'],
+        };
+        break;
+      }
+    }
+
+    return {
+      content: JSON.stringify(payload),
+      model: this.model,
+      provider: this.id,
+      latencyMs: Date.now() - started,
+    };
+  }
+}
+

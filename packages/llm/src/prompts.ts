@@ -1,0 +1,106 @@
+import type { MechanicType } from '@ai-game-factory/gdl';
+
+export interface PromptPair {
+  system: string;
+  user: string;
+  maxTokens: number;
+}
+
+export function buildPlanPrompt(
+  userPrompt: string,
+  options?: { mechanic?: MechanicType | 'auto'; locales?: string[]; audience?: string },
+): PromptPair {
+  const mechanicHint =
+    options?.mechanic && options.mechanic !== 'auto'
+      ? `Required mechanic: "${options.mechanic}".`
+      : 'Choose the best mechanic from: quiz, guess, match, dodge, stack, draw.';
+  const localeHint = options?.locales?.length
+    ? `Locales: ${JSON.stringify(options.locales)}.`
+    : 'Locales: ["en"].';
+
+  return {
+    system:
+      'You are the Game Director for Parivestra AI Game Factory. Return ONLY a compact JSON object matching the schema. No markdown, no commentary.',
+    user: [
+      `Idea: "${userPrompt}"`,
+      mechanicHint,
+      localeHint,
+      options?.audience ? `Audience: ${options.audience}` : '',
+      'Schema: { "title": string, "mechanic": "quiz"|"guess"|"match"|"dodge"|"stack"|"draw", "audience": string, "locales": string[], "difficulty": "easy"|"medium"|"hard", "themeDirection": string, "itemCount": number (5..15), "tone": string }',
+      'Example: {"title":"Indian Cities Quiz","mechanic":"quiz","audience":"students","locales":["en"],"difficulty":"medium","themeDirection":"warm heritage","itemCount":5,"tone":"playful"}',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    maxTokens: 400,
+  };
+}
+
+export function buildContentPrompt(
+  mechanic: MechanicType,
+  title: string,
+  idea: string,
+  itemCount: number,
+): PromptPair {
+  const examples: Record<MechanicType, string> = {
+    quiz: '{"params":{"secondsPerQuestion":20,"shuffle":false},"content":{"questions":[{"prompt":"Capital of Rajasthan?","options":["Jaipur","Udaipur","Jodhpur","Kota"],"answerIndex":0,"explanation":"Jaipur is the capital."}]}}',
+    guess: '{"params":{"maxAttempts":3,"pointsDecayPerClue":25},"content":{"items":[{"answer":"Mango","clues":["Stone fruit","Rich in vitamin A","King of fruits"],"options":["Mango","Papaya","Guava","Banana"]}]}}',
+    match: '{"params":{"mode":"memory","timeLimitSeconds":90},"content":{"pairs":[{"a":"Panda","b":"Bamboo"},{"a":"Bee","b":"Honey"}]}}',
+    dodge: '{"params":{"playerEmoji":"🐱","obstacleEmojis":["🌶️","🔥"],"collectibleEmojis":["⭐"],"lives":3,"baseSpeed":180,"speedRamp":10,"spawnEveryMs":700,"goalScore":400}}',
+    stack: '{"params":{"blockColors":["#f97316","#f59e0b","#10b981"],"startWidth":180,"speed":180,"speedRamp":10,"perfectTolerancePx":6,"targetLevel":12}}',
+    draw: '{"params":{"secondsPerPrompt":45,"brushColors":["#0f172a","#ef4444","#3b82f6"],"brushSizes":[4,10,18]},"content":{"prompts":[{"word":"Rocket","hint":"Spacecraft"}]}}',
+  };
+
+  return {
+    system:
+      'You are a specialist Game Content Designer. Return ONLY valid JSON with "params" and (for quiz/guess/match/draw) "content". Keep options <= 60 chars and prompts <= 200 chars.',
+    user: [
+      `Game: "${title}" (${mechanic})`,
+      `Idea: "${idea}"`,
+      `Target item count: ${itemCount} (at least 5 for quiz/guess/draw, 4+ pairs for match).`,
+      `Example for ${mechanic}: ${examples[mechanic]}`,
+    ].join('\n'),
+    maxTokens: 1600,
+  };
+}
+
+export function buildThemePrompt(title: string, themeDirection: string, tone: string): PromptPair {
+  return {
+    system:
+      'You are the Art & Audio Director. Return ONLY valid JSON with hex colors (#RRGGBB) and web-safe fontFamily.',
+    user: [
+      `Game: "${title}"`,
+      `Direction: ${themeDirection}, tone: ${tone}`,
+      'Schema: { "palette": { "primary": "#RRGGBB", "accent": "#RRGGBB", "background": "#RRGGBB", "text": "#RRGGBB" }, "fontFamily": "system-ui, -apple-system, sans-serif" | "Georgia, serif" | "\\"Trebuchet MS\\", sans-serif" | "\\"Courier New\\", monospace" | "Verdana, sans-serif", "emoji": { "icon": string }, "audioPreset": "playful"|"calm"|"arcade"|"none" }',
+      'Example: {"palette":{"primary":"#ea580c","accent":"#0284c7","background":"#0f172a","text":"#f8fafc"},"fontFamily":"system-ui, -apple-system, sans-serif","emoji":{"icon":"🎮"},"audioPreset":"playful"}',
+    ].join('\n'),
+    maxTokens: 350,
+  };
+}
+
+export function buildReviewPrompt(specJsonSummary: string): PromptPair {
+  return {
+    system:
+      'You are an independent Game Design Reviewer. Evaluate playability, clarity, and fun. Return ONLY valid JSON.',
+    user: [
+      `Review this game spec:\n${specJsonSummary}`,
+      'Schema: { "score": number (1..10), "strengths": string[], "problems": string[], "suggestions": string[] }',
+      'Example: {"score":8,"strengths":["Clear rules"],"problems":["Short length"],"suggestions":["Add 2 more levels"]}',
+    ].join('\n'),
+    maxTokens: 500,
+  };
+}
+
+export function buildDistributionPrompt(title: string, description: string): PromptPair {
+  return {
+    system:
+      'You are a Game Publishing Copywriter. Return ONLY valid JSON with store listing copy.',
+    user: [
+      `Title: "${title}"`,
+      `Description: "${description}"`,
+      'Schema: { "titleOptions": string[], "description": string, "tags": string[], "shareText": string }',
+      'Example: {"titleOptions":["City Quiz"],"description":"Fast trivia about cities.","tags":["quiz","trivia"],"shareText":"Try my score!"}',
+    ].join('\n'),
+    maxTokens: 450,
+  };
+}
+
