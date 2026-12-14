@@ -3,9 +3,12 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { MechanicType } from '@ai-game-factory/gdl';
+import { runDodgeBot } from './bots/dodge.js';
+import { runDrawBot } from './bots/draw.js';
 import { runGuessBot } from './bots/guess.js';
 import { runMatchBot } from './bots/match.js';
 import { runQuizBot } from './bots/quiz.js';
+import { runStackBot } from './bots/stack.js';
 
 export interface BrowserGateResult {
   status: 'pass' | 'fail' | 'skipped';
@@ -168,6 +171,9 @@ export async function runBrowserSmokeGate(
         if (mechanic === 'quiz') await runQuizBot(hook);
         else if (mechanic === 'guess') await runGuessBot(hook);
         else if (mechanic === 'match') await runMatchBot(hook);
+        else if (mechanic === 'dodge') await runDodgeBot(hook);
+        else if (mechanic === 'stack') await runStackBot(hook);
+        else if (mechanic === 'draw') await runDrawBot(hook);
       }
 
       if (consoleErrors.length > 0 || failedRequests.length > 0) {

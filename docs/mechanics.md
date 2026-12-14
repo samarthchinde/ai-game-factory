@@ -14,15 +14,15 @@ Generated from `packages/gdl/src/schema.ts`.
 - **Params:** `mode` (`memory` | `pairs`), `timeLimitSeconds?` (15..600)
 - **Content:** `pairs[4..12]` `{ id?, a, b }`
 
-## 4. `dodge` (Planned)
+## 4. `dodge` (Ready)
 - **Params:** `playerEmoji`, `obstacleEmojis[1..5]`, `collectibleEmojis[0..3]`, `lives` (1..5), `baseSpeed`, `speedRamp`, `spawnEveryMs`, `goalScore?`
 - **Content:** none
 
-## 5. `stack` (Planned)
+## 5. `stack` (Ready)
 - **Params:** `blockColors[]`, `startWidth`, `speed`, `speedRamp`, `perfectTolerancePx`, `targetLevel?`
 - **Content:** none
 
-## 6. `draw` (Planned)
+## 6. `draw` (Ready — Solo Sketch Mode in v1)
 - **Params:** `secondsPerPrompt` (15..120), `brushColors[]`, `brushSizes[]`
 - **Content:** `prompts[5..20]` `{ id?, word, hint? }`
-
+- **Note:** v1 is a solo sketch challenge with canvas drawing, undo/clear, and timer. No AI judging or multiplayer in v1.

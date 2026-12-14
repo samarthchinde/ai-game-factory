@@ -1,5 +1,15 @@
 # Progress Log
 
+## feat/10-mechanics-dodge-stack-draw (Done)
+- **What is done:**
+  - `packages/runtime`: Implemented `dodge` (`dodge-logic.ts`, `dodge-mechanic.ts`), `stack` (`stack-logic.ts`, `stack-mechanic.ts`), and `draw` (`draw-logic.ts`, `draw-mechanic.ts` solo sketch challenge — no AI judging or multiplayer in v1), all with `__GAME_TEST__` hooks.
+  - `packages/qa`: Added `dodge`, `stack`, `draw` bots and verified all 6 starter templates pass QA gates.
+  - `apps/server` & `docs/mechanics.md`: All 6 mechanics marked `ready` and documented.
+- **How to test:**
+  - `npm test -w packages/runtime && npm test -w packages/qa` (8 runtime tests + 3 QA tests).
+- **Known gaps:**
+  - `draw` is solo sketch mode in v1 (no AI judging or multiplayer).
+
 ## feat/09-mechanics-guess-match (Done)
 - **What is done:**
   - `packages/runtime`: Pure logic (`guess-logic.ts`, `match-logic.ts`) + Phaser mechanics (`guess-mechanic.ts`, `match-mechanic.ts`) with `__GAME_TEST__` hooks.

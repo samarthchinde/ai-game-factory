@@ -1,24 +1,44 @@
-import { getTemplateById, type GuessSpec, type MatchSpec, type QuizSpec } from '@ai-game-factory/gdl';
+import {
+  getTemplateById,
+  type DodgeSpec,
+  type DrawSpec,
+  type GuessSpec,
+  type MatchSpec,
+  type QuizSpec,
+  type StackSpec,
+} from '@ai-game-factory/gdl';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  addDrawStroke,
   advanceGuessItem,
   advanceQuizQuestion,
   answerQuizQuestion,
   calculateScore,
+  clearDrawStrokes,
   clearMismatchedSelection,
+  createDodgeState,
+  createDrawState,
   createGuessState,
   createMatchState,
   createQuizState,
+  createStackState,
+  dropStackBlock,
   EventBus,
+  finishCurrentDrawPrompt,
   GameStorage,
   getUiString,
   InputBus,
   MemoryStorage,
+  moveDodgePlayer,
   resolveLocalizedText,
   revealNextClue,
   selectMatchCard,
+  spawnDodgeItem,
+  stepDodgeState,
+  stepStackMover,
   submitGuessOption,
   tickQuizTimer,
+  undoDrawStroke,
 } from './index.js';
 
 describe('@ai-game-factory/runtime pure core', () => {
@@ -183,5 +203,35 @@ describe('@ai-game-factory/runtime pure core', () => {
     }
     expect(state.finished).toBe(true);
     expect(state.matchedPairs).toBe(spec.content.pairs.length);
+  });
+
+  it('runs dodge, stack, and draw pure state machines', () => {
+    // Dodge
+    const dodgeSpec = getTemplateById('dodge')!.spec as DodgeSpec;
+    let dState = createDodgeState(dodgeSpec);
+    dState = moveDodgePlayer(dState, 120);
+    dState = spawnDodgeItem(dState, dodgeSpec, 120, false);
+    const dStep = stepDodgeState(dState, dodgeSpec, 2.5, 560, 640);
+    expect(dStep.state.elapsedSeconds).toBeCloseTo(2.5);
+
+    // Stack
+    const stackSpec = getTemplateById('stack')!.spec as StackSpec;
+    let sState = createStackState(stackSpec, 360);
+    sState = stepStackMover(sState, 0.1, 360);
+    sState = { ...sState, movingX: sState.tower[0]!.x };
+    const dropPerfect = dropStackBlock(sState, stackSpec);
+    expect(dropPerfect.perfect).toBe(true);
+    expect(dropPerfect.state.level).toBe(2);
+
+    // Draw
+    const drawSpec = getTemplateById('draw')!.spec as DrawSpec;
+    let drState = createDrawState(drawSpec);
+    drState = addDrawStroke(drState, { color: '#0f172a', size: 4, points: [{ x: 10, y: 10 }, { x: 20, y: 20 }] });
+    expect(drState.currentStrokes).toHaveLength(1);
+    drState = undoDrawStroke(drState);
+    expect(drState.currentStrokes).toHaveLength(0);
+    drState = clearDrawStrokes(drState);
+    drState = finishCurrentDrawPrompt(drState, 'Rocket');
+    expect(drState.currentIndex).toBe(1);
   });
 });
