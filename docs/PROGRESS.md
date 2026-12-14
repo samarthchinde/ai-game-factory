@@ -1,5 +1,14 @@
 # Progress Log
 
+## feat/07-pipeline-api (Done)
+- **What is done:**
+  - `packages/agents`: 12-step typed pipeline (`moderate_prompt`, `director`, `content`, `theme`, `translate`, `assemble` with 3-attempt repair loop, `save_version`, `compile`, `qa_gates`, `review`, `distribution_copy`, `done`), plus `runRevisePipeline` and template fast-path.
+  - `apps/server`: Persisted `JobRunner` (marks interrupted jobs on restart, supports `cancel` & `retry`, `EventEmitter` for SSE), `SqlitePipelineRepository`, and full `/api/*` REST + SSE routes (`/api/projects`, `/api/projects/:id`, `/versions/:n/spec`, `/revise`, `/rebuild`, `/review`, `/jobs/:id`, `/jobs/:id/events`, `/templates`, `/mechanics`, `/doctor`).
+- **How to test:**
+  - `npm test -w packages/agents && npm test -w apps/server` (4 agent tests + 8 server tests including full 12-step MockProvider run, repair loop, SSE, revise, manual PATCH, and approve).
+- **Known gaps:**
+  - `POST /api/projects/:id/versions/:n/exports` and `POST /api/events` will be added in branches 11 and 12.
+
 ## feat/06-qa-gates (Done)
 - **What is done:**
   - `packages/qa`: `runGates(buildDir, spec, opts)` running 5 gates: `spec_validation`, `semantic_checks`, `bundle_integrity` (SHA-256 manifest verification, size budget, zero external URLs), `content_safety` (`packages/qa/data/blocklist.json` English + Hindi/Hinglish + email/phone PII), and optional `browser_smoke` (Playwright Chromium + `runQuizBot` via `window.__GAME_TEST__`, skipping cleanly when `QA_BROWSER=off` or Chromium is missing).
