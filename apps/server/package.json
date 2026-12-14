@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ai-game-factory/adapters": "*",
     "@ai-game-factory/agents": "*",
     "@ai-game-factory/compiler": "*",
     "@ai-game-factory/gdl": "*",

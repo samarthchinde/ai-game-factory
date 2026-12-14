@@ -1,5 +1,15 @@
 # Progress Log
 
+## feat/11-publishing (Done)
+- **What is done:**
+  - `packages/adapters`: Pure-JS ZIP export (`jszip`) for all 8 targets (`portal`, `web`, `itch.io`, `telegram` with `ready()`/`expand()`/`BOTFATHER_SETUP.md`, `discord` scaffold-only, `crazygames`/`poki`/`youtube-playables` submission kits), plus `rightsCheck()` with Poki exclusivity warning.
+  - `apps/server`: `GET /api/export-targets`, `POST /api/projects/:id/versions/:n/exports` (blocked without human approval & non-failing QA unless override reason given), `GET /api/projects/:id/versions/:n/exports`, path-traversal-safe `GET /api/exports/:id/download`, and `GET /portal` public listing page.
+  - `apps/web`: Full Publish tab with target cards, status badges, rights notes confirmation, export & download links, deploy instructions, and copy share link.
+- **How to test:**
+  - `npm test -w packages/adapters && npm test -w apps/server` (2 adapter tests + 8 server tests).
+- **Known gaps:**
+  - Analytics & Stats tab will be added in branch 12.
+
 ## feat/10-mechanics-dodge-stack-draw (Done)
 - **What is done:**
   - `packages/runtime`: Implemented `dodge` (`dodge-logic.ts`, `dodge-mechanic.ts`), `stack` (`stack-logic.ts`, `stack-mechanic.ts`), and `draw` (`draw-logic.ts`, `draw-mechanic.ts` solo sketch challenge — no AI judging or multiplayer in v1), all with `__GAME_TEST__` hooks.

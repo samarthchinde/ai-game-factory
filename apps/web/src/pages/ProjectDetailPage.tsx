@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
+  createVersionExports,
+  fetchExportTargets,
   fetchJob,
   fetchProjectDetail,
+  fetchVersionExports,
   getApiBaseUrl,
   getUserName,
   patchVersionSpec,
   retryJob,
   reviseProject,
   submitReview,
+  type ExportItem,
+  type ExportTargetInfo,
   type JobItem,
   type JobStepItem,
   type ProjectDetailResponse,
@@ -76,6 +81,15 @@ export function ProjectDetailPage() {
   const [reviewNotes, setReviewNotes] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
 
+  // Publish tab
+  const [exportTargets, setExportTargets] = useState<ExportTargetInfo[]>([]);
+  const [selectedTargets, setSelectedTargets] = useState<string[]>(['portal', 'web', 'itch.io']);
+  const [rightsReviewed, setRightsReviewed] = useState(false);
+  const [exportsList, setExportsList] = useState<ExportItem[]>([]);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
   const loadDetail = useCallback(async () => {
     if (!id) return;
     try {
@@ -96,6 +110,20 @@ export function ProjectDetailPage() {
   useEffect(() => {
     void loadDetail();
   }, [loadDetail]);
+
+  useEffect(() => {
+    fetchExportTargets()
+      .then((res) => setExportTargets(res.targets))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!id || !detail?.latestVersion) return;
+    const vNum = selectedVersionNum ?? detail.latestVersion.number;
+    fetchVersionExports(id, vNum)
+      .then((res) => setExportsList(res.exports))
+      .catch(() => undefined);
+  }, [id, detail, selectedVersionNum]);
 
   // SSE subscription for active job
   useEffect(() => {
@@ -593,7 +621,139 @@ export function ProjectDetailPage() {
 
         {activeTab === 'publish' && (
           <div className="tab-panel">
-            <p className="muted">Platform publishing adapters will be enabled in Branch 11.</p>
+            <div className="section-head">
+              <h3>Export &amp; Publish (v{activeVersion?.number ?? 1})</h3>
+              {playUrl && (
+                <button
+                  type="button"
+                  className="chip-btn"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(playUrl);
+                    setCopiedLink(true);
+                    setTimeout(() => setCopiedLink(false), 2000);
+                  }}
+                >
+                  {copiedLink ? 'Copied Share Link!' : 'Copy Share Link'}
+                </button>
+              )}
+            </div>
+
+            <div className="template-grid">
+              {exportTargets.map((t) => {
+                const checked = selectedTargets.includes(t.id);
+                return (
+                  <div key={t.id} className="template-card">
+                    <div className="template-head">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            setSelectedTargets((prev) =>
+                              e.target.checked ? [...prev, t.id] : prev.filter((x) => x !== t.id),
+                            );
+                          }}
+                        />{' '}
+                        <strong>{t.name}</strong>
+                      </label>
+                      <span className="badge">{t.status}</span>
+                    </div>
+                    <p className="muted small-text">{t.description}</p>
+                    <details>
+                      <summary className="small-text">How to deploy</summary>
+                      <ol className="small-text">
+                        {t.deploySteps.map((s) => (
+                          <li key={s}>{s}</li>
+                        ))}
+                      </ol>
+                    </details>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="ai-review-box" style={{ marginTop: '1rem' }}>
+              <strong>Rights &amp; Policy Notes</strong>
+              <ul className="small-text">
+                <li>All assets are procedural or system fonts/emoji (no third-party packs).</li>
+                <li>AI-assisted spec/text — verify accuracy before public release.</li>
+                {selectedTargets.includes('poki') &&
+                  selectedTargets.some((x) => ['crazygames', 'itch.io', 'web', 'youtube-playables'].includes(x)) && (
+                    <li className="text-err">
+                      Warning: Poki exclusivity agreements can restrict publishing on other web portals.
+                    </li>
+                  )}
+              </ul>
+              <label className="small-text">
+                <input
+                  type="checkbox"
+                  checked={rightsReviewed}
+                  onChange={(e) => setRightsReviewed(e.target.checked)}
+                />{' '}
+                I reviewed these notes
+              </label>
+            </div>
+
+            {exportError && (
+              <p className="error-banner" role="alert">
+                {exportError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              className="btn"
+              disabled={exporting || !rightsReviewed || selectedTargets.length === 0 || !activeVersion}
+              onClick={async () => {
+                if (!id || !activeVersion) return;
+                setExporting(true);
+                setExportError(null);
+                try {
+                  const res = await createVersionExports(id, activeVersion.number, {
+                    targets: selectedTargets,
+                    rightsReviewed,
+                  });
+                  setExportsList((prev) => [...res.exports, ...prev]);
+                } catch (err) {
+                  setExportError(err instanceof Error ? err.message : 'Export failed');
+                } finally {
+                  setExporting(false);
+                }
+              }}
+            >
+              {exporting ? 'Exporting ZIPs...' : 'Export Selected Targets'}
+            </button>
+
+            {exportsList.length > 0 && (
+              <table className="data-table" style={{ marginTop: '1rem' }}>
+                <thead>
+                  <tr>
+                    <th>Target</th>
+                    <th>Status</th>
+                    <th>Download</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {exportsList.map((ex) => (
+                    <tr key={ex.id}>
+                      <td>{ex.target}</td>
+                      <td>
+                        <span className="badge">{ex.status}</span>
+                      </td>
+                      <td>
+                        <a
+                          href={`${getApiBaseUrl()}/api/exports/${encodeURIComponent(ex.id)}/download`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Download ZIP
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
 

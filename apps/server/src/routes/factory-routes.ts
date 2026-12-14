@@ -1,6 +1,13 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import {
+  EXPORT_TARGETS,
+  exportGame,
+  listTargetMetadata,
+  rightsCheck,
+  type ExportTarget,
+} from '@ai-game-factory/adapters';
 import { compile } from '@ai-game-factory/compiler';
 import {
   getTemplateById,
@@ -50,6 +57,12 @@ const reviewSchema = z.object({
 const paginationSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),
+});
+
+const exportSchema = z.object({
+  targets: z.array(z.enum(EXPORT_TARGETS)).min(1),
+  rightsReviewed: z.boolean().default(false),
+  overrideReason: z.string().trim().max(500).optional(),
 });
 
 export interface FactoryRouteDeps {
@@ -423,6 +436,130 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       playwrightInstalled,
       qaBrowser: config.qaBrowser,
     };
+  });
+
+  app.get('/api/export-targets', async () => ({
+    targets: listTargetMetadata(),
+  }));
+
+  app.get('/api/projects/:id/versions/:n/exports', async (req) => {
+    const { id, n } = req.params as { id: string; n: string };
+    const version = versions.getByProjectAndNumber(id, Number(n));
+    if (!version) {
+      throw new AppError(404, 'VERSION_NOT_FOUND', `Version ${n} not found`);
+    }
+    return { exports: pipelineRepo.listExportsByVersionId(version.id) };
+  });
+
+  app.post('/api/projects/:id/versions/:n/exports', async (req, reply) => {
+    const { id, n } = req.params as { id: string; n: string };
+    const num = Number(n);
+    const version = versions.getByProjectAndNumber(id, num);
+    if (!version) {
+      throw new AppError(404, 'VERSION_NOT_FOUND', `Version ${n} not found`);
+    }
+
+    const parsed = exportSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Invalid export request', parsed.error.issues);
+    }
+
+    const { targets, rightsReviewed, overrideReason } = parsed.data;
+    if (!rightsReviewed) {
+      throw new AppError(400, 'RIGHTS_NOT_REVIEWED', 'Please review and confirm the rights notes before exporting');
+    }
+
+    const reviews = pipelineRepo.listReviewsByVersionId(version.id);
+    const approved = reviews.some((r) => r.decision === 'approve');
+    const latestBuild = builds.getLatestByVersionId(version.id);
+    if (!latestBuild) {
+      throw new AppError(400, 'BUILD_MISSING', 'Version has not been compiled yet');
+    }
+    const latestQa = pipelineRepo.getLatestQaByBuildId(latestBuild.id);
+    const qaFailed = latestQa ? !latestQa.passed : false;
+
+    if ((!approved || qaFailed) && !overrideReason) {
+      throw new AppError(
+        403,
+        'EXPORT_BLOCKED',
+        'Export requires a human approval review and non-failing QA (or an explicit overrideReason).',
+      );
+    }
+
+    if (overrideReason) {
+      req.log.warn({ projectId: id, versionNumber: num, overrideReason }, 'Export override used');
+    }
+
+    const spec = JSON.parse(version.specJson) as GdlSpec;
+    const rightsNotes = rightsCheck(spec, targets as ExportTarget[]);
+    const outDir = path.join(config.dataDir, 'exports', id, String(num));
+
+    const results = [];
+    for (const target of targets) {
+      const exported = await exportGame({
+        versionId: version.id,
+        projectId: id,
+        versionNumber: num,
+        buildDir: latestBuild.path,
+        outDir,
+        target,
+        spec,
+        playUrl: playUrlFor(id, num),
+      });
+      const saved = pipelineRepo.saveExport({
+        versionId: version.id,
+        target,
+        path: exported.zipPath,
+        status: exported.status,
+        notesJson: JSON.stringify({
+          notes: exported.notes,
+          checklist: exported.checklist,
+          files: exported.files,
+          overrideReason: overrideReason ?? null,
+        }),
+      });
+      results.push(saved);
+    }
+
+    return reply.status(201).send({ exports: results, rightsNotes });
+  });
+
+  app.get('/api/exports/:id/download', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const record = pipelineRepo.getExportById(id);
+    if (!record) {
+      throw new AppError(404, 'EXPORT_NOT_FOUND', `Export "${id}" not found`);
+    }
+
+    const exportsRoot = path.resolve(config.dataDir, 'exports');
+    const resolved = path.resolve(record.path);
+    if (!resolved.startsWith(exportsRoot + path.sep)) {
+      throw new AppError(403, 'PATH_TRAVERSAL_BLOCKED', 'Export path is outside the allowed exports directory');
+    }
+
+    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+      throw new AppError(404, 'FILE_NOT_FOUND', 'Export ZIP file not found on disk');
+    }
+
+    reply.header('Content-Type', 'application/zip');
+    reply.header('Content-Disposition', `attachment; filename="${path.basename(resolved)}"`);
+    return reply.send(fs.readFileSync(resolved));
+  });
+
+  app.get('/portal', async (_req, reply) => {
+    const approved = projects.list().filter((p) => p.status === 'approved');
+    const itemsHtml = approved
+      .map((p) => {
+        const vs = versions.listByProject(p.id);
+        const latest = vs[vs.length - 1];
+        const url = latest ? playUrlFor(p.id, latest.number) : '#';
+        return `<li><a href="${url}" target="_blank" rel="noreferrer">${p.name}</a> (v${latest?.number ?? 1})</li>`;
+      })
+      .join('');
+    reply.type('text/html; charset=utf-8');
+    return reply.send(
+      `<!doctype html><html><head><meta charset="utf-8"><title>Parivestra Game Portal</title></head><body style="font-family:sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem"><h1>Parivestra Game Portal</h1><ul>${itemsHtml || '<li>No approved games yet.</li>'}</ul></body></html>`,
+    );
   });
 }
 
