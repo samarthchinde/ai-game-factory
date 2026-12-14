@@ -1,5 +1,14 @@
 # Progress Log
 
+## feat/04-compiler (Done)
+- **What is done:**
+  - `packages/compiler`: Deterministic `compile(spec, opts)` that normalizes & validates GDL, generates self-contained `index.html` (CSP meta, SVG emoji favicon, OG tags, zero external URLs), copies `runtime.js`, writes canonical `game.json`, `runtime-config.json`, and `manifest.json` (SHA-256 per file, deterministic hash), and enforces 3 MB warn / 6 MB max size budget.
+  - `apps/server`: Added `SqliteBuildRepository`, `POST /api/projects/:id/versions/:n/build`, and `/play/:projectId/:versionNumber/*` on `GAMES_PORT` with CSP, `X-Content-Type-Options: nosniff`, and path-traversal protection.
+- **How to test:**
+  - `npm test -w packages/compiler && npm test -w apps/server` (3 compiler tests + 7 server tests pass).
+- **Known gaps:**
+  - None for compiler & static serving.
+
 ## feat/03-runtime (Done)
 - **What is done:**
   - `packages/runtime`: Phaser 3 + Vite IIFE bundle (`dist/runtime.js`, ~1.5 MB / 347 KB gzip) exposing `window.GameFactory.start({ spec, container, analyticsUrl?, versionId?, platform? })`.
