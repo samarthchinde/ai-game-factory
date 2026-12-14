@@ -1,0 +1,15 @@
+# Progress Log
+
+## feat/01-foundation (Done)
+- **What is done:**
+  - Monorepo with npm workspaces (`apps/server`, `apps/web`, `packages/{gdl,runtime,compiler,llm,agents,qa,adapters}`), strict TypeScript (`tsconfig.base.json`), ESLint 9 (`no-explicit-any`), Prettier, Vitest, `.editorconfig`, `.nvmrc`.
+  - `apps/server`: Fastify + TypeScript with `buildApp(config)` & `buildGamesApp(config)`, Zod-validated env config (`PORT=8787`, `GAMES_PORT=8788`), Pino logging, CORS, global `{ error: { code, message, details? } }` handler, `GET /api/health`, SQLite WAL connection + idempotent migration runner (`001_init.sql` with all 10 tables + immutability trigger), repository interfaces & SQLite implementations for `projects` and `versions`.
+  - `apps/web`: Minimal responsive React + Vite + TypeScript app with `Create` (`/`), `Projects` (`/projects`), `Settings` (`/settings`), header `"AI Game Factory"`, and live `"Server: OK / unreachable"` indicator.
+  - Cross-platform scripts: `scripts/setup.mjs`, `scripts/dev.mjs`, `scripts/doctor.mjs`.
+  - Docker (`Dockerfile`, `docker-compose.yml`), CI (`.github/workflows/ci.yml`), PR template, `CONTRIBUTING.md`, `README.md`, `docs/FACTORY_CONTEXT.md`, `docs/DECISIONS.md`, `docs/TEAM_GUIDE.md`.
+- **How to test:**
+  - `npm run typecheck && npm run lint && npm test && npm run build && npm run doctor`
+  - All 9 test files (14 tests) pass.
+- **Known gaps:**
+  - All `packages/*` are wired skeletons awaiting implementation in branches 02–11.
+  - `Playwright Chromium` is not installed yet (warns in `doctor`, `QA_BROWSER=off`).
