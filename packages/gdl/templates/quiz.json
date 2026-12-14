@@ -1,0 +1,92 @@
+{
+  "id": "quiz",
+  "name": "Quick Trivia Quiz",
+  "description": "A fast 5-question multiple-choice trivia quiz with timer and streaks.",
+  "mechanic": "quiz",
+  "spec": {
+    "gdlVersion": "1.0",
+    "identity": {
+      "id": "quick-trivia-quiz",
+      "title": { "en": "Quick Trivia Quiz" },
+      "description": { "en": "Test your general knowledge in five snappy rounds!" },
+      "locales": ["en"],
+      "ageRating": "all"
+    },
+    "mechanic": {
+      "type": "quiz",
+      "params": {
+        "secondsPerQuestion": 20,
+        "shuffle": true
+      }
+    },
+    "content": {
+      "questions": [
+        {
+          "id": "q1",
+          "prompt": { "en": "Which planet is known as the Red Planet?" },
+          "options": [{ "en": "Venus" }, { "en": "Mars" }, { "en": "Jupiter" }, { "en": "Saturn" }],
+          "answerIndex": 1,
+          "explanation": { "en": "Iron oxide on Mars gives it a reddish appearance." },
+          "emoji": "🪐"
+        },
+        {
+          "id": "q2",
+          "prompt": { "en": "How many continents are there on Earth?" },
+          "options": [{ "en": "5" }, { "en": "6" }, { "en": "7" }, { "en": "8" }],
+          "answerIndex": 2,
+          "explanation": { "en": "There are 7 continents: Asia, Africa, North America, South America, Antarctica, Europe, and Australia." },
+          "emoji": "🌍"
+        },
+        {
+          "id": "q3",
+          "prompt": { "en": "What is the largest ocean on Earth?" },
+          "options": [{ "en": "Atlantic Ocean" }, { "en": "Indian Ocean" }, { "en": "Pacific Ocean" }, { "en": "Arctic Ocean" }],
+          "answerIndex": 2,
+          "explanation": { "en": "The Pacific Ocean covers more than 30% of Earth's surface." },
+          "emoji": "🌊"
+        },
+        {
+          "id": "q4",
+          "prompt": { "en": "Which gas do plants absorb from the air for photosynthesis?" },
+          "options": [{ "en": "Oxygen" }, { "en": "Nitrogen" }, { "en": "Carbon Dioxide" }, { "en": "Helium" }],
+          "answerIndex": 2,
+          "explanation": { "en": "Plants take in carbon dioxide and release oxygen." },
+          "emoji": "🌿"
+        },
+        {
+          "id": "q5",
+          "prompt": { "en": "Which instrument has 88 keys?" },
+          "options": [{ "en": "Guitar" }, { "en": "Piano" }, { "en": "Violin" }, { "en": "Flute" }],
+          "answerIndex": 1,
+          "explanation": { "en": "A standard piano has 52 white keys and 36 black keys." },
+          "emoji": "🎹"
+        }
+      ]
+    },
+    "scoring": {
+      "pointsPerCorrect": 100,
+      "timeBonus": 20,
+      "streakBonus": 25
+    },
+    "input": ["tap"],
+    "theme": {
+      "palette": {
+        "primary": "#ea580c",
+        "accent": "#0284c7",
+        "background": "#0f172a",
+        "text": "#f8fafc"
+      },
+      "fontFamily": "system-ui, -apple-system, sans-serif",
+      "emoji": { "icon": "🧠" }
+    },
+    "audio": { "preset": "playful" },
+    "strings": {},
+    "social": {
+      "scorecard": true,
+      "shareText": { "en": "I scored in Quick Trivia Quiz! Can you beat me?" }
+    },
+    "monetisation": { "adMoments": [] },
+    "distribution": { "targets": ["portal", "web"] }
+  }
+}
+

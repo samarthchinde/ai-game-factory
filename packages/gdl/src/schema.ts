@@ -1,0 +1,451 @@
+import { WEB_SAFE_FONT_FAMILIES } from './types.js';
+
+const localizedTextSchema = {
+  oneOf: [
+    { type: 'string', minLength: 1 },
+    {
+      type: 'object',
+      minProperties: 1,
+      additionalProperties: { type: 'string', minLength: 1 },
+    },
+  ],
+} as const;
+
+const hexColorSchema = {
+  type: 'string',
+  pattern: '^#[0-9a-fA-F]{6}$',
+} as const;
+
+export const gdlJsonSchema = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  $id: 'https://parivestra.ai/schemas/gdl-1.0.json',
+  title: 'Parivestra GDL 1.0',
+  type: 'object',
+  required: [
+    'gdlVersion',
+    'identity',
+    'mechanic',
+    'scoring',
+    'input',
+    'theme',
+    'audio',
+    'strings',
+    'social',
+    'monetisation',
+    'distribution',
+  ],
+  additionalProperties: false,
+  properties: {
+    gdlVersion: { const: '1.0' },
+    identity: {
+      type: 'object',
+      required: ['id', 'title', 'description', 'locales', 'ageRating'],
+      additionalProperties: false,
+      properties: {
+        id: { type: 'string', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', minLength: 2, maxLength: 64 },
+        title: localizedTextSchema,
+        description: localizedTextSchema,
+        locales: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 10,
+          items: { type: 'string', minLength: 2, maxLength: 10 },
+          uniqueItems: true,
+        },
+        ageRating: { const: 'all' },
+      },
+    },
+    mechanic: {
+      type: 'object',
+      required: ['type', 'params'],
+      properties: {
+        type: { enum: ['quiz', 'guess', 'match', 'dodge', 'stack', 'draw'] },
+        params: { type: 'object' },
+      },
+    },
+    content: { type: 'object' },
+    scoring: {
+      type: 'object',
+      required: ['pointsPerCorrect', 'timeBonus', 'streakBonus'],
+      additionalProperties: false,
+      properties: {
+        pointsPerCorrect: { type: 'number', minimum: 0, maximum: 10000 },
+        timeBonus: { type: 'number', minimum: 0, maximum: 1000 },
+        streakBonus: { type: 'number', minimum: 0, maximum: 1000 },
+      },
+    },
+    input: {
+      type: 'array',
+      minItems: 1,
+      items: { enum: ['tap', 'move', 'action'] },
+      uniqueItems: true,
+    },
+    theme: {
+      type: 'object',
+      required: ['palette', 'fontFamily', 'emoji'],
+      additionalProperties: false,
+      properties: {
+        palette: {
+          type: 'object',
+          required: ['primary', 'accent', 'background', 'text'],
+          additionalProperties: false,
+          properties: {
+            primary: hexColorSchema,
+            accent: hexColorSchema,
+            background: hexColorSchema,
+            text: hexColorSchema,
+          },
+        },
+        fontFamily: { enum: [...WEB_SAFE_FONT_FAMILIES] },
+        emoji: {
+          type: 'object',
+          required: ['icon'],
+          additionalProperties: false,
+          properties: {
+            icon: { type: 'string', minLength: 1, maxLength: 16 },
+          },
+        },
+      },
+    },
+    audio: {
+      type: 'object',
+      required: ['preset'],
+      additionalProperties: false,
+      properties: {
+        preset: { enum: ['playful', 'calm', 'arcade', 'none'] },
+      },
+    },
+    strings: {
+      type: 'object',
+      additionalProperties: {
+        type: 'object',
+        additionalProperties: { type: 'string' },
+      },
+    },
+    social: {
+      type: 'object',
+      required: ['scorecard', 'shareText'],
+      additionalProperties: false,
+      properties: {
+        scorecard: { type: 'boolean' },
+        shareText: localizedTextSchema,
+      },
+    },
+    monetisation: {
+      type: 'object',
+      required: ['adMoments'],
+      additionalProperties: false,
+      properties: {
+        adMoments: {
+          type: 'array',
+          items: { type: 'string', minLength: 1 },
+        },
+      },
+    },
+    distribution: {
+      type: 'object',
+      required: ['targets'],
+      additionalProperties: false,
+      properties: {
+        targets: {
+          type: 'array',
+          items: { type: 'string', minLength: 1 },
+        },
+      },
+    },
+  },
+  allOf: [
+    {
+      if: { properties: { mechanic: { properties: { type: { const: 'quiz' } }, required: ['type'] } } },
+      then: {
+        required: ['content'],
+        properties: {
+          mechanic: {
+            properties: {
+              type: { const: 'quiz' },
+              params: {
+                type: 'object',
+                required: ['secondsPerQuestion', 'shuffle'],
+                additionalProperties: false,
+                properties: {
+                  secondsPerQuestion: { type: 'number', minimum: 5, maximum: 60 },
+                  shuffle: { type: 'boolean' },
+                },
+              },
+            },
+          },
+          content: {
+            type: 'object',
+            required: ['questions'],
+            additionalProperties: false,
+            properties: {
+              questions: {
+                type: 'array',
+                minItems: 5,
+                maxItems: 30,
+                items: {
+                  type: 'object',
+                  required: ['prompt', 'options', 'answerIndex'],
+                  additionalProperties: false,
+                  properties: {
+                    id: { type: 'string', minLength: 1 },
+                    prompt: localizedTextSchema,
+                    options: {
+                      type: 'array',
+                      minItems: 2,
+                      maxItems: 4,
+                      items: localizedTextSchema,
+                    },
+                    answerIndex: { type: 'integer', minimum: 0, maximum: 3 },
+                    explanation: localizedTextSchema,
+                    emoji: { type: 'string', minLength: 1, maxLength: 16 },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    {
+      if: { properties: { mechanic: { properties: { type: { const: 'guess' } }, required: ['type'] } } },
+      then: {
+        required: ['content'],
+        properties: {
+          mechanic: {
+            properties: {
+              type: { const: 'guess' },
+              params: {
+                type: 'object',
+                required: ['maxAttempts', 'pointsDecayPerClue'],
+                additionalProperties: false,
+                properties: {
+                  maxAttempts: { type: 'integer', minimum: 1, maximum: 5 },
+                  pointsDecayPerClue: { type: 'number', minimum: 0, maximum: 500 },
+                },
+              },
+            },
+          },
+          content: {
+            type: 'object',
+            required: ['items'],
+            additionalProperties: false,
+            properties: {
+              items: {
+                type: 'array',
+                minItems: 5,
+                maxItems: 20,
+                items: {
+                  type: 'object',
+                  required: ['answer', 'clues', 'options'],
+                  additionalProperties: false,
+                  properties: {
+                    id: { type: 'string', minLength: 1 },
+                    answer: localizedTextSchema,
+                    aliases: { type: 'array', items: { type: 'string', minLength: 1 } },
+                    clues: {
+                      type: 'array',
+                      minItems: 2,
+                      maxItems: 5,
+                      items: localizedTextSchema,
+                    },
+                    options: {
+                      type: 'array',
+                      minItems: 3,
+                      maxItems: 5,
+                      items: localizedTextSchema,
+                    },
+                    emoji: { type: 'string', minLength: 1, maxLength: 16 },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    {
+      if: { properties: { mechanic: { properties: { type: { const: 'match' } }, required: ['type'] } } },
+      then: {
+        required: ['content'],
+        properties: {
+          mechanic: {
+            properties: {
+              type: { const: 'match' },
+              params: {
+                type: 'object',
+                required: ['mode'],
+                additionalProperties: false,
+                properties: {
+                  mode: { enum: ['memory', 'pairs'] },
+                  timeLimitSeconds: { type: 'number', minimum: 15, maximum: 600 },
+                },
+              },
+            },
+          },
+          content: {
+            type: 'object',
+            required: ['pairs'],
+            additionalProperties: false,
+            properties: {
+              pairs: {
+                type: 'array',
+                minItems: 4,
+                maxItems: 12,
+                items: {
+                  type: 'object',
+                  required: ['a', 'b'],
+                  additionalProperties: false,
+                  properties: {
+                    id: { type: 'string', minLength: 1 },
+                    a: localizedTextSchema,
+                    b: localizedTextSchema,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    {
+      if: { properties: { mechanic: { properties: { type: { const: 'dodge' } }, required: ['type'] } } },
+      then: {
+        properties: {
+          mechanic: {
+            properties: {
+              type: { const: 'dodge' },
+              params: {
+                type: 'object',
+                required: [
+                  'playerEmoji',
+                  'obstacleEmojis',
+                  'collectibleEmojis',
+                  'lives',
+                  'baseSpeed',
+                  'speedRamp',
+                  'spawnEveryMs',
+                ],
+                additionalProperties: false,
+                properties: {
+                  playerEmoji: { type: 'string', minLength: 1, maxLength: 16 },
+                  obstacleEmojis: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 5,
+                    items: { type: 'string', minLength: 1, maxLength: 16 },
+                  },
+                  collectibleEmojis: {
+                    type: 'array',
+                    minItems: 0,
+                    maxItems: 3,
+                    items: { type: 'string', minLength: 1, maxLength: 16 },
+                  },
+                  lives: { type: 'integer', minimum: 1, maximum: 5 },
+                  baseSpeed: { type: 'number', minimum: 50, maximum: 1000 },
+                  speedRamp: { type: 'number', minimum: 0, maximum: 100 },
+                  spawnEveryMs: { type: 'number', minimum: 150, maximum: 5000 },
+                  goalScore: { type: 'number', minimum: 10, maximum: 100000 },
+                },
+              },
+            },
+          },
+          content: {
+            type: 'object',
+            maxProperties: 0,
+          },
+        },
+      },
+    },
+    {
+      if: { properties: { mechanic: { properties: { type: { const: 'stack' } }, required: ['type'] } } },
+      then: {
+        properties: {
+          mechanic: {
+            properties: {
+              type: { const: 'stack' },
+              params: {
+                type: 'object',
+                required: ['blockColors', 'startWidth', 'speed', 'speedRamp', 'perfectTolerancePx'],
+                additionalProperties: false,
+                properties: {
+                  blockColors: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 12,
+                    items: hexColorSchema,
+                  },
+                  startWidth: { type: 'number', minimum: 60, maximum: 300 },
+                  speed: { type: 'number', minimum: 40, maximum: 800 },
+                  speedRamp: { type: 'number', minimum: 0, maximum: 50 },
+                  perfectTolerancePx: { type: 'number', minimum: 1, maximum: 30 },
+                  targetLevel: { type: 'integer', minimum: 3, maximum: 100 },
+                },
+              },
+            },
+          },
+          content: {
+            type: 'object',
+            maxProperties: 0,
+          },
+        },
+      },
+    },
+    {
+      if: { properties: { mechanic: { properties: { type: { const: 'draw' } }, required: ['type'] } } },
+      then: {
+        required: ['content'],
+        properties: {
+          mechanic: {
+            properties: {
+              type: { const: 'draw' },
+              params: {
+                type: 'object',
+                required: ['secondsPerPrompt', 'brushColors', 'brushSizes'],
+                additionalProperties: false,
+                properties: {
+                  secondsPerPrompt: { type: 'number', minimum: 15, maximum: 120 },
+                  brushColors: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 12,
+                    items: hexColorSchema,
+                  },
+                  brushSizes: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 6,
+                    items: { type: 'number', minimum: 2, maximum: 48 },
+                  },
+                },
+              },
+            },
+          },
+          content: {
+            type: 'object',
+            required: ['prompts'],
+            additionalProperties: false,
+            properties: {
+              prompts: {
+                type: 'array',
+                minItems: 5,
+                maxItems: 20,
+                items: {
+                  type: 'object',
+                  required: ['word'],
+                  additionalProperties: false,
+                  properties: {
+                    id: { type: 'string', minLength: 1 },
+                    word: localizedTextSchema,
+                    hint: localizedTextSchema,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  ],
+} as const;
+

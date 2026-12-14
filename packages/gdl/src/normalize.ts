@@ -1,0 +1,516 @@
+import {
+  WEB_SAFE_FONT_FAMILIES,
+  type GdlSpec,
+  type LocalizedText,
+  type NormalizeResult,
+  type WebSafeFontFamily,
+} from './types.js';
+
+type UnknownRecord = Record<string, unknown>;
+
+function isRecord(v: unknown): v is UnknownRecord {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, n));
+}
+
+function dedupeStrings(arr: string[]): string[] {
+  return Array.from(new Set(arr.map((s) => s.trim()).filter((s) => s.length > 0)));
+}
+
+function slugify(raw: string): string {
+  return raw
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+}
+
+export function normalizeLocalized(
+  value: LocalizedText,
+  locales: string[] = ['en'],
+  defaultLocale: string = locales[0] ?? 'en',
+): Record<string, string> {
+  if (typeof value === 'string') {
+    return { [defaultLocale]: value.trim() };
+  }
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (typeof v === 'string') {
+      out[k.trim()] = v.trim();
+    }
+  }
+  return out;
+}
+
+function normalizeLocalizedField(
+  value: unknown,
+  locales: string[],
+  pathLabel: string,
+  repairs: string[],
+): unknown {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed !== value) {
+      repairs.push(`Trimmed whitespace at ${pathLabel}`);
+    }
+    const defaultLocale = locales[0] ?? 'en';
+    repairs.push(`Converted plain string at ${pathLabel} to localized map (${defaultLocale})`);
+    return { [defaultLocale]: trimmed };
+  }
+  if (isRecord(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      const cleanKey = k.trim();
+      if (typeof v === 'string') {
+        const trimmed = v.trim();
+        if (trimmed !== v) {
+          repairs.push(`Trimmed whitespace at ${pathLabel}.${cleanKey}`);
+        }
+        out[cleanKey] = trimmed;
+      } else {
+        out[cleanKey] = v;
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
+function normalizeHex(val: unknown, fallback: string, pathLabel: string, repairs: string[]): string {
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+      return trimmed.toLowerCase();
+    }
+  }
+  repairs.push(`Set default color ${fallback} at ${pathLabel}`);
+  return fallback;
+}
+
+export function normalizeSpec(raw: unknown): NormalizeResult {
+  const repairs: string[] = [];
+  const cloned: UnknownRecord = isRecord(raw) ? (structuredClone(raw) as UnknownRecord) : {};
+
+  if (cloned.gdlVersion !== '1.0') {
+    cloned.gdlVersion = '1.0';
+    repairs.push('Set gdlVersion to "1.0"');
+  }
+
+  // Identity
+  const identity: UnknownRecord = isRecord(cloned.identity) ? cloned.identity : {};
+  if (!isRecord(cloned.identity)) {
+    repairs.push('Initialized missing identity section');
+  }
+  const rawLocales = Array.isArray(identity.locales)
+    ? identity.locales.filter((l): l is string => typeof l === 'string')
+    : [];
+  const locales = dedupeStrings(rawLocales);
+  if (locales.length === 0) {
+    locales.push('en');
+    repairs.push('Defaulted identity.locales to ["en"]');
+  } else if (rawLocales.length !== locales.length) {
+    repairs.push('Deduplicated/trimmed identity.locales');
+  }
+  identity.locales = locales;
+
+  if (identity.ageRating !== 'all') {
+    identity.ageRating = 'all';
+    repairs.push('Set identity.ageRating to "all"');
+  }
+
+  if (typeof identity.id === 'string') {
+    const slug = slugify(identity.id);
+    if (slug !== identity.id && slug.length >= 2) {
+      identity.id = slug;
+      repairs.push(`Normalized identity.id slug to "${slug}"`);
+    }
+  } else if (typeof identity.title === 'string') {
+    const slug = slugify(identity.title) || 'game-project';
+    identity.id = slug;
+    repairs.push(`Generated identity.id "${slug}" from title`);
+  }
+
+  if (identity.title !== undefined) {
+    identity.title = normalizeLocalizedField(identity.title, locales, 'identity.title', repairs);
+  }
+  if (identity.description !== undefined) {
+    identity.description = normalizeLocalizedField(
+      identity.description,
+      locales,
+      'identity.description',
+      repairs,
+    );
+  }
+  cloned.identity = identity;
+
+  // Scoring
+  const scoring: UnknownRecord = isRecord(cloned.scoring) ? cloned.scoring : {};
+  if (!isRecord(cloned.scoring)) {
+    repairs.push('Initialized default scoring section');
+  }
+  if (typeof scoring.pointsPerCorrect !== 'number' || Number.isNaN(scoring.pointsPerCorrect)) {
+    scoring.pointsPerCorrect = 100;
+    repairs.push('Defaulted scoring.pointsPerCorrect to 100');
+  } else {
+    const clamped = clamp(scoring.pointsPerCorrect, 0, 10000);
+    if (clamped !== scoring.pointsPerCorrect) {
+      scoring.pointsPerCorrect = clamped;
+      repairs.push('Clamped scoring.pointsPerCorrect to 0..10000');
+    }
+  }
+  if (typeof scoring.timeBonus !== 'number' || Number.isNaN(scoring.timeBonus)) {
+    scoring.timeBonus = 20;
+    repairs.push('Defaulted scoring.timeBonus to 20');
+  } else {
+    scoring.timeBonus = clamp(scoring.timeBonus, 0, 1000);
+  }
+  if (typeof scoring.streakBonus !== 'number' || Number.isNaN(scoring.streakBonus)) {
+    scoring.streakBonus = 25;
+    repairs.push('Defaulted scoring.streakBonus to 25');
+  } else {
+    scoring.streakBonus = clamp(scoring.streakBonus, 0, 1000);
+  }
+  cloned.scoring = scoring;
+
+  // Input
+  if (!Array.isArray(cloned.input) || cloned.input.length === 0) {
+    cloned.input = ['tap'];
+    repairs.push('Defaulted input to ["tap"]');
+  } else {
+    const validInputs = dedupeStrings(
+      cloned.input.filter((i): i is string => typeof i === 'string'),
+    ).filter((i) => i === 'tap' || i === 'move' || i === 'action');
+    cloned.input = validInputs.length > 0 ? validInputs : ['tap'];
+  }
+
+  // Theme
+  const theme: UnknownRecord = isRecord(cloned.theme) ? cloned.theme : {};
+  const palette: UnknownRecord = isRecord(theme.palette) ? theme.palette : {};
+  palette.primary = normalizeHex(palette.primary, '#ea580c', 'theme.palette.primary', repairs);
+  palette.accent = normalizeHex(palette.accent, '#0284c7', 'theme.palette.accent', repairs);
+  palette.background = normalizeHex(
+    palette.background,
+    '#0f172a',
+    'theme.palette.background',
+    repairs,
+  );
+  palette.text = normalizeHex(palette.text, '#f8fafc', 'theme.palette.text', repairs);
+  theme.palette = palette;
+
+  const fontList: readonly string[] = WEB_SAFE_FONT_FAMILIES;
+  if (typeof theme.fontFamily !== 'string' || !fontList.includes(theme.fontFamily)) {
+    theme.fontFamily = WEB_SAFE_FONT_FAMILIES[0] as WebSafeFontFamily;
+    repairs.push(`Set theme.fontFamily to "${theme.fontFamily}"`);
+  }
+  const emoji: UnknownRecord = isRecord(theme.emoji) ? theme.emoji : {};
+  if (typeof emoji.icon !== 'string' || emoji.icon.trim().length === 0) {
+    emoji.icon = '🎮';
+    repairs.push('Defaulted theme.emoji.icon to 🎮');
+  } else {
+    emoji.icon = emoji.icon.trim();
+  }
+  theme.emoji = emoji;
+  cloned.theme = theme;
+
+  // Audio
+  const audio: UnknownRecord = isRecord(cloned.audio) ? cloned.audio : {};
+  if (
+    audio.preset !== 'playful' &&
+    audio.preset !== 'calm' &&
+    audio.preset !== 'arcade' &&
+    audio.preset !== 'none'
+  ) {
+    audio.preset = 'playful';
+    repairs.push('Defaulted audio.preset to "playful"');
+  }
+  cloned.audio = audio;
+
+  // Strings
+  if (!isRecord(cloned.strings)) {
+    cloned.strings = {};
+    repairs.push('Defaulted strings to {}');
+  }
+
+  // Social
+  const social: UnknownRecord = isRecord(cloned.social) ? cloned.social : {};
+  if (typeof social.scorecard !== 'boolean') {
+    social.scorecard = true;
+    repairs.push('Defaulted social.scorecard to true');
+  }
+  if (social.shareText === undefined) {
+    social.shareText = { [locales[0] ?? 'en']: 'I just played this game!' };
+    repairs.push('Defaulted social.shareText');
+  } else {
+    social.shareText = normalizeLocalizedField(
+      social.shareText,
+      locales,
+      'social.shareText',
+      repairs,
+    );
+  }
+  cloned.social = social;
+
+  // Monetisation
+  const monetisation: UnknownRecord = isRecord(cloned.monetisation) ? cloned.monetisation : {};
+  if (!Array.isArray(monetisation.adMoments)) {
+    monetisation.adMoments = [];
+    repairs.push('Defaulted monetisation.adMoments to []');
+  }
+  cloned.monetisation = monetisation;
+
+  // Distribution
+  const distribution: UnknownRecord = isRecord(cloned.distribution) ? cloned.distribution : {};
+  if (!Array.isArray(distribution.targets) || distribution.targets.length === 0) {
+    distribution.targets = ['portal'];
+    repairs.push('Defaulted distribution.targets to ["portal"]');
+  } else {
+    distribution.targets = dedupeStrings(
+      distribution.targets.filter((t): t is string => typeof t === 'string'),
+    );
+  }
+  cloned.distribution = distribution;
+
+  // Mechanic & content normalization
+  if (isRecord(cloned.mechanic)) {
+    const mType = cloned.mechanic.type;
+    const params: UnknownRecord = isRecord(cloned.mechanic.params) ? cloned.mechanic.params : {};
+    cloned.mechanic.params = params;
+
+    if (mType === 'quiz') {
+      if (typeof params.secondsPerQuestion !== 'number' || Number.isNaN(params.secondsPerQuestion)) {
+        params.secondsPerQuestion = 20;
+        repairs.push('Defaulted mechanic.params.secondsPerQuestion to 20');
+      } else {
+        const clamped = clamp(params.secondsPerQuestion, 5, 60);
+        if (clamped !== params.secondsPerQuestion) {
+          params.secondsPerQuestion = clamped;
+          repairs.push('Clamped mechanic.params.secondsPerQuestion to 5..60');
+        }
+      }
+      if (typeof params.shuffle !== 'boolean') {
+        params.shuffle = false;
+        repairs.push('Defaulted mechanic.params.shuffle to false');
+      }
+      if (isRecord(cloned.content) && Array.isArray(cloned.content.questions)) {
+        cloned.content.questions = cloned.content.questions.map((q, idx) => {
+          if (!isRecord(q)) return q;
+          if (q.prompt !== undefined) {
+            q.prompt = normalizeLocalizedField(
+              q.prompt,
+              locales,
+              `content.questions[${idx}].prompt`,
+              repairs,
+            );
+          }
+          if (Array.isArray(q.options)) {
+            q.options = q.options.map((opt, optIdx) =>
+              normalizeLocalizedField(
+                opt,
+                locales,
+                `content.questions[${idx}].options[${optIdx}]`,
+                repairs,
+              ),
+            );
+          }
+          if (q.explanation !== undefined) {
+            q.explanation = normalizeLocalizedField(
+              q.explanation,
+              locales,
+              `content.questions[${idx}].explanation`,
+              repairs,
+            );
+          }
+          return q;
+        });
+      }
+    } else if (mType === 'guess') {
+      if (typeof params.maxAttempts !== 'number' || Number.isNaN(params.maxAttempts)) {
+        params.maxAttempts = 3;
+        repairs.push('Defaulted mechanic.params.maxAttempts to 3');
+      } else {
+        params.maxAttempts = Math.round(clamp(params.maxAttempts, 1, 5));
+      }
+      if (typeof params.pointsDecayPerClue !== 'number' || Number.isNaN(params.pointsDecayPerClue)) {
+        params.pointsDecayPerClue = 20;
+        repairs.push('Defaulted mechanic.params.pointsDecayPerClue to 20');
+      } else {
+        params.pointsDecayPerClue = clamp(params.pointsDecayPerClue, 0, 500);
+      }
+      if (isRecord(cloned.content) && Array.isArray(cloned.content.items)) {
+        cloned.content.items = cloned.content.items.map((item, idx) => {
+          if (!isRecord(item)) return item;
+          if (item.answer !== undefined) {
+            item.answer = normalizeLocalizedField(
+              item.answer,
+              locales,
+              `content.items[${idx}].answer`,
+              repairs,
+            );
+          }
+          if (Array.isArray(item.clues)) {
+            item.clues = item.clues.map((c, cIdx) =>
+              normalizeLocalizedField(
+                c,
+                locales,
+                `content.items[${idx}].clues[${cIdx}]`,
+                repairs,
+              ),
+            );
+          }
+          if (Array.isArray(item.options)) {
+            item.options = item.options.map((o, oIdx) =>
+              normalizeLocalizedField(
+                o,
+                locales,
+                `content.items[${idx}].options[${oIdx}]`,
+                repairs,
+              ),
+            );
+          }
+          if (Array.isArray(item.aliases)) {
+            item.aliases = dedupeStrings(
+              item.aliases.filter((a): a is string => typeof a === 'string'),
+            );
+          }
+          return item;
+        });
+      }
+    } else if (mType === 'match') {
+      if (params.mode !== 'memory' && params.mode !== 'pairs') {
+        params.mode = 'memory';
+        repairs.push('Defaulted mechanic.params.mode to "memory"');
+      }
+      if (typeof params.timeLimitSeconds === 'number') {
+        params.timeLimitSeconds = clamp(params.timeLimitSeconds, 15, 600);
+      }
+      if (isRecord(cloned.content) && Array.isArray(cloned.content.pairs)) {
+        cloned.content.pairs = cloned.content.pairs.map((pair, idx) => {
+          if (!isRecord(pair)) return pair;
+          if (pair.a !== undefined) {
+            pair.a = normalizeLocalizedField(pair.a, locales, `content.pairs[${idx}].a`, repairs);
+          }
+          if (pair.b !== undefined) {
+            pair.b = normalizeLocalizedField(pair.b, locales, `content.pairs[${idx}].b`, repairs);
+          }
+          return pair;
+        });
+      }
+    } else if (mType === 'dodge') {
+      if (typeof params.lives === 'number') {
+        params.lives = Math.round(clamp(params.lives, 1, 5));
+      }
+      if (typeof params.baseSpeed === 'number') {
+        params.baseSpeed = clamp(params.baseSpeed, 50, 1000);
+      }
+      if (typeof params.speedRamp === 'number') {
+        params.speedRamp = clamp(params.speedRamp, 0, 100);
+      }
+      if (typeof params.spawnEveryMs === 'number') {
+        params.spawnEveryMs = clamp(params.spawnEveryMs, 150, 5000);
+      }
+      if (Array.isArray(params.obstacleEmojis)) {
+        params.obstacleEmojis = dedupeStrings(
+          params.obstacleEmojis.filter((e): e is string => typeof e === 'string'),
+        );
+      }
+      if (Array.isArray(params.collectibleEmojis)) {
+        params.collectibleEmojis = dedupeStrings(
+          params.collectibleEmojis.filter((e): e is string => typeof e === 'string'),
+        );
+      }
+      if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
+        delete cloned.content;
+      }
+    } else if (mType === 'stack') {
+      if (typeof params.startWidth === 'number') {
+        params.startWidth = clamp(params.startWidth, 60, 300);
+      }
+      if (typeof params.speed === 'number') {
+        params.speed = clamp(params.speed, 40, 800);
+      }
+      if (typeof params.speedRamp === 'number') {
+        params.speedRamp = clamp(params.speedRamp, 0, 50);
+      }
+      if (typeof params.perfectTolerancePx === 'number') {
+        params.perfectTolerancePx = clamp(params.perfectTolerancePx, 1, 30);
+      }
+      if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
+        delete cloned.content;
+      }
+    } else if (mType === 'draw') {
+      if (typeof params.secondsPerPrompt === 'number') {
+        params.secondsPerPrompt = clamp(params.secondsPerPrompt, 15, 120);
+      }
+      if (Array.isArray(params.brushColors)) {
+        params.brushColors = dedupeStrings(
+          params.brushColors.filter((c): c is string => typeof c === 'string'),
+        ).map((c) => c.toLowerCase());
+      }
+      if (Array.isArray(params.brushSizes)) {
+        params.brushSizes = Array.from(
+          new Set(
+            params.brushSizes
+              .filter((s): s is number => typeof s === 'number' && !Number.isNaN(s))
+              .map((s) => clamp(s, 2, 48)),
+          ),
+        );
+      }
+      if (isRecord(cloned.content) && Array.isArray(cloned.content.prompts)) {
+        cloned.content.prompts = cloned.content.prompts.map((p, idx) => {
+          if (!isRecord(p)) return p;
+          if (p.word !== undefined) {
+            p.word = normalizeLocalizedField(
+              p.word,
+              locales,
+              `content.prompts[${idx}].word`,
+              repairs,
+            );
+          }
+          if (p.hint !== undefined) {
+            p.hint = normalizeLocalizedField(
+              p.hint,
+              locales,
+              `content.prompts[${idx}].hint`,
+              repairs,
+            );
+          }
+          return p;
+        });
+      }
+    }
+  }
+
+  return {
+    spec: cloned as unknown as GdlSpec,
+    repairs,
+  };
+}
+
+const TOP_LEVEL_SECTIONS = [
+  'identity',
+  'mechanic',
+  'content',
+  'scoring',
+  'input',
+  'theme',
+  'audio',
+  'strings',
+  'social',
+  'monetisation',
+  'distribution',
+] as const;
+
+export function mergePartialSpec(spec: GdlSpec, partial: Record<string, unknown>): GdlSpec {
+  const next = structuredClone(spec) as unknown as UnknownRecord;
+  for (const key of TOP_LEVEL_SECTIONS) {
+    if (Object.prototype.hasOwnProperty.call(partial, key) && partial[key] !== undefined) {
+      next[key] = structuredClone(partial[key]);
+    }
+  }
+  return next as unknown as GdlSpec;
+}
+
