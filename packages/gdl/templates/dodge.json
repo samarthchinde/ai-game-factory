@@ -1,0 +1,54 @@
+{
+  "id": "dodge",
+  "name": "Street Food Cat Dodge",
+  "description": "Dodge falling street-food hazards and collect stars!",
+  "mechanic": "dodge",
+  "spec": {
+    "gdlVersion": "1.0",
+    "identity": {
+      "id": "street-food-cat-dodge",
+      "title": { "en": "Street Food Cat Dodge" },
+      "description": { "en": "Help the cat dodge spicy hazards and grab tasty treats!" },
+      "locales": ["en"],
+      "ageRating": "all"
+    },
+    "mechanic": {
+      "type": "dodge",
+      "params": {
+        "playerEmoji": "🐱",
+        "obstacleEmojis": ["🌶️", "🔥", "🥥"],
+        "collectibleEmojis": ["⭐", "🐟"],
+        "lives": 3,
+        "baseSpeed": 180,
+        "speedRamp": 12,
+        "spawnEveryMs": 700,
+        "goalScore": 500
+      }
+    },
+    "scoring": {
+      "pointsPerCorrect": 50,
+      "timeBonus": 10,
+      "streakBonus": 15
+    },
+    "input": ["move", "tap"],
+    "theme": {
+      "palette": {
+        "primary": "#f97316",
+        "accent": "#eab308",
+        "background": "#1e293b",
+        "text": "#f8fafc"
+      },
+      "fontFamily": "Verdana, sans-serif",
+      "emoji": { "icon": "🐱" }
+    },
+    "audio": { "preset": "arcade" },
+    "strings": {},
+    "social": {
+      "scorecard": true,
+      "shareText": { "en": "I dodged falling street food in Cat Dodge!" }
+    },
+    "monetisation": { "adMoments": [] },
+    "distribution": { "targets": ["portal", "web"] }
+  }
+}
+

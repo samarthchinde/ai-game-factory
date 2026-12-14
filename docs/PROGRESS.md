@@ -1,5 +1,16 @@
 # Progress Log
 
+## feat/02-gdl (Done)
+- **What is done:**
+  - `packages/gdl`: JSON Schema (Draft 2020-12) and matching TypeScript types for GDL 1.0 across all 6 mechanics (`quiz`, `guess`, `match`, `dodge`, `stack`, `draw`).
+  - `validateSpec(spec)` using Ajv 2020 + `ajv-formats` plus semantic checks (unique ids, `answerIndex` bounds, option uniqueness & length <= 60, prompt length <= 200, `guess` answer in options, locale completeness, no empty strings, <= 200 KB).
+  - `normalizeSpec(spec)`, `normalizeLocalized()`, and `mergePartialSpec(spec, partial)`.
+  - 7 starter templates in `packages/gdl/templates/*.json` (one per mechanic + `quiz-indian-cities` in `en` + `hi`).
+- **How to test:**
+  - `npm test -w packages/gdl` (30 tests: all 7 templates, 26+ invalid fixtures, normalization, merge).
+- **Known gaps:**
+  - None for GDL 1.0.
+
 ## feat/01-foundation (Done)
 - **What is done:**
   - Monorepo with npm workspaces (`apps/server`, `apps/web`, `packages/{gdl,runtime,compiler,llm,agents,qa,adapters}`), strict TypeScript (`tsconfig.base.json`), ESLint 9 (`no-explicit-any`), Prettier, Vitest, `.editorconfig`, `.nvmrc`.
@@ -13,3 +24,4 @@
 - **Known gaps:**
   - All `packages/*` are wired skeletons awaiting implementation in branches 02–11.
   - `Playwright Chromium` is not installed yet (warns in `doctor`, `QA_BROWSER=off`).
+

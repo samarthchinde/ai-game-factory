@@ -1,0 +1,225 @@
+export type MechanicType = 'quiz' | 'guess' | 'match' | 'dodge' | 'stack' | 'draw';
+
+export type LocalizedText = string | Record<string, string>;
+
+export const WEB_SAFE_FONT_FAMILIES = [
+  'system-ui, -apple-system, sans-serif',
+  'Georgia, serif',
+  '"Trebuchet MS", sans-serif',
+  '"Courier New", monospace',
+  'Verdana, sans-serif',
+] as const;
+
+export type WebSafeFontFamily = (typeof WEB_SAFE_FONT_FAMILIES)[number];
+
+export type AudioPreset = 'playful' | 'calm' | 'arcade' | 'none';
+export type InputMode = 'tap' | 'move' | 'action';
+
+export interface IdentitySection {
+  id: string;
+  title: LocalizedText;
+  description: LocalizedText;
+  locales: string[];
+  ageRating: 'all';
+}
+
+export interface ScoringSection {
+  pointsPerCorrect: number;
+  timeBonus: number;
+  streakBonus: number;
+}
+
+export interface ThemeSection {
+  palette: {
+    primary: string;
+    accent: string;
+    background: string;
+    text: string;
+  };
+  fontFamily: WebSafeFontFamily;
+  emoji: {
+    icon: string;
+  };
+}
+
+export interface AudioSection {
+  preset: AudioPreset;
+}
+
+export interface SocialSection {
+  scorecard: boolean;
+  shareText: LocalizedText;
+}
+
+export interface MonetisationSection {
+  adMoments: string[];
+}
+
+export interface DistributionSection {
+  targets: string[];
+}
+
+export interface QuizQuestion {
+  id?: string;
+  prompt: LocalizedText;
+  options: LocalizedText[];
+  answerIndex: number;
+  explanation?: LocalizedText;
+  emoji?: string;
+}
+
+export interface QuizParams {
+  secondsPerQuestion: number;
+  shuffle: boolean;
+}
+
+export interface QuizContent {
+  questions: QuizQuestion[];
+}
+
+export interface GuessItem {
+  id?: string;
+  answer: LocalizedText;
+  aliases?: string[];
+  clues: LocalizedText[];
+  options: LocalizedText[];
+  emoji?: string;
+}
+
+export interface GuessParams {
+  maxAttempts: number;
+  pointsDecayPerClue: number;
+}
+
+export interface GuessContent {
+  items: GuessItem[];
+}
+
+export interface MatchPair {
+  id?: string;
+  a: LocalizedText;
+  b: LocalizedText;
+}
+
+export interface MatchParams {
+  mode: 'memory' | 'pairs';
+  timeLimitSeconds?: number;
+}
+
+export interface MatchContent {
+  pairs: MatchPair[];
+}
+
+export interface DodgeParams {
+  playerEmoji: string;
+  obstacleEmojis: string[];
+  collectibleEmojis: string[];
+  lives: number;
+  baseSpeed: number;
+  speedRamp: number;
+  spawnEveryMs: number;
+  goalScore?: number;
+}
+
+export interface StackParams {
+  blockColors: string[];
+  startWidth: number;
+  speed: number;
+  speedRamp: number;
+  perfectTolerancePx: number;
+  targetLevel?: number;
+}
+
+export interface DrawPrompt {
+  id?: string;
+  word: LocalizedText;
+  hint?: LocalizedText;
+}
+
+export interface DrawParams {
+  secondsPerPrompt: number;
+  brushColors: string[];
+  brushSizes: number[];
+}
+
+export interface DrawContent {
+  prompts: DrawPrompt[];
+}
+
+export type MechanicSection =
+  | { type: 'quiz'; params: QuizParams }
+  | { type: 'guess'; params: GuessParams }
+  | { type: 'match'; params: MatchParams }
+  | { type: 'dodge'; params: DodgeParams }
+  | { type: 'stack'; params: StackParams }
+  | { type: 'draw'; params: DrawParams };
+
+export interface GdlBaseSpec {
+  gdlVersion: '1.0';
+  identity: IdentitySection;
+  scoring: ScoringSection;
+  input: InputMode[];
+  theme: ThemeSection;
+  audio: AudioSection;
+  strings: Record<string, Record<string, string>>;
+  social: SocialSection;
+  monetisation: MonetisationSection;
+  distribution: DistributionSection;
+}
+
+export interface QuizSpec extends GdlBaseSpec {
+  mechanic: { type: 'quiz'; params: QuizParams };
+  content: QuizContent;
+}
+
+export interface GuessSpec extends GdlBaseSpec {
+  mechanic: { type: 'guess'; params: GuessParams };
+  content: GuessContent;
+}
+
+export interface MatchSpec extends GdlBaseSpec {
+  mechanic: { type: 'match'; params: MatchParams };
+  content: MatchContent;
+}
+
+export interface DodgeSpec extends GdlBaseSpec {
+  mechanic: { type: 'dodge'; params: DodgeParams };
+  content?: Record<string, never>;
+}
+
+export interface StackSpec extends GdlBaseSpec {
+  mechanic: { type: 'stack'; params: StackParams };
+  content?: Record<string, never>;
+}
+
+export interface DrawSpec extends GdlBaseSpec {
+  mechanic: { type: 'draw'; params: DrawParams };
+  content: DrawContent;
+}
+
+export type GdlSpec = QuizSpec | GuessSpec | MatchSpec | DodgeSpec | StackSpec | DrawSpec;
+
+export interface ValidationIssue {
+  path: string;
+  code: string;
+  message: string;
+}
+
+export interface ValidationResult {
+  ok: boolean;
+  issues: ValidationIssue[];
+}
+
+export interface NormalizeResult {
+  spec: GdlSpec;
+  repairs: string[];
+}
+
+export interface GameTemplate {
+  id: string;
+  name: string;
+  description: string;
+  mechanic: MechanicType;
+  spec: GdlSpec;
+}
+

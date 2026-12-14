@@ -1,0 +1,156 @@
+{
+  "id": "quiz-indian-cities",
+  "name": "Indian Cities Quiz (EN + HI)",
+  "description": "Bilingual English and Hindi quiz about famous Indian cities.",
+  "mechanic": "quiz",
+  "spec": {
+    "gdlVersion": "1.0",
+    "identity": {
+      "id": "quiz-indian-cities",
+      "title": {
+        "en": "Guess the Indian City",
+        "hi": "भारतीय शहर पहचानो"
+      },
+      "description": {
+        "en": "A two-minute bilingual quiz about India's iconic cities!",
+        "hi": "भारत के प्रसिद्ध शहरों पर आधारित एक मज़ेदार द्विभाषी क्विज़!"
+      },
+      "locales": ["en", "hi"],
+      "ageRating": "all"
+    },
+    "mechanic": {
+      "type": "quiz",
+      "params": {
+        "secondsPerQuestion": 20,
+        "shuffle": false
+      }
+    },
+    "content": {
+      "questions": [
+        {
+          "id": "city-1",
+          "prompt": {
+            "en": "Which city is known as the Pink City of India?",
+            "hi": "भारत का 'गुलाबी शहर' किस शहर को कहा जाता है?"
+          },
+          "options": [
+            { "en": "Jaipur", "hi": "जयपुर" },
+            { "en": "Udaipur", "hi": "उदयपुर" },
+            { "en": "Jodhpur", "hi": "जोधपुर" },
+            { "en": "Bikaner", "hi": "बीकानेर" }
+          ],
+          "answerIndex": 0,
+          "explanation": {
+            "en": "Jaipur's buildings were painted pink in 1876 to welcome guests.",
+            "hi": "1876 में मेहमानों के स्वागत के लिए जयपुर की इमारतों को गुलाबी रंगा गया था।"
+          },
+          "emoji": "🏰"
+        },
+        {
+          "id": "city-2",
+          "prompt": {
+            "en": "Which city is called the Silicon Valley of India?",
+            "hi": "भारत की 'सिलिकॉन वैली' किस शहर को कहा जाता है?"
+          },
+          "options": [
+            { "en": "Pune", "hi": "पुणे" },
+            { "en": "Bengaluru", "hi": "बेंगलुरु" },
+            { "en": "Hyderabad", "hi": "हैदराबाद" },
+            { "en": "Chennai", "hi": "चेन्नई" }
+          ],
+          "answerIndex": 1,
+          "explanation": {
+            "en": "Bengaluru is India's largest technology and startup hub.",
+            "hi": "बेंगलुरु भारत का सबसे बड़ा तकनीक और स्टार्टअप केंद्र है।"
+          },
+          "emoji": "💻"
+        },
+        {
+          "id": "city-3",
+          "prompt": {
+            "en": "Where is the famous Victoria Memorial located?",
+            "hi": "प्रसिद्ध विक्टोरिया मेमोरियल किस शहर में स्थित है?"
+          },
+          "options": [
+            { "en": "Mumbai", "hi": "मुंबई" },
+            { "en": "Delhi", "hi": "दिल्ली" },
+            { "en": "Kolkata", "hi": "कोलकाता" },
+            { "en": "Lucknow", "hi": "लखनऊ" }
+          ],
+          "answerIndex": 2,
+          "explanation": {
+            "en": "Victoria Memorial is a landmark marble building in Kolkata.",
+            "hi": "विक्टोरिया मेमोरियल कोलकाता की एक प्रसिद्ध संगमरमर इमारत है।"
+          },
+          "emoji": "🏛️"
+        },
+        {
+          "id": "city-4",
+          "prompt": {
+            "en": "Which city is famous for the Charminar?",
+            "hi": "चारमीनार किस शहर की प्रसिद्ध पहचान है?"
+          },
+          "options": [
+            { "en": "Hyderabad", "hi": "हैदराबाद" },
+            { "en": "Bhopal", "hi": "भोपाल" },
+            { "en": "Nagpur", "hi": "नागपुर" },
+            { "en": "Surat", "hi": "सूरत" }
+          ],
+          "answerIndex": 0,
+          "explanation": {
+            "en": "Charminar was built in Hyderabad in 1591.",
+            "hi": "चारमीनार का निर्माण 1591 में हैदराबाद में हुआ था।"
+          },
+          "emoji": "🕌"
+        },
+        {
+          "id": "city-5",
+          "prompt": {
+            "en": "Which coastal city is known as the Queen of the Arabian Sea?",
+            "hi": "अरब सागर की रानी किस तटीय शहर को कहा जाता है?"
+          },
+          "options": [
+            { "en": "Panaji", "hi": "पणजी" },
+            { "en": "Kochi", "hi": "कोच्चि" },
+            { "en": "Mangaluru", "hi": "मंगलुरु" },
+            { "en": "Visakhapatnam", "hi": "विशाखापत्तनम" }
+          ],
+          "answerIndex": 1,
+          "explanation": {
+            "en": "Kochi in Kerala has been a historic spice-trade port for centuries.",
+            "hi": "केरल का कोच्चि सदियों से एक ऐतिहासिक मसाला व्यापार बंदरगाह रहा है।"
+          },
+          "emoji": "⛵"
+        }
+      ]
+    },
+    "scoring": {
+      "pointsPerCorrect": 100,
+      "timeBonus": 20,
+      "streakBonus": 30
+    },
+    "input": ["tap"],
+    "theme": {
+      "palette": {
+        "primary": "#d97706",
+        "accent": "#0d9488",
+        "background": "#1e1b4b",
+        "text": "#f8fafc"
+      },
+      "fontFamily": "system-ui, -apple-system, sans-serif",
+      "emoji": { "icon": "🇮🇳" }
+    },
+    "audio": { "preset": "playful" },
+    "strings": {},
+    "social": {
+      "scorecard": true,
+      "shareText": {
+        "en": "I played Guess the Indian City! Try beating my score.",
+        "hi": "मैंने 'भारतीय शहर पहचानो' खेला! क्या आप मेरा स्कोर तोड़ सकते हैं?"
+      }
+    },
+    "monetisation": { "adMoments": [] },
+    "distribution": { "targets": ["portal", "web"] }
+  }
+}
+
