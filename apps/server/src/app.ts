@@ -63,8 +63,9 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     },
   });
 
+  const gamesOrigin = `http://localhost:${config.gamesPort}`;
   app.register(cors, {
-    origin: config.nodeEnv === 'test' ? true : config.webOrigin,
+    origin: config.nodeEnv === 'test' ? true : [config.webOrigin, gamesOrigin],
     credentials: true,
   });
 

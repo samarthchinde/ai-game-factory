@@ -277,3 +277,24 @@ export async function createVersionExports(
     body: JSON.stringify(payload),
   });
 }
+
+export interface ProjectStatsResponse {
+  plays: number;
+  completions: number;
+  completionRate: number;
+  replayRate: number;
+  pauseRate: number;
+  averageSessionDurationSeconds: number;
+  averageScore: number;
+  byPlatform: Record<string, number>;
+  byLocale: Record<string, number>;
+  byDevice: Record<string, number>;
+  dailySeries: Array<{ date: string; plays: number; completions: number }>;
+  insights: string[];
+}
+
+export async function fetchProjectStats(projectId: string): Promise<ProjectStatsResponse> {
+  return apiRequest<ProjectStatsResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/stats`,
+  );
+}

@@ -399,6 +399,40 @@ describe('apps/server', () => {
       expect(portalRes.statusCode).toBe(200);
       expect(portalRes.body).toContain('Parivestra Game Portal');
 
+      // Analytics events & stats (preview excluded by default, unknown version ignored)
+      const v3Id = (patchRes.json() as { version: { id: string } }).version.id;
+      const evtRes = await app.inject({
+        method: 'POST',
+        url: '/api/events',
+        payload: {
+          events: [
+            { versionId: v3Id, name: 'game_started', sessionId: 's1', platform: 'web', locale: 'en', ts: '2026-12-14T10:00:00Z' },
+            { versionId: v3Id, name: 'game_finished', sessionId: 's1', platform: 'web', locale: 'en', ts: '2026-12-14T10:01:00Z', props: { score: 200 } },
+            { versionId: v3Id, name: 'game_started', sessionId: 's2', platform: 'web', locale: 'hi', ts: '2026-12-14T10:02:00Z' },
+            { versionId: v3Id, name: 'game_started', sessionId: 's3', platform: 'web', locale: 'en', ts: '2026-12-14T10:03:00Z' },
+            { versionId: v3Id, name: 'game_started', sessionId: 's-prev', platform: 'preview', ts: '2026-12-14T10:04:00Z' },
+            { versionId: 'unknown-ver', name: 'game_started', sessionId: 's-unk', platform: 'web', ts: '2026-12-14T10:05:00Z' },
+          ],
+        },
+      });
+      expect(evtRes.statusCode).toBe(202);
+      expect(evtRes.json()).toEqual({ accepted: 5, ignored: 1 });
+
+      const statsRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/stats` });
+      expect(statsRes.statusCode).toBe(200);
+      const statsBody = statsRes.json() as {
+        plays: number;
+        completions: number;
+        completionRate: number;
+        averageScore: number;
+        insights: string[];
+      };
+      expect(statsBody.plays).toBe(3); // preview excluded
+      expect(statsBody.completions).toBe(1);
+      expect(statsBody.completionRate).toBeCloseTo(1 / 3);
+      expect(statsBody.averageScore).toBe(200);
+      expect(statsBody.insights.some((i) => i.includes('quit early'))).toBe(true);
+
       await app.close();
     });
   });
