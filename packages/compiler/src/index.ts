@@ -131,20 +131,49 @@ function buildIndexHtml(spec: GdlSpec): string {
     <script src="./runtime.js"></script>
     <script>
       (async function () {
-        var gameRes = await fetch('./game.json');
-        var spec = await gameRes.json();
-        var cfg = {};
-        try {
-          var cfgRes = await fetch('./runtime-config.json');
-          if (cfgRes.ok) cfg = await cfgRes.json();
-        } catch (e) {}
-        window.GameFactory.start({
-          spec: spec,
-          container: 'game-root',
-          versionId: cfg.versionId,
-          analyticsUrl: cfg.analyticsUrl,
-          platform: cfg.platform ? { id: cfg.platform } : undefined
+        function showRuntimeError(msg) {
+          var root = document.getElementById('game-root');
+          if (root) {
+            root.innerHTML = '<div style="color:#fecaca;background:#7f1d1d;padding:16px;margin:16px;border-radius:8px;font-family:sans-serif;font-size:14px;"><strong>Game Runtime Error:</strong> ' + String(msg) + '</div>';
+          }
+          try {
+            if (window.parent && window.parent !== window) {
+              window.parent.postMessage({ type: 'gf:error', message: String(msg) }, '*');
+            }
+          } catch (e) {}
+        }
+
+        window.addEventListener('error', function (ev) {
+          showRuntimeError(ev.message || 'Script error');
         });
+        window.addEventListener('unhandledrejection', function (ev) {
+          showRuntimeError(ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason || 'Unhandled promise rejection'));
+        });
+
+        try {
+          var gameRes = await fetch('./game.json');
+          if (!gameRes.ok) {
+            throw new Error('Failed to load game.json (HTTP ' + gameRes.status + ')');
+          }
+          var spec = await gameRes.json();
+          var cfg = {};
+          try {
+            var cfgRes = await fetch('./runtime-config.json');
+            if (cfgRes.ok) cfg = await cfgRes.json();
+          } catch (e) {}
+          if (!window.GameFactory || typeof window.GameFactory.start !== 'function') {
+            throw new Error('GameFactory runtime bundle did not initialize');
+          }
+          window.GameFactory.start({
+            spec: spec,
+            container: 'game-root',
+            versionId: cfg.versionId,
+            analyticsUrl: cfg.analyticsUrl,
+            platform: cfg.platform ? { id: cfg.platform } : undefined
+          });
+        } catch (err) {
+          showRuntimeError(err && err.message ? err.message : String(err));
+        }
       })();
     </script>
   </body>

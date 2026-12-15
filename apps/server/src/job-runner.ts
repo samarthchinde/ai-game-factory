@@ -2,13 +2,16 @@ import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import {
   JobCancelledError,
+  PromptRejectedError,
   runGenerationPipeline,
   runRevisePipeline,
   type GenerationOptions,
   type PipelineCallbacks,
 } from '@ai-game-factory/agents';
+import { CompilerBudgetError, CompilerValidationError } from '@ai-game-factory/compiler';
 import type { GdlSpec } from '@ai-game-factory/gdl';
 import {
+  LLMError,
   LLMRouter,
   MockProvider,
   OpenAICompatibleProvider,
@@ -181,13 +184,22 @@ export class JobRunner {
     this.pipelineRepo.updateJobStatus(jobId, 'running', null);
     this.emitEvent({ type: 'job', jobId, status: 'running' });
 
+    let currentStepName: string | null = null;
+    let currentStepAttempts = 1;
+    let stepAlreadyFailed = false;
+
     const buildsDir = path.join(this.config.dataDir, 'builds');
     const callbacks: PipelineCallbacks = {
       onStepStart: (name, attempts = 1) => {
+        currentStepName = name;
+        currentStepAttempts = attempts;
+        stepAlreadyFailed = false;
         const step = this.pipelineRepo.upsertJobStep(jobId, name, 'running', attempts);
         this.emitEvent({ type: 'step', jobId, status: 'running', step });
       },
       onStepComplete: (name, attempts, detail) => {
+        currentStepName = name;
+        currentStepAttempts = attempts;
         const step = this.pipelineRepo.upsertJobStep(jobId, name, 'completed', attempts, detail);
         this.emitEvent({ type: 'step', jobId, status: 'completed', step });
       },
@@ -196,6 +208,9 @@ export class JobRunner {
         this.emitEvent({ type: 'step', jobId, status: 'warn', step });
       },
       onStepFail: (name, attempts, detail) => {
+        currentStepName = name;
+        currentStepAttempts = attempts;
+        stepAlreadyFailed = true;
         const step = this.pipelineRepo.upsertJobStep(jobId, name, 'failed', attempts, detail);
         this.emitEvent({ type: 'step', jobId, status: 'failed', step });
       },
@@ -258,13 +273,40 @@ export class JobRunner {
       this.emitEvent({ type: 'job', jobId, status: 'completed' });
     } catch (err) {
       if (err instanceof JobCancelledError) {
+        if (currentStepName && !stepAlreadyFailed) {
+          const step = this.pipelineRepo.upsertJobStep(jobId, currentStepName, 'failed', currentStepAttempts, {
+            error: 'Cancelled by user',
+            category: 'JOB_CANCELLED',
+          });
+          this.emitEvent({ type: 'step', jobId, status: 'failed', step });
+        }
         this.pipelineRepo.updateJobStatus(jobId, 'cancelled', 'Cancelled by user');
         this.emitEvent({ type: 'job', jobId, status: 'cancelled', error: 'Cancelled by user' });
       } else {
         const message = err instanceof Error ? err.message : String(err);
-        this.pipelineRepo.updateJobStatus(jobId, 'failed', message);
+        const category =
+          err instanceof LLMError
+            ? err.code
+            : err instanceof PromptRejectedError
+              ? err.code
+              : err instanceof CompilerValidationError
+                ? 'VALIDATION_ERROR'
+                : err instanceof CompilerBudgetError
+                  ? 'COMPILATION_ERROR'
+                  : 'PIPELINE_ERROR';
+
+        if (currentStepName && !stepAlreadyFailed) {
+          const step = this.pipelineRepo.upsertJobStep(jobId, currentStepName, 'failed', currentStepAttempts, {
+            error: message,
+            category,
+          });
+          this.emitEvent({ type: 'step', jobId, status: 'failed', step });
+        }
+
+        const formattedError = currentStepName ? `[${category} @ ${currentStepName}] ${message}` : `[${category}] ${message}`;
+        this.pipelineRepo.updateJobStatus(jobId, 'failed', formattedError);
         this.pipelineRepo.updateProject(spec.projectId, { status: 'failed' });
-        this.emitEvent({ type: 'job', jobId, status: 'failed', error: message });
+        this.emitEvent({ type: 'job', jobId, status: 'failed', error: formattedError });
       }
     }
   }

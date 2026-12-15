@@ -288,6 +288,7 @@ export function buildGamesApp(config: AppConfig): FastifyInstance {
     reply.header('Content-Security-Policy', GAME_CSP);
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('Access-Control-Allow-Origin', '*');
     reply.type(mime);
     return reply.send(fs.readFileSync(targetFile));
   }

@@ -179,6 +179,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     const latestQa = latestBuild ? pipelineRepo.getLatestQaByBuildId(latestBuild.id) : null;
     const reviews = latestVersion ? pipelineRepo.listReviewsByVersionId(latestVersion.id) : [];
     const jobs = pipelineRepo.listJobsByProject(id);
+    const latestJobSteps = jobs[0] ? pipelineRepo.listJobSteps(jobs[0].id) : [];
 
     return {
       project,
@@ -188,6 +189,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       latestQa,
       reviews,
       jobs,
+      latestJobSteps,
       playUrl: latestVersion ? playUrlFor(id, latestVersion.number) : null,
     };
   });
@@ -456,14 +458,38 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       playwrightInstalled = false;
     }
 
+    const rawUrl = config.llm.main.url ?? '';
+    let endpoint = 'mock';
+    if (config.llm.provider === 'openai' && rawUrl) {
+      try {
+        const u = new URL(rawUrl);
+        endpoint = `${u.host}${u.pathname.replace(/\/+$/, '')}`;
+      } catch {
+        endpoint = rawUrl;
+      }
+    }
+
+    const modelLower = jobRunner.router.main.model.toLowerCase();
+    const providerLabel =
+      config.llm.provider === 'mock'
+        ? 'Mock (Offline)'
+        : modelLower.includes('unsloth') || endpoint.includes(':8888')
+          ? 'Unsloth'
+          : endpoint.includes(':11434')
+            ? 'Ollama'
+            : 'OpenAI-Compatible';
+
     return {
       provider: config.llm.provider,
+      providerLabel,
+      endpoint,
       mainModel: jobRunner.router.main.model,
       reviewModel: jobRunner.router.review.model,
       reviewerIndependent: jobRunner.router.reviewerIndependent,
       llmReachable,
       availableModels,
       llmError,
+      checkedAt: new Date().toISOString(),
       playwrightInstalled,
       qaBrowser: config.qaBrowser,
     };
