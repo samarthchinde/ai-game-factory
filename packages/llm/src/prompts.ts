@@ -48,6 +48,7 @@ export function buildContentPrompt(
     dodge: '{"params":{"playerEmoji":"🐱","obstacleEmojis":["🌶️","🔥"],"collectibleEmojis":["⭐"],"lives":3,"baseSpeed":180,"speedRamp":10,"spawnEveryMs":700,"goalScore":400}}',
     stack: '{"params":{"blockColors":["#f97316","#f59e0b","#10b981"],"startWidth":180,"speed":180,"speedRamp":10,"perfectTolerancePx":6,"targetLevel":12}}',
     draw: '{"params":{"secondsPerPrompt":45,"brushColors":["#0f172a","#ef4444","#3b82f6"],"brushSizes":[4,10,18]},"content":{"prompts":[{"word":"Rocket","hint":"Spacecraft"}]}}',
+    prototype3d: '{"params":{"arenaSize":24,"playerColor":"#38bdf8","collectibleColor":"#fbbf24","obstacleColor":"#ef4444","collectibleCount":8,"obstacleCount":4,"timeLimitSeconds":60}}',
   };
 
   return {

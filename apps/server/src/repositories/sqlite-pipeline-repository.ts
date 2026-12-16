@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { AssetManifestEntry } from '@ai-game-factory/gdl';
 import type { QAReport } from '@ai-game-factory/qa';
 import type { SqliteDb } from '../db/connection.js';
 
@@ -585,6 +586,69 @@ export class SqlitePipelineRepository {
       dailySeries,
       insights,
     };
+  }
+
+  saveAssets(projectId: string, versionId: string, assets: AssetManifestEntry[]): void {
+    const stmt = this.db.prepare(
+      `INSERT INTO assets (id, project_id, version_id, name, asset_type, provider, model_id, model_version, source, licence, commercial_safe, prompt, path, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const now = new Date().toISOString();
+    const tx = this.db.transaction(() => {
+      for (const a of assets) {
+        stmt.run(
+          crypto.randomUUID(),
+          projectId,
+          versionId,
+          a.name,
+          a.type,
+          a.provider,
+          a.modelId,
+          a.modelVersion ?? null,
+          a.source,
+          a.licence,
+          a.commercialSafe,
+          a.prompt ?? null,
+          a.path ?? null,
+          now,
+        );
+      }
+    });
+    tx();
+  }
+
+  listAssetsByProject(projectId: string): AssetManifestEntry[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, name, asset_type, provider, model_id, model_version, source, licence, commercial_safe, prompt, path
+         FROM assets WHERE project_id = ? ORDER BY created_at DESC`,
+      )
+      .all(projectId) as Array<{
+      id: string;
+      name: string;
+      asset_type: 'sprite' | 'background' | 'audio' | 'ui';
+      provider: string;
+      model_id: string;
+      model_version: string | null;
+      source: string;
+      licence: string;
+      commercial_safe: 'yes' | 'restricted' | 'unknown';
+      prompt: string | null;
+      path: string | null;
+    }>;
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      type: r.asset_type,
+      provider: r.provider,
+      modelId: r.model_id,
+      ...(r.model_version ? { modelVersion: r.model_version } : {}),
+      source: r.source,
+      licence: r.licence,
+      commercialSafe: r.commercial_safe,
+      ...(r.prompt ? { prompt: r.prompt } : {}),
+      ...(r.path ? { path: r.path } : {}),
+    }));
   }
 }
 

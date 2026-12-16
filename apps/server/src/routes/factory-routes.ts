@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
+  checkPublishReadiness,
   EXPORT_TARGETS,
   exportGame,
   listTargetMetadata,
@@ -34,9 +35,20 @@ const createProjectSchema = z
     templateId: z.string().trim().min(1).optional(),
     options: z
       .object({
-        mechanic: z.enum(['auto', 'quiz', 'guess', 'match', 'dodge', 'stack', 'draw']).optional(),
+        title: z.string().trim().max(100).optional(),
+        mechanic: z
+          .enum(['auto', 'quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d'])
+          .optional(),
+        gameType: z.enum(['2d', '3d-prototype']).optional(),
+        artStyle: z
+          .enum(['cartoon', 'pixel', 'minimalist', 'fantasy', 'futuristic', 'casual'])
+          .optional(),
+        difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
         locales: z.array(z.string().min(2).max(10)).min(1).max(5).optional(),
         audience: z.string().max(120).optional(),
+        audioEnabled: z.boolean().optional(),
+        animationEnabled: z.boolean().optional(),
+        visualPolishEnabled: z.boolean().optional(),
       })
       .optional(),
   })
@@ -638,6 +650,32 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     const query = req.query as { includePreview?: string };
     const includePreview = query.includePreview === 'true';
     return pipelineRepo.getProjectStats(id, includePreview);
+  });
+
+  app.get('/api/projects/:id/assets', async (req) => {
+    const { id } = req.params as { id: string };
+    const project = projects.getById(id);
+    if (!project) {
+      throw new AppError(404, 'PROJECT_NOT_FOUND', `Project "${id}" not found`);
+    }
+    return { assets: pipelineRepo.listAssetsByProject(id) };
+  });
+
+  app.get('/api/projects/:id/readiness', async (req) => {
+    const { id } = req.params as { id: string };
+    const project = projects.getById(id);
+    if (!project) {
+      throw new AppError(404, 'PROJECT_NOT_FOUND', `Project "${id}" not found`);
+    }
+    const allVersions = versions.listByProject(id);
+    const latest = allVersions[allVersions.length - 1];
+    if (!latest) {
+      throw new AppError(404, 'VERSION_NOT_FOUND', 'No version found');
+    }
+    const build = builds.getLatestByVersionId(latest.id);
+    const qa = build ? pipelineRepo.getLatestQaByBuildId(build.id) : null;
+    const spec = JSON.parse(latest.specJson) as GdlSpec;
+    return checkPublishReadiness(spec, build?.sizeBytes ?? 0, qa?.passed ?? false);
   });
 }
 

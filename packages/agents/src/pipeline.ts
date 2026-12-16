@@ -9,14 +9,15 @@ import {
   type MechanicType,
 } from '@ai-game-factory/gdl';
 import {
-  buildContentPrompt,
   buildDistributionPrompt,
   buildPlanPrompt,
   buildReviewPrompt,
-  buildThemePrompt,
   type LLMRouter,
 } from '@ai-game-factory/llm';
 import { checkTextSafety, runGates } from '@ai-game-factory/qa';
+import { runArtAndUIPolishAgent, type ArtUIOutput } from './specialists/art-ui-agent.js';
+import { runAudioAndAnimationAgent, type AudioAnimationOutput } from './specialists/audio-animation-agent.js';
+import { runGameplayPolishAgent } from './specialists/gameplay-polish-agent.js';
 import type { DirectorPlan, GenerationPipelineInput, PipelineCallbacks } from './types.js';
 
 export class PromptRejectedError extends Error {
@@ -52,15 +53,11 @@ function slugifyTitle(title: string): string {
 function assembleSpecObject(input: {
   plan: DirectorPlan;
   contentPart: { params: Record<string, unknown>; content?: Record<string, unknown> };
-  themePart: {
-    palette: { primary: string; accent: string; background: string; text: string };
-    fontFamily: string;
-    emoji: { icon: string };
-    audioPreset?: string;
-  };
+  themePart: ArtUIOutput;
+  audioPart: AudioAnimationOutput;
   translations?: Record<string, Record<string, unknown>>;
 }): unknown {
-  const { plan, contentPart, themePart, translations } = input;
+  const { plan, contentPart, themePart, audioPart, translations } = input;
   const primaryLocale = plan.locales[0] ?? 'en';
 
   const titleMap: Record<string, string> = { [primaryLocale]: plan.title };
@@ -107,6 +104,7 @@ function assembleSpecObject(input: {
 
   const spec: Record<string, unknown> = {
     gdlVersion: '1.0',
+    gameType: plan.gameType,
     identity: {
       id: slugifyTitle(plan.title),
       title: titleMap,
@@ -123,14 +121,19 @@ function assembleSpecObject(input: {
       timeBonus: 20,
       streakBonus: 25,
     },
-    input: plan.mechanic === 'dodge' || plan.mechanic === 'draw' ? ['move', 'tap'] : ['tap'],
+    input: plan.mechanic === 'dodge' || plan.mechanic === 'draw' || plan.mechanic === 'prototype3d' ? ['move', 'tap'] : ['tap'],
     theme: {
       palette: themePart.palette,
       fontFamily: themePart.fontFamily,
       emoji: themePart.emoji,
+      artStyle: themePart.artStyle,
+      backgroundStyle: themePart.backgroundStyle,
+      animations: themePart.animations,
     },
     audio: {
-      preset: themePart.audioPreset ?? 'playful',
+      preset: audioPart.preset,
+      sfxVolume: audioPart.sfxVolume,
+      music: audioPart.music,
     },
     strings: {},
     social: {
@@ -139,9 +142,10 @@ function assembleSpecObject(input: {
     },
     monetisation: { adMoments: [] },
     distribution: { targets: ['portal', 'web'] },
+    assets: [...themePart.assets, ...audioPart.assets],
   };
 
-  if (plan.mechanic !== 'dodge' && plan.mechanic !== 'stack') {
+  if (plan.mechanic !== 'dodge' && plan.mechanic !== 'stack' && plan.mechanic !== 'prototype3d') {
     spec.content = content;
   }
 
@@ -215,7 +219,14 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   // 2. director
   checkCancelled(cb);
   cb.onStepStart('director', 1);
-  const planPrompt = buildPlanPrompt(prompt, input.options);
+  const forcedGameType = input.options?.gameType ?? '2d';
+  const forcedArtStyle = input.options?.artStyle ?? 'casual';
+  const forcedDifficulty = input.options?.difficulty ?? 'medium';
+  const planPrompt = buildPlanPrompt(prompt, {
+    mechanic: forcedGameType === '3d-prototype' ? 'auto' : input.options?.mechanic,
+    locales: input.options?.locales,
+    audience: input.options?.audience,
+  });
   const planRes = await router.callJSON<DirectorPlan>({
     jobId: input.jobId,
     task: 'plan',
@@ -225,18 +236,20 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     validate: (v: unknown) => {
       if (!v || typeof v !== 'object') return { ok: false, issues: ['Expected object'] };
       const obj = v as Record<string, unknown>;
-      const validMechs: MechanicType[] = ['quiz', 'guess', 'match', 'dodge', 'stack', 'draw'];
+      const validMechs: MechanicType[] = ['quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d'];
       const issues: string[] = [];
       if (typeof obj.title !== 'string' || !obj.title.trim()) issues.push('title must be non-empty string');
       if (typeof obj.mechanic !== 'string' || !validMechs.includes(obj.mechanic as MechanicType)) {
-        issues.push('mechanic must be one of quiz, guess, match, dodge, stack, draw');
+        issues.push('mechanic must be one of quiz, guess, match, dodge, stack, draw, prototype3d');
       }
       if (issues.length > 0) return { ok: false, issues };
 
-      const forcedMech =
-        input.options?.mechanic && input.options.mechanic !== 'auto'
-          ? input.options.mechanic
-          : (obj.mechanic as MechanicType);
+      const forcedMech: MechanicType =
+        forcedGameType === '3d-prototype'
+          ? 'prototype3d'
+          : input.options?.mechanic && input.options.mechanic !== 'auto'
+            ? input.options.mechanic
+            : (obj.mechanic as MechanicType);
       const forcedLocales =
         input.options?.locales && input.options.locales.length > 0
           ? input.options.locales
@@ -247,11 +260,13 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
       return {
         ok: true,
         data: {
-          title: (obj.title as string).trim(),
+          title: input.options?.title?.trim() || (obj.title as string).trim(),
           mechanic: forcedMech,
+          gameType: forcedMech === 'prototype3d' ? '3d-prototype' : forcedGameType,
           audience: typeof obj.audience === 'string' ? obj.audience : 'all ages',
           locales: forcedLocales,
-          difficulty: obj.difficulty === 'easy' || obj.difficulty === 'hard' ? obj.difficulty : 'medium',
+          difficulty: forcedDifficulty,
+          artStyle: forcedArtStyle,
           themeDirection: typeof obj.themeDirection === 'string' ? obj.themeDirection : 'vibrant arcade',
           itemCount: typeof obj.itemCount === 'number' ? Math.max(5, Math.min(15, Math.round(obj.itemCount))) : 5,
           tone: typeof obj.tone === 'string' ? obj.tone : 'playful',
@@ -261,53 +276,66 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   });
   const plan = planRes.data;
   cb.updateProject({ name: plan.title });
-  cb.onStepComplete('director', planRes.attempts, { title: plan.title, mechanic: plan.mechanic, locales: plan.locales });
+  cb.onStepComplete('director', planRes.attempts, {
+    agentName: 'Game Director',
+    title: plan.title,
+    mechanic: plan.mechanic,
+    gameType: plan.gameType,
+    locales: plan.locales,
+  });
 
-  // 3. content
+  // 3. content (Agent 3: Gameplay Polish Agent)
   checkCancelled(cb);
   cb.onStepStart('content', 1);
-  const contentPrompt = buildContentPrompt(plan.mechanic, plan.title, prompt, plan.itemCount);
-  const contentRes = await router.callJSON<{ params: Record<string, unknown>; content?: Record<string, unknown> }>({
+  const gameplayOut = await runGameplayPolishAgent({
     jobId: input.jobId,
-    task: 'content',
-    system: contentPrompt.system,
-    user: contentPrompt.user,
-    maxTokens: contentPrompt.maxTokens,
-    validate: (v: unknown) => {
-      if (!v || typeof v !== 'object') return { ok: false, issues: ['Expected object'] };
-      const obj = v as Record<string, unknown>;
-      if (!obj.params || typeof obj.params !== 'object') return { ok: false, issues: ['Missing params object'] };
-      return { ok: true, data: obj as { params: Record<string, unknown>; content?: Record<string, unknown> } };
-    },
+    mechanic: plan.mechanic,
+    title: plan.title,
+    prompt,
+    itemCount: plan.itemCount,
+    difficulty: plan.difficulty,
+    router,
   });
-  let contentPart = contentRes.data;
-  cb.onStepComplete('content', contentRes.attempts, { mechanic: plan.mechanic });
+  let contentPart: { params: Record<string, unknown>; content?: Record<string, unknown> } = {
+    params: gameplayOut.params,
+    content: gameplayOut.content,
+  };
+  cb.onStepComplete('content', gameplayOut.attempts, {
+    agentName: 'Gameplay Polish Agent',
+    mechanic: plan.mechanic,
+    difficulty: plan.difficulty,
+  });
 
-  // 4. theme
+  // 4. theme (Agent 1: 2D Art & UI Polish Agent + Agent 2: Audio & Animation Agent)
   checkCancelled(cb);
   cb.onStepStart('theme', 1);
-  const themePrompt = buildThemePrompt(plan.title, plan.themeDirection, plan.tone);
-  const themeRes = await router.callJSON<{
-    palette: { primary: string; accent: string; background: string; text: string };
-    fontFamily: string;
-    emoji: { icon: string };
-    audioPreset?: string;
-  }>({
-    jobId: input.jobId,
-    task: 'theme',
-    system: themePrompt.system,
-    user: themePrompt.user,
-    maxTokens: themePrompt.maxTokens,
-    validate: (v: unknown) => {
-      if (!v || typeof v !== 'object') return { ok: false, issues: ['Expected object'] };
-      const obj = v as Record<string, unknown>;
-      if (!obj.palette || typeof obj.palette !== 'object') return { ok: false, issues: ['Missing palette'] };
-      if (!obj.emoji || typeof obj.emoji !== 'object') return { ok: false, issues: ['Missing emoji'] };
-      return { ok: true, data: obj as never };
-    },
+  const [artOut, audioOut] = await Promise.all([
+    runArtAndUIPolishAgent({
+      jobId: input.jobId,
+      title: plan.title,
+      mechanic: plan.mechanic,
+      artStyle: plan.artStyle,
+      themeDirection: plan.themeDirection,
+      tone: plan.tone,
+      animationEnabled: input.options?.animationEnabled ?? true,
+      visualPolishEnabled: input.options?.visualPolishEnabled ?? true,
+      router,
+    }),
+    runAudioAndAnimationAgent({
+      mechanic: plan.mechanic,
+      tone: plan.tone,
+      audioEnabled: input.options?.audioEnabled ?? true,
+    }),
+  ]);
+  let themePart = artOut;
+  const audioPart = audioOut;
+  const totalAssets = themePart.assets.length + audioPart.assets.length;
+  cb.onStepComplete('theme', themePart.attempts, {
+    agentName: 'Art & UI + Audio & Animation Agents',
+    emoji: themePart.emoji.icon,
+    artStyle: themePart.artStyle,
+    assetCount: totalAssets,
   });
-  let themePart = themeRes.data;
-  cb.onStepComplete('theme', themeRes.attempts, { emoji: themePart.emoji.icon });
 
   // 5. translate (for extra locales beyond primary)
   checkCancelled(cb);
@@ -342,7 +370,7 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     assembleAttempts = attempt;
-    const raw = assembleSpecObject({ plan, contentPart, themePart, translations });
+    const raw = assembleSpecObject({ plan, contentPart, themePart, audioPart, translations });
     const normalized = normalizeSpec(raw);
     const validated = validateSpec(normalized.spec);
 
@@ -365,28 +393,28 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     const issueSummary = validated.issues.map((i) => `${i.path}: ${i.message}`).join('\n');
     const needsThemeRepair = validated.issues.some((i) => i.path.includes('.theme'));
     if (needsThemeRepair) {
-      const fixTheme = await router.callJSON<typeof themePart>({
+      themePart = await runArtAndUIPolishAgent({
         jobId: input.jobId,
-        task: 'theme',
-        system: themePrompt.system,
-        user: `${themePrompt.user}\nFix these validation issues:\n${issueSummary}`,
-        maxTokens: themePrompt.maxTokens,
-        validate: (v) => (v && typeof v === 'object' ? { ok: true, data: v as never } : { ok: false, issues: ['Expected object'] }),
+        title: plan.title,
+        mechanic: plan.mechanic,
+        artStyle: plan.artStyle,
+        themeDirection: `${plan.themeDirection}\nFix these issues:\n${issueSummary}`,
+        tone: plan.tone,
+        animationEnabled: input.options?.animationEnabled ?? true,
+        visualPolishEnabled: input.options?.visualPolishEnabled ?? true,
+        router,
       });
-      themePart = fixTheme.data;
     } else {
-      const fixContent = await router.callJSON<typeof contentPart>({
+      const repaired = await runGameplayPolishAgent({
         jobId: input.jobId,
-        task: 'content',
-        system: contentPrompt.system,
-        user: `${contentPrompt.user}\nFix these validation issues:\n${issueSummary}`,
-        maxTokens: contentPrompt.maxTokens,
-        validate: (v) =>
-          v && typeof v === 'object' && 'params' in v
-            ? { ok: true, data: v as typeof contentPart }
-            : { ok: false, issues: ['Missing params'] },
+        mechanic: plan.mechanic,
+        title: plan.title,
+        prompt: `${prompt}\nFix these validation issues:\n${issueSummary}`,
+        itemCount: plan.itemCount,
+        difficulty: plan.difficulty,
+        router,
       });
-      contentPart = fixContent.data;
+      contentPart = { params: repaired.params, content: repaired.content };
     }
   }
 
@@ -399,7 +427,8 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   checkCancelled(cb);
   cb.onStepStart('save_version', 1);
   const saved = cb.saveVersion({ spec: assembledSpec, source: 'agent' });
-  cb.onStepComplete('save_version', 1, { versionNumber: saved.number });
+  cb.saveAssets?.(saved.id, [...themePart.assets, ...audioPart.assets]);
+  cb.onStepComplete('save_version', 1, { versionNumber: saved.number, assetCount: totalAssets });
 
   // 8. compile
   checkCancelled(cb);

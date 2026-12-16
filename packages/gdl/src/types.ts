@@ -1,4 +1,24 @@
-export type MechanicType = 'quiz' | 'guess' | 'match' | 'dodge' | 'stack' | 'draw';
+export type MechanicType = 'quiz' | 'guess' | 'match' | 'dodge' | 'stack' | 'draw' | 'prototype3d';
+
+export type GameType = '2d' | '3d-prototype';
+
+export type ArtStyle = 'cartoon' | 'pixel' | 'minimalist' | 'fantasy' | 'futuristic' | 'casual';
+export type BackgroundStyle = 'gradient' | 'starfield' | 'grid' | 'waves' | 'particles';
+export type MusicGenre = 'upbeat' | 'ambient' | 'arcade' | 'puzzle' | 'none';
+
+export interface AssetManifestEntry {
+  id: string;
+  name: string;
+  type: 'sprite' | 'background' | 'audio' | 'ui';
+  path?: string;
+  provider: string;
+  modelId: string;
+  modelVersion?: string;
+  source: string;
+  licence: string;
+  commercialSafe: 'yes' | 'restricted' | 'unknown';
+  prompt?: string;
+}
 
 export type LocalizedText = string | Record<string, string>;
 
@@ -40,10 +60,22 @@ export interface ThemeSection {
   emoji: {
     icon: string;
   };
+  artStyle?: ArtStyle;
+  backgroundStyle?: BackgroundStyle;
+  animations?: {
+    enabled: boolean;
+    intensity: 'subtle' | 'normal' | 'juicy';
+  };
 }
 
 export interface AudioSection {
   preset: AudioPreset;
+  sfxVolume?: number;
+  music?: {
+    enabled: boolean;
+    genre: MusicGenre;
+    volume: number;
+  };
 }
 
 export interface SocialSection {
@@ -146,16 +178,28 @@ export interface DrawContent {
   prompts: DrawPrompt[];
 }
 
+export interface Prototype3DParams {
+  arenaSize: number;
+  playerColor: string;
+  collectibleColor: string;
+  obstacleColor: string;
+  collectibleCount: number;
+  obstacleCount: number;
+  timeLimitSeconds: number;
+}
+
 export type MechanicSection =
   | { type: 'quiz'; params: QuizParams }
   | { type: 'guess'; params: GuessParams }
   | { type: 'match'; params: MatchParams }
   | { type: 'dodge'; params: DodgeParams }
   | { type: 'stack'; params: StackParams }
-  | { type: 'draw'; params: DrawParams };
+  | { type: 'draw'; params: DrawParams }
+  | { type: 'prototype3d'; params: Prototype3DParams };
 
 export interface GdlBaseSpec {
   gdlVersion: '1.0';
+  gameType?: GameType;
   identity: IdentitySection;
   scoring: ScoringSection;
   input: InputMode[];
@@ -165,6 +209,7 @@ export interface GdlBaseSpec {
   social: SocialSection;
   monetisation: MonetisationSection;
   distribution: DistributionSection;
+  assets?: AssetManifestEntry[];
 }
 
 export interface QuizSpec extends GdlBaseSpec {
@@ -197,7 +242,19 @@ export interface DrawSpec extends GdlBaseSpec {
   content: DrawContent;
 }
 
-export type GdlSpec = QuizSpec | GuessSpec | MatchSpec | DodgeSpec | StackSpec | DrawSpec;
+export interface Prototype3DSpec extends GdlBaseSpec {
+  mechanic: { type: 'prototype3d'; params: Prototype3DParams };
+  content?: Record<string, never>;
+}
+
+export type GdlSpec =
+  | QuizSpec
+  | GuessSpec
+  | MatchSpec
+  | DodgeSpec
+  | StackSpec
+  | DrawSpec
+  | Prototype3DSpec;
 
 export interface ValidationIssue {
   path: string;

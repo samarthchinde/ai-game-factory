@@ -5,6 +5,7 @@ import {
   createVersionExports,
   fetchExportTargets,
   fetchJob,
+  fetchProjectAssets,
   fetchProjectDetail,
   fetchProjectStats,
   fetchVersionExports,
@@ -15,6 +16,7 @@ import {
   retryJob,
   reviseProject,
   submitReview,
+  type AssetRecord,
   type ExportItem,
   type ExportTargetInfo,
   type JobItem,
@@ -103,6 +105,9 @@ export function ProjectDetailPage() {
   // Stats tab
   const [stats, setStats] = useState<ProjectStatsResponse | null>(null);
 
+  // Assets
+  const [assets, setAssets] = useState<AssetRecord[]>([]);
+
   const loadDetail = useCallback(async () => {
     if (!id) return;
     try {
@@ -148,6 +153,13 @@ export function ProjectDetailPage() {
     if (!id || activeTab !== 'stats') return;
     fetchProjectStats(id)
       .then((res) => setStats(res))
+      .catch(() => undefined);
+  }, [id, activeTab]);
+
+  useEffect(() => {
+    if (!id || activeTab !== 'publish') return;
+    fetchProjectAssets(id)
+      .then((res) => setAssets(res.assets))
       .catch(() => undefined);
   }, [id, activeTab]);
 
@@ -548,6 +560,16 @@ export function ProjectDetailPage() {
                   <strong className={detail.latestQa.passed ? 'text-ok' : 'text-err'}>
                     {detail.latestQa.passed ? 'PASSED' : 'FAILED'}
                   </strong>{' '}
+                  {typeof detail.latestQa.report.qualityScore === 'number' && (
+                    <>
+                      · Quality Score: <strong>{detail.latestQa.report.qualityScore}/100</strong>{' '}
+                    </>
+                  )}
+                  {detail.latestQa.report.publishReadiness && (
+                    <>
+                      · Readiness: <span className="badge">{detail.latestQa.report.publishReadiness}</span>{' '}
+                    </>
+                  )}
                   · Bundle size: {Math.round(detail.latestQa.report.metrics.sizeBytes / 1024)} KB
                 </p>
                 <table className="data-table">
@@ -781,6 +803,38 @@ export function ProjectDetailPage() {
             >
               {exporting ? 'Exporting ZIPs...' : 'Export Selected Targets'}
             </button>
+
+            {assets.length > 0 && (
+              <div style={{ marginTop: '1rem' }}>
+                <h4>Asset Provenance &amp; Commercial Rights</h4>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Asset</th>
+                      <th>Type</th>
+                      <th>Provider / Model</th>
+                      <th>Licence</th>
+                      <th>Commercial</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {assets.map((a) => (
+                      <tr key={a.id}>
+                        <td>{a.name}</td>
+                        <td>{a.type}</td>
+                        <td>{a.provider} ({a.modelId})</td>
+                        <td>{a.licence}</td>
+                        <td>
+                          <span className={`badge ${a.commercialSafe === 'yes' ? 'status-approved' : 'status-failed'}`}>
+                            {a.commercialSafe}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {exportsList.length > 0 && (
               <table className="data-table" style={{ marginTop: '1rem' }}>

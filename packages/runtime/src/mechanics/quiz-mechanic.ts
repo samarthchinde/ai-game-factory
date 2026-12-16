@@ -1,6 +1,7 @@
 import type { QuizSpec } from '@ai-game-factory/gdl';
 import Phaser from 'phaser';
 import { getUiString, resolveLocalizedText } from '../core/i18n.js';
+import { spawnScorePopup } from '../core/visuals.js';
 import {
   advanceQuizQuestion,
   answerQuizQuestion,
@@ -174,6 +175,15 @@ export function createQuizMechanic(): MechanicInstance {
 
     const correct = state.lastResult?.correct ?? false;
     ctxRef.audio.play(correct ? 'correct' : 'wrong');
+    if (correct && state.lastResult?.pointsEarned) {
+      spawnScorePopup(
+        sceneRef,
+        sceneRef.scale.width / 2,
+        235,
+        `+${state.lastResult.pointsEarned}`,
+        '#4ade80',
+      );
+    }
     ctxRef.events.emit('level_completed', {
       level: state.currentIndex + 1,
       correct,

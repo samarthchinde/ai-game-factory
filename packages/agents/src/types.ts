@@ -1,4 +1,10 @@
-import type { GdlSpec, MechanicType } from '@ai-game-factory/gdl';
+import type {
+  ArtStyle,
+  AssetManifestEntry,
+  GameType,
+  GdlSpec,
+  MechanicType,
+} from '@ai-game-factory/gdl';
 import type { LLMRouter } from '@ai-game-factory/llm';
 import type { QAReport } from '@ai-game-factory/qa';
 
@@ -14,17 +20,26 @@ export interface StepUpdate {
 }
 
 export interface GenerationOptions {
+  title?: string;
   mechanic?: MechanicType | 'auto';
+  gameType?: GameType;
+  artStyle?: ArtStyle;
+  difficulty?: 'easy' | 'medium' | 'hard';
   locales?: string[];
   audience?: string;
+  audioEnabled?: boolean;
+  animationEnabled?: boolean;
+  visualPolishEnabled?: boolean;
 }
 
 export interface DirectorPlan {
   title: string;
   mechanic: MechanicType;
+  gameType: GameType;
   audience: string;
   locales: string[];
   difficulty: 'easy' | 'medium' | 'hard';
+  artStyle: ArtStyle;
   themeDirection: string;
   itemCount: number;
   tone: string;
@@ -56,6 +71,7 @@ export interface PipelineCallbacks {
     notes: string;
     reviewer: string;
   }): void;
+  saveAssets?(versionId: string, assets: AssetManifestEntry[]): void;
   updateProject(input: { name?: string; status?: string }): void;
 }
 

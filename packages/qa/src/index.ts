@@ -20,8 +20,12 @@ export interface QAGateResult {
   details: string;
 }
 
+export type PublishReadiness = 'ready' | 'needs_review' | 'blocked';
+
 export interface QAReport {
   passed: boolean;
+  qualityScore: number;
+  publishReadiness: PublishReadiness;
   gates: QAGateResult[];
   metrics: {
     loadMs: number | null;
@@ -183,11 +187,56 @@ export async function runGates(
     details: safety.ok ? 'No unsafe terms or PII patterns found' : safety.reasons.join('; '),
   });
 
-  // Gate 5: Browser smoke test (optional)
-  const mechanic =
-    spec && typeof spec === 'object' && 'mechanic' in spec
-      ? ((spec as GdlSpec).mechanic?.type ?? 'quiz')
-      : 'quiz';
+  // Gate 5: Asset availability & rights check
+  const t5 = Date.now();
+  const typedSpec = spec && typeof spec === 'object' ? (spec as GdlSpec) : null;
+  const assets = typedSpec?.assets ?? [];
+  const restrictedAssets = assets.filter((a) => a.commercialSafe === 'restricted');
+  const unknownAssets = assets.filter((a) => a.commercialSafe === 'unknown');
+  if (restrictedAssets.length > 0) {
+    gates.push({
+      id: 'asset_availability',
+      name: 'Asset Availability & Rights',
+      status: 'fail',
+      durationMs: Date.now() - t5,
+      details: `Restricted commercial rights on assets: ${restrictedAssets.map((a) => a.name).join(', ')}`,
+    });
+  } else if (unknownAssets.length > 0) {
+    gates.push({
+      id: 'asset_availability',
+      name: 'Asset Availability & Rights',
+      status: 'warn',
+      durationMs: Date.now() - t5,
+      details: `Unknown commercial rights on assets: ${unknownAssets.map((a) => a.name).join(', ')}`,
+    });
+  } else {
+    gates.push({
+      id: 'asset_availability',
+      name: 'Asset Availability & Rights',
+      status: 'pass',
+      durationMs: Date.now() - t5,
+      details:
+        assets.length > 0
+          ? `${assets.length} procedural/verified assets registered (commercialSafe=yes)`
+          : 'Procedural runtime visuals & WebAudio fallback active',
+    });
+  }
+
+  // Gate 6: Audio & animation config check
+  const t6 = Date.now();
+  const audioOk = Boolean(typedSpec?.audio?.preset);
+  gates.push({
+    id: 'audio_animation_check',
+    name: 'Audio & Animation Config',
+    status: audioOk ? 'pass' : 'warn',
+    durationMs: Date.now() - t6,
+    details: audioOk
+      ? `Audio preset "${typedSpec!.audio.preset}", music=${typedSpec!.audio.music?.enabled ? typedSpec!.audio.music.genre : 'off'}, artStyle=${typedSpec!.theme.artStyle ?? 'default'}`
+      : 'Missing audio preset configuration',
+  });
+
+  // Gate 7: Browser smoke test (optional)
+  const mechanic = typedSpec?.mechanic?.type ?? 'quiz';
   const browserRes = await runBrowserSmokeGate(buildDir, mechanic, {
     enabled: opts.browser ?? false,
     screenshotsDir: opts.screenshotsDir,
@@ -202,8 +251,34 @@ export async function runGates(
 
   const passed = gates.every((g) => g.status !== 'fail');
 
+  const weights: Record<string, number> = {
+    spec_validation: 25,
+    semantic_checks: 15,
+    bundle_integrity: 20,
+    content_safety: 15,
+    asset_availability: 10,
+    audio_animation_check: 5,
+    browser_smoke: 10,
+  };
+  let qualityScore = 0;
+  for (const g of gates) {
+    const w = weights[g.id] ?? 0;
+    if (g.status === 'pass') qualityScore += w;
+    else if (g.status === 'warn') qualityScore += Math.round(w * 0.5);
+    else if (g.status === 'skipped' && g.id === 'browser_smoke' && passed) qualityScore += 5;
+  }
+
+  const hasWarnings = gates.some((g) => g.status === 'warn');
+  const publishReadiness: PublishReadiness = !passed
+    ? 'blocked'
+    : hasWarnings || qualityScore < 80
+      ? 'needs_review'
+      : 'ready';
+
   return {
     passed,
+    qualityScore,
+    publishReadiness,
     gates,
     metrics: {
       loadMs: browserRes.loadMs ?? null,

@@ -37,6 +37,7 @@ export const gdlJsonSchema = {
   additionalProperties: false,
   properties: {
     gdlVersion: { const: '1.0' },
+    gameType: { enum: ['2d', '3d-prototype'] },
     identity: {
       type: 'object',
       required: ['id', 'title', 'description', 'locales', 'ageRating'],
@@ -59,7 +60,7 @@ export const gdlJsonSchema = {
       type: 'object',
       required: ['type', 'params'],
       properties: {
-        type: { enum: ['quiz', 'guess', 'match', 'dodge', 'stack', 'draw'] },
+        type: { enum: ['quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d'] },
         params: { type: 'object' },
       },
     },
@@ -105,6 +106,17 @@ export const gdlJsonSchema = {
             icon: { type: 'string', minLength: 1, maxLength: 16 },
           },
         },
+        artStyle: { enum: ['cartoon', 'pixel', 'minimalist', 'fantasy', 'futuristic', 'casual'] },
+        backgroundStyle: { enum: ['gradient', 'starfield', 'grid', 'waves', 'particles'] },
+        animations: {
+          type: 'object',
+          required: ['enabled', 'intensity'],
+          additionalProperties: false,
+          properties: {
+            enabled: { type: 'boolean' },
+            intensity: { enum: ['subtle', 'normal', 'juicy'] },
+          },
+        },
       },
     },
     audio: {
@@ -113,6 +125,17 @@ export const gdlJsonSchema = {
       additionalProperties: false,
       properties: {
         preset: { enum: ['playful', 'calm', 'arcade', 'none'] },
+        sfxVolume: { type: 'number', minimum: 0, maximum: 1 },
+        music: {
+          type: 'object',
+          required: ['enabled', 'genre', 'volume'],
+          additionalProperties: false,
+          properties: {
+            enabled: { type: 'boolean' },
+            genre: { enum: ['upbeat', 'ambient', 'arcade', 'puzzle', 'none'] },
+            volume: { type: 'number', minimum: 0, maximum: 1 },
+          },
+        },
       },
     },
     strings: {
@@ -150,6 +173,27 @@ export const gdlJsonSchema = {
         targets: {
           type: 'array',
           items: { type: 'string', minLength: 1 },
+        },
+      },
+    },
+    assets: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'name', 'type', 'provider', 'modelId', 'source', 'licence', 'commercialSafe'],
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string', minLength: 1 },
+          name: { type: 'string', minLength: 1 },
+          type: { enum: ['sprite', 'background', 'audio', 'ui'] },
+          path: { type: 'string' },
+          provider: { type: 'string', minLength: 1 },
+          modelId: { type: 'string', minLength: 1 },
+          modelVersion: { type: 'string' },
+          source: { type: 'string', minLength: 1 },
+          licence: { type: 'string', minLength: 1 },
+          commercialSafe: { enum: ['yes', 'restricted', 'unknown'] },
+          prompt: { type: 'string' },
         },
       },
     },
@@ -442,6 +486,44 @@ export const gdlJsonSchema = {
                 },
               },
             },
+          },
+        },
+      },
+    },
+    {
+      if: { properties: { mechanic: { properties: { type: { const: 'prototype3d' } }, required: ['type'] } } },
+      then: {
+        properties: {
+          mechanic: {
+            properties: {
+              type: { const: 'prototype3d' },
+              params: {
+                type: 'object',
+                required: [
+                  'arenaSize',
+                  'playerColor',
+                  'collectibleColor',
+                  'obstacleColor',
+                  'collectibleCount',
+                  'obstacleCount',
+                  'timeLimitSeconds',
+                ],
+                additionalProperties: false,
+                properties: {
+                  arenaSize: { type: 'number', minimum: 10, maximum: 60 },
+                  playerColor: hexColorSchema,
+                  collectibleColor: hexColorSchema,
+                  obstacleColor: hexColorSchema,
+                  collectibleCount: { type: 'integer', minimum: 3, maximum: 30 },
+                  obstacleCount: { type: 'integer', minimum: 0, maximum: 20 },
+                  timeLimitSeconds: { type: 'number', minimum: 15, maximum: 300 },
+                },
+              },
+            },
+          },
+          content: {
+            type: 'object',
+            maxProperties: 0,
           },
         },
       },

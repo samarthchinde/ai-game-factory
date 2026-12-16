@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { getUiString } from '../core/i18n.js';
+import { renderStyledBackground } from '../core/visuals.js';
 import { createMechanic } from '../mechanics/registry.js';
 import type { MechanicInstance } from '../mechanics/types.js';
 import { setGlobalTestHooks, type RuntimeSession } from './session.js';
@@ -23,6 +24,7 @@ export class PlayScene extends Phaser.Scene {
     this.pausedState = false;
 
     this.cameras.main.setBackgroundColor(palette.background);
+    renderStyledBackground(this, spec);
 
     // Input abstraction wiring
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
@@ -172,9 +174,14 @@ export class PlayScene extends Phaser.Scene {
     this.pausedState = paused;
     this.pauseOverlay?.setVisible(paused);
     if (paused) {
+      session.audio.stopMusic();
       session.platform.pause();
       session.events.emit('game_paused', {});
     } else {
+      const musicGenre = session.spec.audio.music?.enabled ? session.spec.audio.music.genre : 'none';
+      if (musicGenre !== 'none') {
+        session.audio.startMusic(musicGenre);
+      }
       session.platform.resume();
       session.events.emit('game_resumed', {});
     }

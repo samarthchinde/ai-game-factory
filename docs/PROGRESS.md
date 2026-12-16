@@ -1,5 +1,18 @@
 # Progress Log
 
+## feat/14-v1-game-polish (Done)
+- **What is done:**
+  - **GDL 1.0 Extensions (`packages/gdl`):** Added `artStyle`, `backgroundStyle`, `animations`, `audio.music`, `sfxVolume`, `gameType` (`2d` | `3d-prototype`), `assets` provenance array, and `prototype3d` starter template (`templates/prototype3d.json`, 8 templates total).
+  - **Three Specialist Agents (`packages/agents`):** Implemented `ArtAndUIPolishAgent`, `AudioAndAnimationAgent`, and `GameplayPolishAgent` integrated into the 12-stage pipeline with `agentName` & `assetCount` step metadata.
+  - **Phaser 2D Polish + Basic 3D (`packages/runtime`):** Added procedural layered backgrounds (`gradient`, `starfield`, `grid`, `waves`, `particles`), idle/score-popup tweens, procedural WebAudio looping music sequencer with autoplay unlock & single-track guard, and Three.js `startPrototype3D` (`dist/runtime.js` 2,008 kB).
+  - **Asset Registry, Quality Score & Readiness (`packages/qa`, `packages/adapters`, `apps/server`):** Added `002_assets.sql` migration, `GET /api/projects/:id/assets`, `GET /api/projects/:id/readiness`, `asset_availability` & `audio_animation_check` gates, real `qualityScore` (0–100) + `publishReadiness`, and `checkPublishReadiness()`.
+  - **Creator UI (`apps/web`):** Upgraded Create page with title, 2D/3D toggle, art style, difficulty, and audio/animation/visual toggles; updated Tests & Publish tabs with quality score, readiness badge, and asset commercial-rights table.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run e2e`
+- **Known gaps:**
+  - External FLUX.2 Klein 4B, BiRefNet, ACE-Step 1.5, MOSS-SoundEffect, and FFmpeg are optional HTTP/CLI adapters not installed locally; procedural WebAudio/Canvas/SVG fallbacks are active and verified.
+  - Playwright Chromium browser smoke test remains `WARN` / skipped while `QA_BROWSER=off`.
+
 ## feature/game-generation-observability (Done)
 - **What is done:**
   - **Root cause fix for blank game preview:** Added `allow-same-origin` to `<iframe sandbox="allow-scripts allow-same-origin">` (safe because games run on separate origin `GAMES_PORT=8788`), added `Access-Control-Allow-Origin: *` on `/play/:projectId/:versionNumber/*`, and added runtime error capture + `gf:error` `postMessage` reporting inside compiled `index.html` and `ProjectDetailPage.tsx`.

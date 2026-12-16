@@ -75,13 +75,15 @@ describe('@ai-game-factory/qa', () => {
     expect(r3.gates.find((g) => g.id === 'content_safety')?.status).toBe('fail');
   });
 
-  it('passes QA gates for guess, match, dodge, stack, and draw starter templates', async () => {
-    for (const id of ['guess', 'match', 'dodge', 'stack', 'draw']) {
+  it('passes QA gates for guess, match, dodge, stack, draw, and prototype3d starter templates with qualityScore', async () => {
+    for (const id of ['guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d']) {
       const tpl = getTemplateById(id)!;
       const outDir = makeTempDir();
       await compile(tpl.spec, { outDir, versionId: '1' });
       const report = await runGates(outDir, tpl.spec, { browser: false });
       expect(report.passed, `Template ${id} failed QA`).toBe(true);
+      expect(report.qualityScore).toBeGreaterThanOrEqual(80);
+      expect(report.publishReadiness).toBe('ready');
     }
   });
 });

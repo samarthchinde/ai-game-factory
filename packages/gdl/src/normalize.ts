@@ -441,6 +441,22 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
       if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
         delete cloned.content;
       }
+    } else if (mType === 'prototype3d') {
+      if (typeof params.arenaSize === 'number') {
+        params.arenaSize = clamp(params.arenaSize, 10, 60);
+      }
+      if (typeof params.collectibleCount === 'number') {
+        params.collectibleCount = Math.round(clamp(params.collectibleCount, 3, 30));
+      }
+      if (typeof params.obstacleCount === 'number') {
+        params.obstacleCount = Math.round(clamp(params.obstacleCount, 0, 20));
+      }
+      if (typeof params.timeLimitSeconds === 'number') {
+        params.timeLimitSeconds = clamp(params.timeLimitSeconds, 15, 300);
+      }
+      if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
+        delete cloned.content;
+      }
     } else if (mType === 'draw') {
       if (typeof params.secondsPerPrompt === 'number') {
         params.secondsPerPrompt = clamp(params.secondsPerPrompt, 15, 120);
