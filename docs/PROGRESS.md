@@ -1,5 +1,16 @@
 # Progress Log
 
+## feature/game-generation-observability (Done)
+- **What is done:**
+  - **Root cause fix for blank game preview:** Added `allow-same-origin` to `<iframe sandbox="allow-scripts allow-same-origin">` (safe because games run on separate origin `GAMES_PORT=8788`), added `Access-Control-Allow-Origin: *` on `/play/:projectId/:versionNumber/*`, and added runtime error capture + `gf:error` `postMessage` reporting inside compiled `index.html` and `ProjectDetailPage.tsx`.
+  - **Persistent Model Connectivity Status:** Added `providerLabel`, `endpoint`, and `checkedAt` to `GET /api/doctor` (never exposing API keys) and built `ModelStatusBar` in `apps/web` with Connected/Disconnected/Checking status, provider/model/endpoint display, last check time, error reason, and manual + 30s auto-refresh.
+  - **Live 12-Stage Pipeline Monitoring:** Fixed `JobRunner` to mark the active `job_steps` row as `failed` with structured error categories (`LLM_TIMEOUT`, `LLM_UNAUTHORIZED`, `LLM_UNREACHABLE`, `VALIDATION_ERROR`, etc.) and emit SSE step updates; updated `GET /api/projects/:id` to return `latestJobSteps` so progress persists across browser refreshes; built `PipelineMonitor` showing all 12 stages, durations, attempts, cancel/retry, and SSE reconnection status.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run e2e` (9 test files, 67 tests pass).
+  - Live Unsloth E2E against `http://localhost:8888/v1` (`unsloth/Qwen3.5-4B-GGUF`) completed all 12 stages (including 3-attempt `assemble` repair loop), compiled `Planetary Explorer Quiz` (10 questions), passed QA, served `/play/:id/1/`, and exported ZIPs.
+- **Known gaps:**
+  - Playwright Chromium browser smoke test remains `WARN` / skipped while `QA_BROWSER=off` and Chromium is not installed.
+
 ## feat/13-hardening-team (Done)
 - **What is done:**
   - Security & Reliability: Fastify `bodyLimit` (1 MB), per-IP rate limiting (`IpRateLimiter`) on `/api/projects`, `/api/projects/:id/revise`, and `/api/events`, `scripts/backup.mjs` (`npm run backup`), `scripts/cleanup-builds.mjs` (`npm run cleanup:builds`).

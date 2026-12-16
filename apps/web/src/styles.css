@@ -455,6 +455,118 @@ body {
   color: var(--err);
 }
 
+.model-status-bar {
+  background: #f1f5f9;
+  border-bottom: 1px solid var(--border);
+  padding: 0.45rem 1.25rem;
+  font-size: 0.85rem;
+}
+
+.model-status-inner {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.model-status-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.model-status-title {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.model-badge-connected {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.model-badge-disconnected {
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+.model-badge-checking {
+  background: var(--border);
+  color: var(--muted);
+}
+
+.success-banner {
+  background: var(--ok-bg);
+  color: var(--ok);
+  padding: 0.65rem 0.9rem;
+  border-radius: 8px;
+  margin-top: 0.5rem;
+  font-weight: 500;
+}
+
+.pipeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.pipeline-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.pipeline-row.pipeline-running {
+  border-color: #fdba74;
+  background: var(--accent-soft);
+}
+
+.pipeline-row.pipeline-failed {
+  border-color: #fca5a5;
+  background: var(--err-bg);
+}
+
+.pipeline-stage-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pipeline-stage-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.step-pending {
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.step-skipped {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.step-warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
 @media (max-width: 600px) {
   .header-inner {
     flex-direction: column;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { fetchHealth, type HealthResponse } from './api.js';
+import { ModelStatusBar } from './components/ModelStatusBar.js';
 import { CreatePage } from './pages/CreatePage.js';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.js';
 import { ProjectsPage } from './pages/ProjectsPage.js';
@@ -76,6 +77,7 @@ export function App() {
           </span>
         </div>
       </header>
+      <ModelStatusBar />
 
       <main className="main-content">
         <Routes>

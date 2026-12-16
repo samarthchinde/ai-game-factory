@@ -92,17 +92,21 @@ export interface ProjectDetailResponse {
   latestQa: QAReportRecord | null;
   reviews: ReviewItem[];
   jobs: JobItem[];
+  latestJobSteps: JobStepItem[];
   playUrl: string | null;
 }
 
 export interface DoctorResponse {
   provider: string;
+  providerLabel: string;
+  endpoint: string;
   mainModel: string;
   reviewModel: string;
   reviewerIndependent: boolean;
   llmReachable: boolean;
   availableModels: string[];
   llmError: string | null;
+  checkedAt: string;
   playwrightInstalled: boolean;
   qaBrowser: string;
 }
@@ -227,6 +231,22 @@ export async function retryJob(jobId: string): Promise<{ jobId: string }> {
   return apiRequest<{ jobId: string }>(`/api/jobs/${encodeURIComponent(jobId)}/retry`, {
     method: 'POST',
   });
+}
+
+export async function cancelJob(jobId: string): Promise<{ ok: boolean; job: JobItem }> {
+  return apiRequest<{ ok: boolean; job: JobItem }>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
+    method: 'POST',
+  });
+}
+
+export async function rebuildVersion(
+  projectId: string,
+  versionNumber: number,
+): Promise<{ playUrl: string }> {
+  return apiRequest<{ playUrl: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}/versions/${versionNumber}/rebuild`,
+    { method: 'POST' },
+  );
 }
 
 export async function fetchDoctor(): Promise<DoctorResponse> {

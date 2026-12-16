@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
+  cancelJob,
   createVersionExports,
   fetchExportTargets,
   fetchJob,
@@ -10,6 +11,7 @@ import {
   getApiBaseUrl,
   getUserName,
   patchVersionSpec,
+  rebuildVersion,
   retryJob,
   reviseProject,
   submitReview,
@@ -21,6 +23,7 @@ import {
   type ProjectStatsResponse,
   type VersionItem,
 } from '../api.js';
+import { PipelineMonitor } from '../components/PipelineMonitor.js';
 
 type TabKey = 'refine' | 'spec' | 'tests' | 'review' | 'versions' | 'publish' | 'stats';
 
@@ -56,7 +59,7 @@ function diffTopSections(current: VersionItem, parent: VersionItem | undefined):
 export function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeJobId = searchParams.get('job');
+  const queryJobId = searchParams.get('job');
 
   const [detail, setDetail] = useState<ProjectDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -64,6 +67,11 @@ export function ProjectDetailPage() {
 
   const [job, setJob] = useState<JobItem | null>(null);
   const [steps, setSteps] = useState<JobStepItem[]>([]);
+  const [sseStatus, setSseStatus] = useState<'idle' | 'connected' | 'reconnecting' | 'disconnected'>('idle');
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [rebuilding, setRebuilding] = useState(false);
+
+  const activeJobId = queryJobId ?? detail?.jobs[0]?.id ?? null;
 
   const [activeTab, setActiveTab] = useState<TabKey>('refine');
   const [previewMode, setPreviewMode] = useState<'phone' | 'desktop'>('phone');
@@ -100,6 +108,12 @@ export function ProjectDetailPage() {
     try {
       const res = await fetchProjectDetail(id);
       setDetail(res);
+      if (!queryJobId && res.jobs[0]) {
+        setJob(res.jobs[0]);
+        if (res.latestJobSteps) {
+          setSteps(res.latestJobSteps);
+        }
+      }
       if (res.latestVersion) {
         setSelectedVersionNum((prev) => prev ?? res.latestVersion!.number);
         setSpecText(JSON.stringify(JSON.parse(res.latestVersion.specJson), null, 2));
@@ -110,7 +124,7 @@ export function ProjectDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, queryJobId]);
 
   useEffect(() => {
     void loadDetail();
@@ -180,8 +194,12 @@ export function ProjectDetailPage() {
 
     if (typeof globalThis.EventSource !== 'undefined') {
       const es = new EventSource(`${getApiBaseUrl()}/api/jobs/${encodeURIComponent(activeJobId)}/events`);
+      es.onopen = () => {
+        if (!closed) setSseStatus('connected');
+      };
       es.onmessage = (evt) => {
         if (closed) return;
+        setSseStatus('connected');
         try {
           handleSnapshotOrEvent(JSON.parse(evt.data));
         } catch {
@@ -190,17 +208,25 @@ export function ProjectDetailPage() {
       };
       es.onerror = () => {
         es.close();
+        if (!closed) setSseStatus('reconnecting');
         void fetchJob(activeJobId)
           .then((res) => {
             if (!closed) {
               setJob(res.job);
               setSteps(res.steps);
-              if (res.job.status === 'completed') {
-                void loadDetail();
+              if (res.job.status === 'completed' || res.job.status === 'failed' || res.job.status === 'cancelled') {
+                setSseStatus('idle');
+                if (res.job.status === 'completed') {
+                  void loadDetail();
+                }
+              } else {
+                setSseStatus('disconnected');
               }
             }
           })
-          .catch(() => undefined);
+          .catch(() => {
+            if (!closed) setSseStatus('disconnected');
+          });
       };
       return () => {
         closed = true;
@@ -218,6 +244,17 @@ export function ProjectDetailPage() {
       closed = true;
     };
   }, [activeJobId, loadDetail]);
+
+  useEffect(() => {
+    const onMessage = (evt: MessageEvent) => {
+      if (evt.data && typeof evt.data === 'object' && (evt.data as { type?: string }).type === 'gf:error') {
+        const msg = (evt.data as { message?: string }).message ?? 'Game failed to initialize';
+        setPreviewError(msg);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
 
   const activeVersion = useMemo(() => {
     if (!detail) return null;
@@ -342,37 +379,17 @@ export function ProjectDetailPage() {
           <span className={`badge status-${detail.project.status}`}>{detail.project.status}</span>
         </div>
 
-        {(activeJobId || steps.length > 0) && (
-          <div className="timeline-box">
-            <div className="section-head">
-              <strong>Generation Progress {job ? `(${job.status})` : ''}</strong>
-              {job?.status === 'failed' && (
-                <div className="nav-links">
-                  <button type="button" className="btn" onClick={() => void handleRetryJob()}>
-                    Retry
-                  </button>
-                  <Link to="/" className="btn btn-secondary">
-                    Use a template instead
-                  </Link>
-                </div>
-              )}
-            </div>
-            {job?.error && (
-              <p className="error-banner" role="alert">
-                {job.error}
-              </p>
-            )}
-            <div className="step-chips">
-              {steps.map((s) => (
-                <div key={s.name} className={`step-chip step-${s.status}`}>
-                  <span>{s.name}</span>
-                  <span className="small-text">
-                    {s.status} ({s.attempts})
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+        {(activeJobId || job || steps.length > 0) && (
+          <PipelineMonitor
+            job={job}
+            steps={steps}
+            sseStatus={sseStatus}
+            onRetry={() => void handleRetryJob()}
+            onCancel={() => {
+              if (!activeJobId) return;
+              void cancelJob(activeJobId).then((res) => setJob(res.job));
+            }}
+          />
         )}
       </section>
 
@@ -398,19 +415,48 @@ export function ProjectDetailPage() {
               <button
                 type="button"
                 className="chip-btn"
-                onClick={() => setIframeKey((k) => k + 1)}
+                onClick={() => {
+                  setPreviewError(null);
+                  setIframeKey((k) => k + 1);
+                }}
               >
                 Reload
               </button>
+              <button
+                type="button"
+                className="chip-btn"
+                disabled={rebuilding || !id || !activeVersion}
+                onClick={async () => {
+                  if (!id || !activeVersion) return;
+                  setRebuilding(true);
+                  setPreviewError(null);
+                  try {
+                    await rebuildVersion(id, activeVersion.number);
+                    setIframeKey((k) => k + 1);
+                  } catch (err) {
+                    setPreviewError(err instanceof Error ? err.message : 'Rebuild failed');
+                  } finally {
+                    setRebuilding(false);
+                  }
+                }}
+              >
+                {rebuilding ? 'Rebuilding...' : 'Rebuild'}
+              </button>
             </div>
           </div>
+          {previewError && (
+            <p className="error-banner" role="alert">
+              Preview error: {previewError}
+            </p>
+          )}
           <div className={`preview-frame-wrap ${previewMode}`}>
             <iframe
               key={`${playUrl}-${iframeKey}`}
               src={playUrl}
               title="Game Preview"
-              sandbox="allow-scripts"
+              sandbox="allow-scripts allow-same-origin"
               className="preview-iframe"
+              onError={() => setPreviewError(`Unable to load game preview from ${playUrl}`)}
             />
           </div>
         </section>

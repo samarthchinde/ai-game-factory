@@ -230,6 +230,7 @@ describe('apps/server', () => {
       expect(playRes.statusCode).toBe(200);
       expect(playRes.headers['content-security-policy']).toContain("default-src 'none'");
       expect(playRes.headers['x-content-type-options']).toBe('nosniff');
+      expect(playRes.headers['access-control-allow-origin']).toBe('*');
       expect(playRes.body).toContain('runtime.js');
 
       const traversal1 = await gamesApp.inject({
@@ -279,7 +280,11 @@ describe('apps/server', () => {
 
       const docRes = await app.inject({ method: 'GET', url: '/api/doctor' });
       expect(docRes.statusCode).toBe(200);
-      expect((docRes.json() as { provider: string }).provider).toBe('mock');
+      const docBody = docRes.json() as { provider: string; providerLabel: string; endpoint: string; checkedAt: string };
+      expect(docBody.provider).toBe('mock');
+      expect(docBody.providerLabel).toBe('Mock (Offline)');
+      expect(docBody.endpoint).toBe('mock');
+      expect(typeof docBody.checkedAt).toBe('string');
 
       // POST /api/projects
       const createRes = await app.inject({

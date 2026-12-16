@@ -4,6 +4,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getApiBaseUrl } from './api.js';
+import { ModelStatusBar } from './components/ModelStatusBar.js';
+import { PipelineMonitor } from './components/PipelineMonitor.js';
 import { CreatePage } from './pages/CreatePage.js';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.js';
 
@@ -111,5 +113,123 @@ fireEvent.change(editor, { target: { value: '{ invalid json' } });
 
 expect(screen.getByRole('alert')).toBeInTheDocument();
 expect(screen.getByRole('button', { name: 'Save as New Version' })).toBeDisabled();
+  });
+
+  it('renders ModelStatusBar connected and disconnected states', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              provider: 'openai',
+              providerLabel: 'Unsloth',
+              endpoint: 'localhost:8888/v1',
+              mainModel: 'unsloth/Qwen3.5-4B-GGUF',
+              reviewModel: 'unsloth/Qwen3.5-4B-GGUF',
+              reviewerIndependent: false,
+              llmReachable: true,
+              availableModels: ['unsloth/Qwen3.5-4B-GGUF'],
+              llmError: null,
+              checkedAt: '2026-12-15T05:00:00Z',
+              playwrightInstalled: false,
+              qaBrowser: 'off',
+            }),
+            { status: 200 },
+          ),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              provider: 'openai',
+              providerLabel: 'Unsloth',
+              endpoint: 'localhost:8888/v1',
+              mainModel: 'unsloth/Qwen3.5-4B-GGUF',
+              reviewModel: 'unsloth/Qwen3.5-4B-GGUF',
+              reviewerIndependent: false,
+              llmReachable: false,
+              availableModels: [],
+              llmError: 'Unable to reach the local LLM endpoint.',
+              checkedAt: '2026-12-15T05:01:00Z',
+              playwrightInstalled: false,
+              qaBrowser: 'off',
+            }),
+            { status: 200 },
+          ),
+        ),
+    );
+
+    render(<ModelStatusBar />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Status: Connected')).toBeInTheDocument();
+      expect(screen.getByText('Unsloth')).toBeInTheDocument();
+      expect(screen.getByText('localhost:8888/v1')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => {
+      expect(screen.getByText('Status: Disconnected')).toBeInTheDocument();
+      expect(screen.getByText(/Unable to reach the local LLM endpoint/)).toBeInTheDocument();
+    });
+  });
+
+  it('renders all 12 stages in PipelineMonitor with failed and skipped states', () => {
+    render(
+      <MemoryRouter>
+        <PipelineMonitor
+          job={{
+            id: 'j-1',
+            projectId: 'p-1',
+            kind: 'generate',
+            status: 'failed',
+            error: '[LLM_TIMEOUT @ content] Timed out',
+            createdAt: '2026-12-15T05:00:00Z',
+            finishedAt: '2026-12-15T05:01:00Z',
+          }}
+          steps={[
+            {
+              id: 's1',
+              jobId: 'j-1',
+              name: 'moderate_prompt',
+              status: 'completed',
+              attempts: 1,
+              startedAt: '2026-12-15T05:00:00Z',
+              finishedAt: '2026-12-15T05:00:01Z',
+              detailJson: '{"ok":true}',
+            },
+            {
+              id: 's2',
+              jobId: 'j-1',
+              name: 'director',
+              status: 'completed',
+              attempts: 1,
+              startedAt: '2026-12-15T05:00:01Z',
+              finishedAt: '2026-12-15T05:00:03Z',
+              detailJson: '{"title":"Space Quiz","mechanic":"quiz"}',
+            },
+            {
+              id: 's3',
+              jobId: 'j-1',
+              name: 'content',
+              status: 'failed',
+              attempts: 3,
+              startedAt: '2026-12-15T05:00:03Z',
+              finishedAt: '2026-12-15T05:01:00Z',
+              detailJson: '{"category":"LLM_TIMEOUT","error":"Timed out"}',
+            },
+          ]}
+          sseStatus="idle"
+          onRetry={() => undefined}
+          onCancel={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('1. Prompt Moderation')).toBeInTheDocument();
+    expect(screen.getByText('12. Finalize Game')).toBeInTheDocument();
+    expect(screen.getByText('[LLM_TIMEOUT] Timed out')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 });
