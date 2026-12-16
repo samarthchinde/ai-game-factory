@@ -220,6 +220,15 @@ export async function compile(rawSpec: unknown, options: CompileOptions): Promis
     'runtime-config.json': Buffer.from(runtimeConfigStr, 'utf8'),
   };
 
+  // Write any inline SVG dataUri assets to assets/<id>.svg so they are inspectable static files
+  for (const asset of spec.assets ?? []) {
+    if (asset.dataUri && asset.dataUri.startsWith('data:image/svg+xml;utf8,')) {
+      const svgText = decodeURIComponent(asset.dataUri.slice('data:image/svg+xml;utf8,'.length));
+      const relPath = `assets/${asset.id.replace(/[^a-zA-Z0-9_-]/g, '_')}.svg`;
+      fileBuffers[relPath] = Buffer.from(svgText, 'utf8');
+    }
+  }
+
   const fileHashes: Record<string, string> = {};
   for (const [name, buf] of Object.entries(fileBuffers)) {
     fileHashes[name] = sha256(buf);
@@ -249,7 +258,9 @@ export async function compile(rawSpec: unknown, options: CompileOptions): Promis
   fs.mkdirSync(options.outDir, { recursive: true });
   const writtenFiles: string[] = [];
   for (const [name, buf] of Object.entries(fileBuffers)) {
-    fs.writeFileSync(path.join(options.outDir, name), buf);
+    const dest = path.join(options.outDir, name);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, buf);
     writtenFiles.push(name);
   }
 

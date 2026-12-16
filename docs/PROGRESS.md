@@ -1,5 +1,19 @@
 # Progress Log
 
+## feat/15-professional-game-quality (Done)
+- **What is done:**
+  - **Procedural SVG & Optional FLUX.2-klein-4B Asset Providers (`packages/agents`, `packages/gdl`, `packages/compiler`):** Added `procedural-svg.ts` (generating transparent `hero-sprite`, `collectible-sprite`, `obstacle-sprite`, `backdrop`, and `ui-badge` SVGs as `data:image/svg+xml;utf8,...` with CC0 provenance) and `flux-provider.ts` (`IMAGE_PROVIDER=procedural|flux`, `black-forest-labs/FLUX.2-klein-4B` Apache 2.0 optional HTTP adapter with graceful fallback & RTX 3050 6 GB VRAM quantization/CPU-offload note). Compiler writes inline SVG assets to `assets/*.svg` and hashes them in `manifest.json`.
+  - **Phaser 3 Visual & Gameplay Polish (`packages/runtime`):** Added `drawBeveledButton`, `drawStyledPanel`, `burstParticles`, `fadeSceneTransition`, and SVG texture registration (`ensureSvgTextures`) in `core/visuals.ts`; upgraded `MenuScene`, `ResultsScene`, `quiz-mechanic`, `match-mechanic`, and `dodge-mechanic` (and fixed card-back contrast and HUD/pause button spacing after inspecting live screenshots).
+  - **Playwright Visual & Gameplay QA + 3-Axis Scoring (`packages/qa`):** Added `playwright` optional dependency with system Chrome/Edge auto-detection fallback, mobile (`390x844`) + desktop (`1280x720`) canvas & console/network checks, and `menu.png`, `play.png`, `results.png` screenshot capture. Added `technicalScore`, `visualScore`, `gameplayScore`, `repairHints[]`, and `screenshots[]` to `QAReport`.
+  - **Server & Web UI (`apps/server`, `apps/web`):** Exposed `imageProvider` in `GET /api/doctor`, added safe screenshot serving (`GET /api/projects/:id/versions/:n/screenshots/:name`), and updated `SettingsPage` & `ProjectDetailPage` Tests tab with 3-axis QA scores, screenshots, and asset SVG previews.
+  - **GDL Normalization Fix (`packages/gdl`):** Pruned unsupported extra `mechanic.params` keys for `match` in `normalizeSpec()` discovered during live Unsloth `Qwen3.5-4B-GGUF` generation.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run e2e` (10 test files, 71 tests pass + MockProvider E2E).
+  - Live Unsloth (`unsloth/Qwen3.5-4B-GGUF`) + Playwright Chrome E2E verified 3 distinct 2D games (`arcade-dodge`, `platformer-stack`, `puzzle-match`), each scoring `100/100` across Technical/Visual/Gameplay QA with `itch.io` ZIP export and `menu.png`/`play.png`/`results.png` screenshots.
+- **Known gaps:**
+  - Local `FLUX.2-klein-4B` inference server is not installed on this 6 GB VRAM machine; `IMAGE_PROVIDER=procedural` SVG fallback is active.
+  - Inside restricted sandboxes where OS permissions block launching `chrome.exe`, `browser_smoke` cleanly reports `skipped`.
+
 ## fix/game-director-pipeline-hang (Done)
 - **Root causes fixed:**
   1. `packages/llm/src/prompts.ts` & `openai-provider.ts`: Increased `maxTokens` (`plan: 1200`, `theme: 900`, `content: 2400`, `review/distribution: 1000`) so `Qwen3.5-4B-GGUF` thinking blocks (`<think>...</think>`) don't truncate mid-output, and bounded per-attempt timeout to `<= 120_000ms`.

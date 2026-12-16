@@ -25,7 +25,9 @@ function loadBlockedTerms(blocklistPath: string = DEFAULT_BLOCKLIST_PATH): strin
 
 function collectStrings(val: unknown, out: string[]): void {
   if (typeof val === 'string') {
-    out.push(val);
+    if (!val.startsWith('data:image/')) {
+      out.push(val);
+    }
     return;
   }
   if (Array.isArray(val)) {

@@ -603,6 +603,13 @@ export function ProjectDetailPage() {
                       · Quality Score: <strong>{detail.latestQa.report.qualityScore}/100</strong>{' '}
                     </>
                   )}
+                  {typeof detail.latestQa.report.technicalScore === 'number' && (
+                    <>
+                      · Technical: <strong>{detail.latestQa.report.technicalScore}</strong>{' '}
+                      · Visual: <strong>{detail.latestQa.report.visualScore ?? 0}</strong>{' '}
+                      · Gameplay: <strong>{detail.latestQa.report.gameplayScore ?? 0}</strong>{' '}
+                    </>
+                  )}
                   {detail.latestQa.report.publishReadiness && (
                     <>
                       · Readiness: <span className="badge">{detail.latestQa.report.publishReadiness}</span>{' '}
@@ -610,6 +617,12 @@ export function ProjectDetailPage() {
                   )}
                   · Bundle size: {Math.round(detail.latestQa.report.metrics.sizeBytes / 1024)} KB
                 </p>
+                {detail.latestQa.report.repairHints && detail.latestQa.report.repairHints.length > 0 && (
+                  <div className="muted small-text" style={{ marginBottom: '0.75rem' }}>
+                    <strong>Actionable Notes:</strong>{' '}
+                    {detail.latestQa.report.repairHints.join(' | ')}
+                  </div>
+                )}
                 <table className="data-table">
                   <thead>
                     <tr>
@@ -632,6 +645,99 @@ export function ProjectDetailPage() {
                     ))}
                   </tbody>
                 </table>
+
+                {detail.latestQa.report.screenshots &&
+                  detail.latestQa.report.screenshots.length > 0 &&
+                  detail.latestVersion && (
+                    <div style={{ marginTop: '1rem' }}>
+                      <h3>Playwright Visual QA Screenshots</h3>
+                      <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                        {(['menu.png', 'play.png', 'results.png'] as const).map((shot) => (
+                          <div key={shot} style={{ textAlign: 'center' }}>
+                            <img
+                              src={`${getApiBaseUrl()}/api/projects/${detail.project.id}/versions/${detail.latestVersion!.number}/screenshots/${shot}`}
+                              alt={shot}
+                              style={{
+                                width: 140,
+                                borderRadius: 8,
+                                border: '1px solid #334155',
+                                display: 'block',
+                              }}
+                            />
+                            <span className="muted small-text">{shot}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                {(() => {
+                  try {
+                    const parsed = detail.latestVersion
+                      ? (JSON.parse(detail.latestVersion.specJson) as {
+                          assets?: Array<{
+                            id: string;
+                            name: string;
+                            type: string;
+                            dataUri?: string;
+                            provider: string;
+                            modelId: string;
+                            licence: string;
+                            commercialSafe: string;
+                          }>;
+                        })
+                      : null;
+                    const assets = parsed?.assets ?? [];
+                    if (assets.length === 0) return null;
+                    return (
+                      <div style={{ marginTop: '1rem' }}>
+                        <h3>Generated Assets & Commercial Rights</h3>
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>Preview</th>
+                              <th>Asset</th>
+                              <th>Provider / Model</th>
+                              <th>Licence</th>
+                              <th>Commercial</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {assets.map((a) => (
+                              <tr key={a.id}>
+                                <td>
+                                  {a.dataUri ? (
+                                    <img
+                                      src={a.dataUri}
+                                      alt={a.name}
+                                      style={{ width: 36, height: 36, objectFit: 'contain', borderRadius: 4, background: '#0f172a' }}
+                                    />
+                                  ) : (
+                                    <span className="muted small-text">—</span>
+                                  )}
+                                </td>
+                                <td>
+                                  <strong>{a.name}</strong> <span className="muted small-text">({a.type})</span>
+                                </td>
+                                <td className="small-text">
+                                  {a.provider} / <code>{a.modelId}</code>
+                                </td>
+                                <td className="small-text">{a.licence}</td>
+                                <td>
+                                  <span className={`badge ${a.commercialSafe === 'yes' ? 'status-approved' : 'status-generating'}`}>
+                                    {a.commercialSafe}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  } catch {
+                    return null;
+                  }
+                })()}
               </>
             )}
           </div>

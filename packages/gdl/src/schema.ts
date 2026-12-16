@@ -187,6 +187,7 @@ export const gdlJsonSchema = {
           name: { type: 'string', minLength: 1 },
           type: { enum: ['sprite', 'background', 'audio', 'ui'] },
           path: { type: 'string' },
+          dataUri: { type: 'string' },
           provider: { type: 'string', minLength: 1 },
           modelId: { type: 'string', minLength: 1 },
           modelVersion: { type: 'string' },

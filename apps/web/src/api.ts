@@ -49,7 +49,12 @@ export interface QAReportRecord {
   report: {
     passed: boolean;
     qualityScore?: number;
+    technicalScore?: number;
+    visualScore?: number;
+    gameplayScore?: number;
     publishReadiness?: string;
+    repairHints?: string[];
+    screenshots?: string[];
     gates: QAGateItem[];
     metrics: { loadMs: number | null; fps: number | null; sizeBytes: number };
   };
@@ -111,6 +116,16 @@ export interface DoctorResponse {
   checkedAt: string;
   playwrightInstalled: boolean;
   qaBrowser: string;
+  imageProvider?: {
+    provider: string;
+    configured: boolean;
+    reachable: boolean;
+    model: string;
+    endpoint: string;
+    hardwareNote: string;
+    fallbackActive: boolean;
+    error?: string;
+  };
 }
 
 export function getApiBaseUrl(): string {

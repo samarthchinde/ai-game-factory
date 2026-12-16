@@ -11,6 +11,7 @@ export interface AssetManifestEntry {
   name: string;
   type: 'sprite' | 'background' | 'audio' | 'ui';
   path?: string;
+  dataUri?: string;
   provider: string;
   modelId: string;
   modelVersion?: string;

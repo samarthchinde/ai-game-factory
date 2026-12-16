@@ -25,7 +25,12 @@ export type PublishReadiness = 'ready' | 'needs_review' | 'blocked';
 export interface QAReport {
   passed: boolean;
   qualityScore: number;
+  technicalScore: number;
+  visualScore: number;
+  gameplayScore: number;
   publishReadiness: PublishReadiness;
+  repairHints: string[];
+  screenshots: string[];
   gates: QAGateResult[];
   metrics: {
     loadMs: number | null;
@@ -268,6 +273,48 @@ export async function runGates(
     else if (g.status === 'skipped' && g.id === 'browser_smoke' && passed) qualityScore += 5;
   }
 
+  const gateScore = (id: string, skippedFactor = 0.5): number => {
+    const g = gates.find((item) => item.id === id);
+    if (!g) return 0;
+    if (g.status === 'pass') return 1;
+    if (g.status === 'warn') return 0.5;
+    if (g.status === 'skipped') return skippedFactor;
+    return 0;
+  };
+
+  const technicalScore = Math.round(
+    gateScore('spec_validation') * 35 +
+      gateScore('semantic_checks') * 20 +
+      gateScore('bundle_integrity') * 30 +
+      gateScore('content_safety') * 15,
+  );
+
+  const hasSvgOrAiAssets = (typedSpec?.assets ?? []).some((a) => Boolean(a.dataUri));
+  const visualScore = Math.round(
+    gateScore('asset_availability') * 45 +
+      gateScore('audio_animation_check') * 25 +
+      gateScore('browser_smoke', 0.4) * 30 -
+      (hasSvgOrAiAssets ? 0 : 10),
+  );
+
+  const gameplayScore = Math.round(
+    gateScore('spec_validation') * 25 +
+      gateScore('audio_animation_check') * 15 +
+      gateScore('browser_smoke', 0.35) * 60,
+  );
+
+  const repairHints: string[] = [];
+  for (const g of gates) {
+    if (g.status === 'fail' || g.status === 'warn') {
+      repairHints.push(`${g.name}: ${g.details}`);
+    } else if (g.status === 'skipped' && g.id === 'browser_smoke') {
+      repairHints.push('Enable QA_BROWSER=on to run Playwright visual & gameplay verification.');
+    }
+  }
+  if (!hasSvgOrAiAssets) {
+    repairHints.push('Art & UI agent did not attach inline SVG/image assets (fallback procedural rendering only).');
+  }
+
   const hasWarnings = gates.some((g) => g.status === 'warn');
   const publishReadiness: PublishReadiness = !passed
     ? 'blocked'
@@ -278,7 +325,12 @@ export async function runGates(
   return {
     passed,
     qualityScore,
+    technicalScore: Math.max(0, Math.min(100, technicalScore)),
+    visualScore: Math.max(0, Math.min(100, visualScore)),
+    gameplayScore: Math.max(0, Math.min(100, gameplayScore)),
     publishReadiness,
+    repairHints,
+    screenshots: browserRes.screenshots ?? [],
     gates,
     metrics: {
       loadMs: browserRes.loadMs ?? null,
