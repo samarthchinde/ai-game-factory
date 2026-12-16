@@ -1,0 +1,61 @@
+{
+  "id": "prototype3d",
+  "name": "3D Crystal Collector (Prototype)",
+  "description": "Experimental 3D browser prototype built with Three.js: move, collect crystals, avoid hazards.",
+  "mechanic": "prototype3d",
+  "spec": {
+    "gdlVersion": "1.0",
+    "gameType": "3d-prototype",
+    "identity": {
+      "id": "space-crystal-3d",
+      "title": { "en": "3D Crystal Collector" },
+      "description": { "en": "Move through the 3D arena to collect glowing crystals before time runs out!" },
+      "locales": ["en"],
+      "ageRating": "all"
+    },
+    "mechanic": {
+      "type": "prototype3d",
+      "params": {
+        "arenaSize": 24,
+        "playerColor": "#38bdf8",
+        "collectibleColor": "#fbbf24",
+        "obstacleColor": "#ef4444",
+        "collectibleCount": 8,
+        "obstacleCount": 4,
+        "timeLimitSeconds": 60
+      }
+    },
+    "scoring": {
+      "pointsPerCorrect": 100,
+      "timeBonus": 10,
+      "streakBonus": 20
+    },
+    "input": ["move", "tap"],
+    "theme": {
+      "palette": {
+        "primary": "#0284c7",
+        "accent": "#fbbf24",
+        "background": "#0f172a",
+        "text": "#f8fafc"
+      },
+      "fontFamily": "system-ui, -apple-system, sans-serif",
+      "emoji": { "icon": "🧊" },
+      "artStyle": "futuristic",
+      "backgroundStyle": "starfield",
+      "animations": { "enabled": true, "intensity": "normal" }
+    },
+    "audio": {
+      "preset": "arcade",
+      "sfxVolume": 0.8,
+      "music": { "enabled": true, "genre": "arcade", "volume": 0.35 }
+    },
+    "strings": {},
+    "social": {
+      "scorecard": true,
+      "shareText": { "en": "I played 3D Crystal Collector!" }
+    },
+    "monetisation": { "adMoments": [] },
+    "distribution": { "targets": ["portal", "web"] }
+  }
+}
+

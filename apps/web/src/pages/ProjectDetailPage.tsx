@@ -5,6 +5,7 @@ import {
   createVersionExports,
   fetchExportTargets,
   fetchJob,
+  fetchProjectAssets,
   fetchProjectDetail,
   fetchProjectStats,
   fetchVersionExports,
@@ -15,6 +16,7 @@ import {
   retryJob,
   reviseProject,
   submitReview,
+  type AssetRecord,
   type ExportItem,
   type ExportTargetInfo,
   type JobItem,
@@ -103,6 +105,9 @@ export function ProjectDetailPage() {
   // Stats tab
   const [stats, setStats] = useState<ProjectStatsResponse | null>(null);
 
+  // Assets
+  const [assets, setAssets] = useState<AssetRecord[]>([]);
+
   const loadDetail = useCallback(async () => {
     if (!id) return;
     try {
@@ -151,6 +156,13 @@ export function ProjectDetailPage() {
       .catch(() => undefined);
   }, [id, activeTab]);
 
+  useEffect(() => {
+    if (!id || activeTab !== 'publish') return;
+    fetchProjectAssets(id)
+      .then((res) => setAssets(res.assets))
+      .catch(() => undefined);
+  }, [id, activeTab]);
+
   // SSE subscription for active job
   useEffect(() => {
     if (!activeJobId) return;
@@ -192,13 +204,23 @@ export function ProjectDetailPage() {
       }
     };
 
-    if (typeof globalThis.EventSource !== 'undefined') {
+    let activeEs: EventSource | null = null;
+    let reconnectTimer: number | null = null;
+    let pollTimer: number | null = null;
+    let attempt = 0;
+
+    const connectSse = () => {
+      if (closed || typeof globalThis.EventSource === 'undefined') return;
       const es = new EventSource(`${getApiBaseUrl()}/api/jobs/${encodeURIComponent(activeJobId)}/events`);
+      activeEs = es;
+
       es.onopen = () => {
+        attempt = 0;
         if (!closed) setSseStatus('connected');
       };
       es.onmessage = (evt) => {
         if (closed) return;
+        attempt = 0;
         setSseStatus('connected');
         try {
           handleSnapshotOrEvent(JSON.parse(evt.data));
@@ -208,29 +230,57 @@ export function ProjectDetailPage() {
       };
       es.onerror = () => {
         es.close();
-        if (!closed) setSseStatus('reconnecting');
+        if (closed) return;
+        setSseStatus('reconnecting');
         void fetchJob(activeJobId)
           .then((res) => {
-            if (!closed) {
-              setJob(res.job);
-              setSteps(res.steps);
-              if (res.job.status === 'completed' || res.job.status === 'failed' || res.job.status === 'cancelled') {
-                setSseStatus('idle');
-                if (res.job.status === 'completed') {
-                  void loadDetail();
-                }
-              } else {
-                setSseStatus('disconnected');
+            if (closed) return;
+            setJob(res.job);
+            setSteps(res.steps);
+            if (res.job.status === 'completed' || res.job.status === 'failed' || res.job.status === 'cancelled') {
+              setSseStatus('idle');
+              if (res.job.status === 'completed') {
+                void loadDetail();
               }
+            } else {
+              const delay = Math.min(5000, 1000 * Math.pow(2, attempt));
+              attempt += 1;
+              reconnectTimer = window.setTimeout(connectSse, delay);
             }
           })
           .catch(() => {
-            if (!closed) setSseStatus('disconnected');
+            if (closed) return;
+            setSseStatus('disconnected');
+            const delay = Math.min(5000, 1000 * Math.pow(2, attempt));
+            attempt += 1;
+            reconnectTimer = window.setTimeout(connectSse, delay);
           });
       };
+    };
+
+    if (typeof globalThis.EventSource !== 'undefined') {
+      connectSse();
+      pollTimer = window.setInterval(() => {
+        if (closed) return;
+        void fetchJob(activeJobId)
+          .then((res) => {
+            if (closed) return;
+            setJob(res.job);
+            setSteps(res.steps);
+            if (res.job.status === 'completed') {
+              setSseStatus('idle');
+              void loadDetail();
+            } else if (res.job.status === 'failed' || res.job.status === 'cancelled') {
+              setSseStatus('idle');
+            }
+          })
+          .catch(() => undefined);
+      }, 5000);
       return () => {
         closed = true;
-        es.close();
+        activeEs?.close();
+        if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+        if (pollTimer !== null) window.clearInterval(pollTimer);
       };
     }
 
@@ -548,6 +598,16 @@ export function ProjectDetailPage() {
                   <strong className={detail.latestQa.passed ? 'text-ok' : 'text-err'}>
                     {detail.latestQa.passed ? 'PASSED' : 'FAILED'}
                   </strong>{' '}
+                  {typeof detail.latestQa.report.qualityScore === 'number' && (
+                    <>
+                      · Quality Score: <strong>{detail.latestQa.report.qualityScore}/100</strong>{' '}
+                    </>
+                  )}
+                  {detail.latestQa.report.publishReadiness && (
+                    <>
+                      · Readiness: <span className="badge">{detail.latestQa.report.publishReadiness}</span>{' '}
+                    </>
+                  )}
                   · Bundle size: {Math.round(detail.latestQa.report.metrics.sizeBytes / 1024)} KB
                 </p>
                 <table className="data-table">
@@ -781,6 +841,38 @@ export function ProjectDetailPage() {
             >
               {exporting ? 'Exporting ZIPs...' : 'Export Selected Targets'}
             </button>
+
+            {assets.length > 0 && (
+              <div style={{ marginTop: '1rem' }}>
+                <h4>Asset Provenance &amp; Commercial Rights</h4>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Asset</th>
+                      <th>Type</th>
+                      <th>Provider / Model</th>
+                      <th>Licence</th>
+                      <th>Commercial</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {assets.map((a) => (
+                      <tr key={a.id}>
+                        <td>{a.name}</td>
+                        <td>{a.type}</td>
+                        <td>{a.provider} ({a.modelId})</td>
+                        <td>{a.licence}</td>
+                        <td>
+                          <span className={`badge ${a.commercialSafe === 'yes' ? 'status-approved' : 'status-failed'}`}>
+                            {a.commercialSafe}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {exportsList.length > 0 && (
               <table className="data-table" style={{ marginTop: '1rem' }}>

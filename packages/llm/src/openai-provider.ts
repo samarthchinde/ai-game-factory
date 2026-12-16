@@ -29,7 +29,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     this.baseUrl = config.baseUrl.replace(/\/+$/, '');
     this.model = config.model;
     this.apiKey = config.apiKey ?? '';
-    this.timeoutMs = config.timeoutMs ?? 120_000;
+    this.timeoutMs = Math.min(config.timeoutMs ?? 120_000, 120_000);
     this.fetchFn = config.fetchFn ?? globalThis.fetch;
   }
 

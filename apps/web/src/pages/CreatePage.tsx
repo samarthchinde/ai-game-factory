@@ -12,9 +12,16 @@ const EXAMPLE_PROMPTS = [
 
 export function CreatePage() {
   const navigate = useNavigate();
+  const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [mechanic, setMechanic] = useState('auto');
+  const [gameType, setGameType] = useState<'2d' | '3d-prototype'>('2d');
+  const [artStyle, setArtStyle] = useState('cartoon');
+  const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [languageMode, setLanguageMode] = useState<'en' | 'hi' | 'both'>('en');
+  const [audioEnabled, setAudioEnabled] = useState(true);
+  const [animationEnabled, setAnimationEnabled] = useState(true);
+  const [visualPolishEnabled, setVisualPolishEnabled] = useState(true);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -50,7 +57,17 @@ export function CreatePage() {
         languageMode === 'both' ? ['en', 'hi'] : languageMode === 'hi' ? ['hi'] : ['en'];
       const res = await createProject({
         prompt: prompt.trim(),
-        options: { mechanic, locales },
+        options: {
+          title: title.trim() || undefined,
+          mechanic: gameType === '3d-prototype' ? 'prototype3d' : mechanic,
+          gameType,
+          artStyle,
+          difficulty,
+          locales,
+          audioEnabled,
+          animationEnabled,
+          visualPolishEnabled,
+        },
       });
       navigate(`/projects/${res.project.id}?job=${res.jobId}`);
     } catch (err) {
@@ -78,11 +95,23 @@ export function CreatePage() {
       <section className="card">
         <h1>Describe your game</h1>
         <p className="muted">
-          Type a plain-language game idea. The AI Game Director and specialist agents will design,
-          validate, compile, and test a playable HTML5 game.
+          Type a plain-language game idea. The Game Director and three specialist agents (2D Art
+          &amp; UI, Audio &amp; Animation, Gameplay Polish) will design, compile, and test your
+          HTML5 game.
         </p>
 
         <form onSubmit={handleSubmit}>
+          <label className="option-field" style={{ marginBottom: '0.5rem' }}>
+            <span>Game title (optional)</span>
+            <input
+              type="text"
+              placeholder="Auto-generated if left blank"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={100}
+            />
+          </label>
+
           <label htmlFor="game-prompt" className="field-label">
             Game prompt
           </label>
@@ -110,8 +139,23 @@ export function CreatePage() {
 
           <div className="options-row">
             <label className="option-field">
-              <span>Mechanic</span>
-              <select value={mechanic} onChange={(e) => setMechanic(e.target.value)}>
+              <span>Game Type</span>
+              <select
+                value={gameType}
+                onChange={(e) => setGameType(e.target.value as '2d' | '3d-prototype')}
+              >
+                <option value="2d">2D HTML5 (Phaser 3)</option>
+                <option value="3d-prototype">Experimental 3D (Three.js)</option>
+              </select>
+            </label>
+
+            <label className="option-field">
+              <span>Genre / Mechanic</span>
+              <select
+                value={mechanic}
+                onChange={(e) => setMechanic(e.target.value)}
+                disabled={gameType === '3d-prototype'}
+              >
                 <option value="auto">Auto (Director chooses)</option>
                 <option value="quiz">Quiz</option>
                 <option value="guess">Guess</option>
@@ -119,6 +163,30 @@ export function CreatePage() {
                 <option value="dodge">Dodge</option>
                 <option value="stack">Stack</option>
                 <option value="draw">Draw</option>
+              </select>
+            </label>
+
+            <label className="option-field">
+              <span>Art Style</span>
+              <select value={artStyle} onChange={(e) => setArtStyle(e.target.value)}>
+                <option value="cartoon">Cartoon</option>
+                <option value="pixel">Pixel Art</option>
+                <option value="minimalist">Minimalist</option>
+                <option value="fantasy">Fantasy</option>
+                <option value="futuristic">Futuristic</option>
+                <option value="casual">Casual Mobile</option>
+              </select>
+            </label>
+
+            <label className="option-field">
+              <span>Difficulty</span>
+              <select
+                value={difficulty}
+                onChange={(e) => setDifficulty(e.target.value as 'easy' | 'medium' | 'hard')}
+              >
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
               </select>
             </label>
 
@@ -132,6 +200,33 @@ export function CreatePage() {
                 <option value="hi">Hindi</option>
                 <option value="both">English + Hindi</option>
               </select>
+            </label>
+          </div>
+
+          <div className="chip-row" style={{ marginTop: '0.75rem' }}>
+            <label className="small-text">
+              <input
+                type="checkbox"
+                checked={audioEnabled}
+                onChange={(e) => setAudioEnabled(e.target.checked)}
+              />{' '}
+              Music &amp; SFX
+            </label>
+            <label className="small-text">
+              <input
+                type="checkbox"
+                checked={animationEnabled}
+                onChange={(e) => setAnimationEnabled(e.target.checked)}
+              />{' '}
+              Animations &amp; Tweens
+            </label>
+            <label className="small-text">
+              <input
+                type="checkbox"
+                checked={visualPolishEnabled}
+                onChange={(e) => setVisualPolishEnabled(e.target.checked)}
+              />{' '}
+              Themed Backdrops &amp; UI Polish
             </label>
           </div>
 
@@ -178,4 +273,3 @@ export function CreatePage() {
     </div>
   );
 }
-

@@ -1,4 +1,4 @@
-import type { AudioPreset } from '@ai-game-factory/gdl';
+import type { AudioPreset, MusicGenre } from '@ai-game-factory/gdl';
 
 export type SoundEffect = 'correct' | 'wrong' | 'tap' | 'win' | 'lose' | 'tick';
 
@@ -59,15 +59,31 @@ const PRESET_TONES: Record<Exclude<AudioPreset, 'none'>, Record<SoundEffect, Ton
   },
 };
 
+const MUSIC_PATTERNS: Record<Exclude<MusicGenre, 'none'>, { notes: number[]; tempoMs: number; wave: OscillatorType }> = {
+  upbeat: { notes: [262, 330, 392, 523, 392, 330, 294, 392], tempoMs: 280, wave: 'triangle' },
+  ambient: { notes: [220, 262, 330, 294, 220, 196, 262, 247], tempoMs: 520, wave: 'sine' },
+  arcade: { notes: [330, 392, 440, 523, 440, 392, 330, 294], tempoMs: 210, wave: 'square' },
+  puzzle: { notes: [294, 349, 440, 392, 349, 330, 294, 262], tempoMs: 360, wave: 'sine' },
+};
+
 export class ProceduralAudio {
   private ctx: AudioContext | null = null;
   private muted: boolean;
+  private sfxVolume: number;
+  private musicVolume: number;
+  private musicTimer: ReturnType<typeof setInterval> | null = null;
+  private activeGenre: MusicGenre = 'none';
+  private musicStep = 0;
 
   constructor(
     private readonly preset: AudioPreset,
     initialMuted = false,
+    sfxVolume = 0.75,
+    musicVolume = 0.25,
   ) {
     this.muted = initialMuted;
+    this.sfxVolume = Math.max(0, Math.min(1, sfxVolume));
+    this.musicVolume = Math.max(0, Math.min(1, musicVolume));
   }
 
   unlock(): void {
@@ -84,10 +100,65 @@ export class ProceduralAudio {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    if (muted) {
+      this.stopMusic();
+    }
   }
 
   isMuted(): boolean {
     return this.muted;
+  }
+
+  setSfxVolume(vol: number): void {
+    this.sfxVolume = Math.max(0, Math.min(1, vol));
+  }
+
+  setMusicVolume(vol: number): void {
+    this.musicVolume = Math.max(0, Math.min(1, vol));
+  }
+
+  startMusic(genre: MusicGenre): void {
+    if (this.muted || genre === 'none' || this.preset === 'none') {
+      this.stopMusic();
+      return;
+    }
+    if (this.activeGenre === genre && this.musicTimer !== null) {
+      return; // Prevent duplicate overlapping music tracks
+    }
+    this.stopMusic();
+    this.unlock();
+    if (!this.ctx) return;
+
+    this.activeGenre = genre;
+    this.musicStep = 0;
+    const pat = MUSIC_PATTERNS[genre];
+
+    this.musicTimer = setInterval(() => {
+      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+      const freq = pat.notes[this.musicStep % pat.notes.length] ?? 262;
+      this.musicStep += 1;
+
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = pat.wave;
+      osc.frequency.setValueAtTime(freq, now);
+      const peak = 0.06 * this.musicVolume;
+      gain.gain.setValueAtTime(Math.max(0.001, peak), now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + (pat.tempoMs / 1000) * 0.85);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + (pat.tempoMs / 1000) * 0.9);
+    }, pat.tempoMs);
+  }
+
+  stopMusic(): void {
+    if (this.musicTimer !== null) {
+      clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+    this.activeGenre = 'none';
   }
 
   play(effect: SoundEffect): void {
@@ -106,7 +177,7 @@ export class ProceduralAudio {
       const gain = this.ctx.createGain();
       osc.type = step.type;
       osc.frequency.setValueAtTime(step.freq, offset);
-      gain.gain.setValueAtTime(step.gain, offset);
+      gain.gain.setValueAtTime(Math.max(0.001, step.gain * this.sfxVolume), offset);
       gain.gain.exponentialRampToValueAtTime(0.001, offset + step.duration);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
@@ -116,4 +187,3 @@ export class ProceduralAudio {
     }
   }
 }
-

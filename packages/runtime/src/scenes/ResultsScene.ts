@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { getUiString, resolveLocalizedText } from '../core/i18n.js';
+import { addIdleFloatTween, renderStyledBackground } from '../core/visuals.js';
 import { setGlobalTestHooks, type RuntimeSession } from './session.js';
 
 export class ResultsScene extends Phaser.Scene {
@@ -16,10 +17,13 @@ export class ResultsScene extends Phaser.Scene {
     const primaryInt = Phaser.Display.Color.HexStringToColor(palette.primary).color;
 
     this.cameras.main.setBackgroundColor(palette.background);
+    renderStyledBackground(this, spec);
+    session.audio.stopMusic();
 
-    this.add
+    const resIcon = this.add
       .text(width / 2, 110, spec.theme.emoji.icon, { fontSize: '52px' })
       .setOrigin(0.5);
+    addIdleFloatTween(this, resIcon, spec.theme.animations?.enabled !== false);
 
     this.add
       .text(width / 2, 178, getUiString('resultsTitle', session.locale, spec.strings), {

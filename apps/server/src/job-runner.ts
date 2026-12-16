@@ -235,6 +235,9 @@ export class JobRunner {
       saveReview: (r) => {
         this.pipelineRepo.saveReview(r);
       },
+      saveAssets: (versionId, assets) => {
+        this.pipelineRepo.saveAssets(spec.projectId, versionId, assets);
+      },
       updateProject: (patch) => {
         this.pipelineRepo.updateProject(spec.projectId, patch);
       },

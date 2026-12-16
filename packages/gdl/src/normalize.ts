@@ -8,6 +8,16 @@ import {
 
 type UnknownRecord = Record<string, unknown>;
 
+function pickKeys(obj: UnknownRecord, allowed: readonly string[]): UnknownRecord {
+  const out: UnknownRecord = {};
+  for (const k of allowed) {
+    if (Object.prototype.hasOwnProperty.call(obj, k) && obj[k] !== undefined) {
+      out[k] = obj[k];
+    }
+  }
+  return out;
+}
+
 function isRecord(v: unknown): v is UnknownRecord {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
@@ -189,16 +199,18 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
 
   // Theme
   const theme: UnknownRecord = isRecord(cloned.theme) ? cloned.theme : {};
-  const palette: UnknownRecord = isRecord(theme.palette) ? theme.palette : {};
-  palette.primary = normalizeHex(palette.primary, '#ea580c', 'theme.palette.primary', repairs);
-  palette.accent = normalizeHex(palette.accent, '#0284c7', 'theme.palette.accent', repairs);
-  palette.background = normalizeHex(
-    palette.background,
-    '#0f172a',
-    'theme.palette.background',
-    repairs,
-  );
-  palette.text = normalizeHex(palette.text, '#f8fafc', 'theme.palette.text', repairs);
+  const rawPalette: UnknownRecord = isRecord(theme.palette) ? theme.palette : {};
+  const palette: UnknownRecord = {
+    primary: normalizeHex(rawPalette.primary, '#ea580c', 'theme.palette.primary', repairs),
+    accent: normalizeHex(rawPalette.accent, '#0284c7', 'theme.palette.accent', repairs),
+    background: normalizeHex(
+      rawPalette.background,
+      '#0f172a',
+      'theme.palette.background',
+      repairs,
+    ),
+    text: normalizeHex(rawPalette.text, '#f8fafc', 'theme.palette.text', repairs),
+  };
   theme.palette = palette;
 
   const fontList: readonly string[] = WEB_SAFE_FONT_FAMILIES;
@@ -281,23 +293,26 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
     cloned.mechanic.params = params;
 
     if (mType === 'quiz') {
-      if (typeof params.secondsPerQuestion !== 'number' || Number.isNaN(params.secondsPerQuestion)) {
-        params.secondsPerQuestion = 20;
+      const cleanParams = pickKeys(params, ['secondsPerQuestion', 'shuffle']);
+      cloned.mechanic.params = cleanParams;
+      if (typeof cleanParams.secondsPerQuestion !== 'number' || Number.isNaN(cleanParams.secondsPerQuestion)) {
+        cleanParams.secondsPerQuestion = 20;
         repairs.push('Defaulted mechanic.params.secondsPerQuestion to 20');
       } else {
-        const clamped = clamp(params.secondsPerQuestion, 5, 60);
-        if (clamped !== params.secondsPerQuestion) {
-          params.secondsPerQuestion = clamped;
+        const clamped = clamp(cleanParams.secondsPerQuestion, 5, 60);
+        if (clamped !== cleanParams.secondsPerQuestion) {
+          cleanParams.secondsPerQuestion = clamped;
           repairs.push('Clamped mechanic.params.secondsPerQuestion to 5..60');
         }
       }
-      if (typeof params.shuffle !== 'boolean') {
-        params.shuffle = false;
+      if (typeof cleanParams.shuffle !== 'boolean') {
+        cleanParams.shuffle = false;
         repairs.push('Defaulted mechanic.params.shuffle to false');
       }
       if (isRecord(cloned.content) && Array.isArray(cloned.content.questions)) {
-        cloned.content.questions = cloned.content.questions.map((q, idx) => {
-          if (!isRecord(q)) return q;
+        cloned.content.questions = cloned.content.questions.map((rawQ, idx) => {
+          if (!isRecord(rawQ)) return rawQ;
+          const q = pickKeys(rawQ, ['id', 'prompt', 'options', 'answerIndex', 'explanation', 'emoji']);
           if (q.prompt !== undefined) {
             q.prompt = normalizeLocalizedField(
               q.prompt,
@@ -328,17 +343,19 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
         });
       }
     } else if (mType === 'guess') {
-      if (typeof params.maxAttempts !== 'number' || Number.isNaN(params.maxAttempts)) {
-        params.maxAttempts = 3;
+      const cleanParams = pickKeys(params, ['maxAttempts', 'pointsDecayPerClue']);
+      cloned.mechanic.params = cleanParams;
+      if (typeof cleanParams.maxAttempts !== 'number' || Number.isNaN(cleanParams.maxAttempts)) {
+        cleanParams.maxAttempts = 3;
         repairs.push('Defaulted mechanic.params.maxAttempts to 3');
       } else {
-        params.maxAttempts = Math.round(clamp(params.maxAttempts, 1, 5));
+        cleanParams.maxAttempts = Math.round(clamp(cleanParams.maxAttempts, 1, 5));
       }
-      if (typeof params.pointsDecayPerClue !== 'number' || Number.isNaN(params.pointsDecayPerClue)) {
-        params.pointsDecayPerClue = 20;
+      if (typeof cleanParams.pointsDecayPerClue !== 'number' || Number.isNaN(cleanParams.pointsDecayPerClue)) {
+        cleanParams.pointsDecayPerClue = 20;
         repairs.push('Defaulted mechanic.params.pointsDecayPerClue to 20');
       } else {
-        params.pointsDecayPerClue = clamp(params.pointsDecayPerClue, 0, 500);
+        cleanParams.pointsDecayPerClue = clamp(cleanParams.pointsDecayPerClue, 0, 500);
       }
       if (isRecord(cloned.content) && Array.isArray(cloned.content.items)) {
         cloned.content.items = cloned.content.items.map((item, idx) => {
@@ -437,6 +454,22 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
       }
       if (typeof params.perfectTolerancePx === 'number') {
         params.perfectTolerancePx = clamp(params.perfectTolerancePx, 1, 30);
+      }
+      if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
+        delete cloned.content;
+      }
+    } else if (mType === 'prototype3d') {
+      if (typeof params.arenaSize === 'number') {
+        params.arenaSize = clamp(params.arenaSize, 10, 60);
+      }
+      if (typeof params.collectibleCount === 'number') {
+        params.collectibleCount = Math.round(clamp(params.collectibleCount, 3, 30));
+      }
+      if (typeof params.obstacleCount === 'number') {
+        params.obstacleCount = Math.round(clamp(params.obstacleCount, 0, 20));
+      }
+      if (typeof params.timeLimitSeconds === 'number') {
+        params.timeLimitSeconds = clamp(params.timeLimitSeconds, 15, 300);
       }
       if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
         delete cloned.content;
