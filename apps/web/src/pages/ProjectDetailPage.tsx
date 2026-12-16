@@ -204,13 +204,23 @@ export function ProjectDetailPage() {
       }
     };
 
-    if (typeof globalThis.EventSource !== 'undefined') {
+    let activeEs: EventSource | null = null;
+    let reconnectTimer: number | null = null;
+    let pollTimer: number | null = null;
+    let attempt = 0;
+
+    const connectSse = () => {
+      if (closed || typeof globalThis.EventSource === 'undefined') return;
       const es = new EventSource(`${getApiBaseUrl()}/api/jobs/${encodeURIComponent(activeJobId)}/events`);
+      activeEs = es;
+
       es.onopen = () => {
+        attempt = 0;
         if (!closed) setSseStatus('connected');
       };
       es.onmessage = (evt) => {
         if (closed) return;
+        attempt = 0;
         setSseStatus('connected');
         try {
           handleSnapshotOrEvent(JSON.parse(evt.data));
@@ -220,29 +230,57 @@ export function ProjectDetailPage() {
       };
       es.onerror = () => {
         es.close();
-        if (!closed) setSseStatus('reconnecting');
+        if (closed) return;
+        setSseStatus('reconnecting');
         void fetchJob(activeJobId)
           .then((res) => {
-            if (!closed) {
-              setJob(res.job);
-              setSteps(res.steps);
-              if (res.job.status === 'completed' || res.job.status === 'failed' || res.job.status === 'cancelled') {
-                setSseStatus('idle');
-                if (res.job.status === 'completed') {
-                  void loadDetail();
-                }
-              } else {
-                setSseStatus('disconnected');
+            if (closed) return;
+            setJob(res.job);
+            setSteps(res.steps);
+            if (res.job.status === 'completed' || res.job.status === 'failed' || res.job.status === 'cancelled') {
+              setSseStatus('idle');
+              if (res.job.status === 'completed') {
+                void loadDetail();
               }
+            } else {
+              const delay = Math.min(5000, 1000 * Math.pow(2, attempt));
+              attempt += 1;
+              reconnectTimer = window.setTimeout(connectSse, delay);
             }
           })
           .catch(() => {
-            if (!closed) setSseStatus('disconnected');
+            if (closed) return;
+            setSseStatus('disconnected');
+            const delay = Math.min(5000, 1000 * Math.pow(2, attempt));
+            attempt += 1;
+            reconnectTimer = window.setTimeout(connectSse, delay);
           });
       };
+    };
+
+    if (typeof globalThis.EventSource !== 'undefined') {
+      connectSse();
+      pollTimer = window.setInterval(() => {
+        if (closed) return;
+        void fetchJob(activeJobId)
+          .then((res) => {
+            if (closed) return;
+            setJob(res.job);
+            setSteps(res.steps);
+            if (res.job.status === 'completed') {
+              setSseStatus('idle');
+              void loadDetail();
+            } else if (res.job.status === 'failed' || res.job.status === 'cancelled') {
+              setSseStatus('idle');
+            }
+          })
+          .catch(() => undefined);
+      }, 5000);
       return () => {
         closed = true;
-        es.close();
+        activeEs?.close();
+        if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+        if (pollTimer !== null) window.clearInterval(pollTimer);
       };
     }
 

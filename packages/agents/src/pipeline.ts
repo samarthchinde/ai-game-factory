@@ -18,6 +18,7 @@ import { checkTextSafety, runGates } from '@ai-game-factory/qa';
 import { runArtAndUIPolishAgent, type ArtUIOutput } from './specialists/art-ui-agent.js';
 import { runAudioAndAnimationAgent, type AudioAnimationOutput } from './specialists/audio-animation-agent.js';
 import { runGameplayPolishAgent } from './specialists/gameplay-polish-agent.js';
+import { extractFallbackTitle } from './title.js';
 import type { DirectorPlan, GenerationPipelineInput, PipelineCallbacks } from './types.js';
 
 export class PromptRejectedError extends Error {
@@ -257,10 +258,15 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
             ? (obj.locales as string[])
             : ['en'];
 
+      const rawTitle = typeof obj.title === 'string' ? obj.title.trim() : '';
+      const safeTitle =
+        input.options?.title?.trim() ||
+        (rawTitle.length >= 2 && rawTitle.length <= 65 ? rawTitle : extractFallbackTitle(prompt));
+
       return {
         ok: true,
         data: {
-          title: input.options?.title?.trim() || (obj.title as string).trim(),
+          title: safeTitle,
           mechanic: forcedMech,
           gameType: forcedMech === 'prototype3d' ? '3d-prototype' : forcedGameType,
           audience: typeof obj.audience === 'string' ? obj.audience : 'all ages',

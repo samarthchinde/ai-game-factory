@@ -1,5 +1,15 @@
 # Progress Log
 
+## fix/game-director-pipeline-hang (Done)
+- **Root causes fixed:**
+  1. `packages/llm/src/prompts.ts` & `openai-provider.ts`: Increased `maxTokens` (`plan: 1200`, `theme: 900`, `content: 2400`, `review/distribution: 1000`) so `Qwen3.5-4B-GGUF` thinking blocks (`<think>...</think>`) don't truncate mid-output, and bounded per-attempt timeout to `<= 120_000ms`.
+  2. `packages/gdl/src/normalize.ts`: Stripped unknown extra properties from `mechanic.params`, `theme.palette`, and `content.questions[]` so 4B model extra fields no longer fail Ajv `additionalProperties: false` in `assemble`.
+  3. `apps/server/src/routes/factory-routes.ts` & `apps/web/src/pages/ProjectDetailPage.tsx`: Added `15s` SSE `: keepalive` heartbeats and automatic exponential-backoff SSE reconnection + `5s` safety polling while jobs are active, eliminating permanent `"Backend stream disconnected"` freezes.
+  4. `packages/agents/src/title.ts`, `pipeline.ts`, & `factory-routes.ts`: Added `extractFallbackTitle(prompt)` so initial project names and long LLM title echoes become concise Title Case titles instead of raw truncated prompts.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run e2e` (68 tests pass).
+  - Live Unsloth E2E (`unsloth/Qwen3.5-4B-GGUF` at `http://localhost:8888/v1`): all 12 stages completed on attempt 1 in 34s (`Solar System Quiz`, QA score `95/100`).
+
 ## feat/14-v1-game-polish (Done)
 - **What is done:**
   - **GDL 1.0 Extensions (`packages/gdl`):** Added `artStyle`, `backgroundStyle`, `animations`, `audio.music`, `sfxVolume`, `gameType` (`2d` | `3d-prototype`), `assets` provenance array, and `prototype3d` starter template (`templates/prototype3d.json`, 8 templates total).

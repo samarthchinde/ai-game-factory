@@ -252,6 +252,7 @@ describe('@ai-game-factory/gdl', () => {
           type: 'quiz',
           params: {
             secondsPerQuestion: 999,
+            extraModelField: 'should-be-stripped',
           },
         },
         content: {

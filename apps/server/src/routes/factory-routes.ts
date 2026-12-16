@@ -9,6 +9,7 @@ import {
   rightsCheck,
   type ExportTarget,
 } from '@ai-game-factory/adapters';
+import { extractFallbackTitle } from '@ai-game-factory/agents';
 import { compile } from '@ai-game-factory/compiler';
 import {
   getTemplateById,
@@ -142,8 +143,10 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
         throw new AppError(404, 'TEMPLATE_NOT_FOUND', `Template "${templateId}" not found`);
       }
       projectName = tpl.name;
+    } else if (options?.title?.trim()) {
+      projectName = options.title.trim();
     } else if (prompt) {
-      projectName = prompt.slice(0, 60);
+      projectName = extractFallbackTitle(prompt);
     }
 
     const project = projects.create({
@@ -394,18 +397,27 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       return;
     }
 
+    const heartbeat = setInterval(() => {
+      if (!reply.raw.writableEnded) {
+        reply.raw.write(': keepalive\n\n');
+      }
+    }, 15_000);
+
+    const cleanup = () => {
+      clearInterval(heartbeat);
+      jobRunner.emitter.off(`job:${id}`, onEvent);
+    };
+
     const onEvent = (evt: JobEventPayload) => {
       send(evt);
       if (evt.type === 'job' && (evt.status === 'completed' || evt.status === 'failed' || evt.status === 'cancelled')) {
-        jobRunner.emitter.off(`job:${id}`, onEvent);
+        cleanup();
         reply.raw.end();
       }
     };
 
     jobRunner.emitter.on(`job:${id}`, onEvent);
-    req.raw.on('close', () => {
-      jobRunner.emitter.off(`job:${id}`, onEvent);
-    });
+    req.raw.on('close', cleanup);
   });
 
   app.post('/api/jobs/:id/retry', async (req, reply) => {
