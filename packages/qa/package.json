@@ -19,5 +19,8 @@
   "dependencies": {
     "@ai-game-factory/compiler": "*",
     "@ai-game-factory/gdl": "*"
+  },
+  "optionalDependencies": {
+    "playwright": "^1.51.0"
   }
 }

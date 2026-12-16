@@ -7,6 +7,13 @@ import {
   stepStackMover,
   type StackState,
 } from '../core/stack-logic.js';
+import {
+  burstParticles,
+  drawStyledPanel,
+  hexToInt,
+  shakeScreen,
+  spawnScorePopup,
+} from '../core/visuals.js';
 import type { GameTestHooks, MechanicContext, MechanicInstance } from './types.js';
 
 export function createStackMechanic(): MechanicInstance {
@@ -40,13 +47,23 @@ export function createStackMechanic(): MechanicInstance {
     }
 
     const scoreLabel = getUiString('score', ctx.locale, spec.strings);
+    const primaryInt = hexToInt(palette.primary, 0xf97316);
+    container.add(
+      drawStyledPanel(scene, width / 2, 76, width - 24, 38, {
+        fill: 0x0f172a,
+        border: primaryInt,
+        alpha: 0.85,
+        radius: 14,
+        shadow: false,
+      }),
+    );
     container.add([
-      scene.add.text(20, 62, `Level ${state.level}`, {
+      scene.add.text(24, 76, `Level ${state.level}`, {
         fontFamily: font,
         fontSize: '15px',
         color: palette.text,
       }).setOrigin(0, 0.5),
-      scene.add.text(width - 20, 62, `${scoreLabel}: ${state.score}`, {
+      scene.add.text(width - 24, 76, `${scoreLabel}: ${state.score}`, {
         fontFamily: font,
         fontSize: '15px',
         fontStyle: 'bold',
@@ -59,29 +76,45 @@ export function createStackMechanic(): MechanicInstance {
     const visibleStart = Math.max(0, state.tower.length - 14);
     const visibleTower = state.tower.slice(visibleStart);
 
+    const drawBeveledBlock = (bx: number, by: number, bw: number, colorInt: number) => {
+      const g = scene.add.graphics();
+      g.fillStyle(0x000000, 0.28);
+      g.fillRoundedRect(bx + 2, by - blockH / 2 + 4, bw, blockH - 2, 5);
+      g.fillStyle(colorInt, 1);
+      g.fillRoundedRect(bx, by - blockH / 2, bw, blockH - 2, 5);
+      g.fillStyle(0xffffff, 0.22);
+      g.fillRoundedRect(bx + 3, by - blockH / 2 + 2, Math.max(4, bw - 6), 6, 3);
+      return g;
+    };
+
     visibleTower.forEach((b, idx) => {
       const y = baseY - idx * blockH;
-      const colorInt = Phaser.Display.Color.HexStringToColor(b.color).color;
-      container?.add(scene.add.rectangle(b.x + b.width / 2, y, b.width, blockH - 2, colorInt));
+      const colorInt = hexToInt(b.color, 0xf97316);
+      container?.add(drawBeveledBlock(b.x, y, b.width, colorInt));
     });
 
     const moverY = baseY - visibleTower.length * blockH;
-    const moverColor = Phaser.Display.Color.HexStringToColor(
+    const moverColor = hexToInt(
       spec.mechanic.params.blockColors[state.tower.length % spec.mechanic.params.blockColors.length] ?? '#f97316',
-    ).color;
-    container.add(
-      scene.add.rectangle(state.movingX + state.movingWidth / 2, moverY, state.movingWidth, blockH - 2, moverColor),
+      0xf97316,
     );
+    container.add(drawBeveledBlock(state.movingX, moverY, state.movingWidth, moverColor));
   }
 
   function handleDrop(): void {
     if (!state || !ctxRef || state.finished) return;
+    const prevX = state.movingX + state.movingWidth / 2;
     const res = dropStackBlock(state, ctxRef.spec as StackSpec);
     state = res.state;
     if (res.missed) {
       ctxRef.audio.play('wrong');
+      if (sceneRef) shakeScreen(sceneRef, 0.012, 160);
     } else if (res.perfect) {
       ctxRef.audio.play('correct');
+      if (sceneRef) {
+        burstParticles(sceneRef, prevX, sceneRef.scale.height * 0.55, ctxRef.spec.theme.palette.accent, 12);
+        spawnScorePopup(sceneRef, prevX, sceneRef.scale.height * 0.5, 'PERFECT!', '#facc15');
+      }
     } else {
       ctxRef.audio.play('tap');
     }

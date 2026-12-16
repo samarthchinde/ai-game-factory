@@ -7,6 +7,7 @@ import {
   selectMatchCard,
   type MatchState,
 } from '../core/match-logic.js';
+import { drawBeveledButton, hexToInt } from '../core/visuals.js';
 import type { GameTestHooks, MechanicContext, MechanicInstance } from './types.js';
 
 export function createMatchMechanic(): MechanicInstance {
@@ -26,8 +27,8 @@ export function createMatchMechanic(): MechanicInstance {
     const { width, height } = scene.scale;
     const palette = spec.theme.palette;
     const font = spec.theme.fontFamily;
-    const primaryInt = Phaser.Display.Color.HexStringToColor(palette.primary).color;
-    const accentInt = Phaser.Display.Color.HexStringToColor(palette.accent).color;
+    const primaryInt = hexToInt(palette.primary, 0xf97316);
+    const accentInt = hexToInt(palette.accent, 0xfacc15);
 
     if (state.finished) {
       ctx.audio.play('win');
@@ -76,23 +77,16 @@ export function createMatchMechanic(): MechanicInstance {
       const fill = card.matched ? 0x14532d : showFace ? 0x1e293b : 0x334155;
       const stroke = card.matched ? 0x22c55e : isSelected ? accentInt : primaryInt;
 
-      const rect = scene.add
-        .rectangle(x, y, cardW, cardH, fill)
-        .setStrokeStyle(2, stroke)
-        .setInteractive({ useHandCursor: true });
-
-      const label = scene.add
-        .text(x, y, showFace ? card.text : '?', {
-          fontFamily: font,
-          fontSize: showFace ? '13px' : '22px',
-          color: palette.text,
-          align: 'center',
-          wordWrap: { width: cardW - 10 },
-        })
-        .setOrigin(0.5);
-
-      rect.on('pointerdown', () => handleSelect(card.uid));
-      container?.add([rect, label]);
+      const cardBtn = drawBeveledButton(scene, x, y, cardW, cardH, showFace ? card.text : '?', {
+        fill,
+        border: stroke,
+        textColor: showFace ? '#f8fafc' : '#e2e8f0',
+        fontFamily: font,
+        fontSize: showFace ? '13px' : '22px',
+        radius: 14,
+        onClick: () => handleSelect(card.uid),
+      });
+      container?.add(cardBtn.container);
     });
   }
 

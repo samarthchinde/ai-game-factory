@@ -9,7 +9,7 @@ import {
   rightsCheck,
   type ExportTarget,
 } from '@ai-game-factory/adapters';
-import { extractFallbackTitle } from '@ai-game-factory/agents';
+import { extractFallbackTitle, getImageProviderStatus } from '@ai-game-factory/agents';
 import { compile } from '@ai-game-factory/compiler';
 import {
   getTemplateById,
@@ -477,10 +477,25 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     try {
       const req = createRequire(import.meta.url);
       const pw = req('playwright') as { chromium?: { executablePath(): string } };
-      playwrightInstalled = Boolean(pw?.chromium && fs.existsSync(pw.chromium.executablePath()));
+      const bundled = pw?.chromium?.executablePath();
+      const fallbacks = [
+        process.env.PLAYWRIGHT_EXECUTABLE_PATH,
+        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+        'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+        '/usr/bin/chromium',
+        '/usr/bin/chromium-browser',
+        '/usr/bin/google-chrome',
+      ].filter((p): p is string => Boolean(p));
+      playwrightInstalled = Boolean(
+        pw?.chromium && ((bundled && fs.existsSync(bundled)) || fallbacks.some((p) => fs.existsSync(p))),
+      );
     } catch {
       playwrightInstalled = false;
     }
+
+    const imageProvider = await getImageProviderStatus();
 
     const rawUrl = config.llm.main.url ?? '';
     let endpoint = 'mock';
@@ -516,7 +531,27 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       checkedAt: new Date().toISOString(),
       playwrightInstalled,
       qaBrowser: config.qaBrowser,
+      imageProvider,
     };
+  });
+
+  app.get('/api/projects/:id/versions/:n/screenshots/:name', async (req, reply) => {
+    const { id, n, name } = req.params as { id: string; n: string; name: string };
+    const allowed = new Set(['menu.png', 'play.png', 'results.png']);
+    if (!allowed.has(name)) {
+      throw new AppError(400, 'INVALID_SCREENSHOT', 'Invalid screenshot name');
+    }
+    const version = versions.getByProjectAndNumber(id, Number(n));
+    if (!version) {
+      throw new AppError(404, 'VERSION_NOT_FOUND', `Version ${n} not found`);
+    }
+    const shotPath = path.resolve(config.dataDir, 'screenshots', id, `v${n}`, name);
+    const baseRoot = path.resolve(config.dataDir, 'screenshots');
+    if (!shotPath.startsWith(baseRoot) || !fs.existsSync(shotPath)) {
+      throw new AppError(404, 'SCREENSHOT_NOT_FOUND', `Screenshot ${name} not found`);
+    }
+    reply.header('Content-Type', 'image/png');
+    return reply.send(fs.createReadStream(shotPath));
   });
 
   app.get('/api/export-targets', async () => ({

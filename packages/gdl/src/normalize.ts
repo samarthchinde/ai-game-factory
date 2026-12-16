@@ -397,12 +397,22 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
         });
       }
     } else if (mType === 'match') {
+      const allowedMatchKeys = new Set(['mode', 'timeLimitSeconds']);
+      for (const k of Object.keys(params)) {
+        if (!allowedMatchKeys.has(k)) {
+          delete params[k];
+          repairs.push(`Removed unsupported mechanic.params.${k} for match`);
+        }
+      }
       if (params.mode !== 'memory' && params.mode !== 'pairs') {
         params.mode = 'memory';
         repairs.push('Defaulted mechanic.params.mode to "memory"');
       }
       if (typeof params.timeLimitSeconds === 'number') {
         params.timeLimitSeconds = clamp(params.timeLimitSeconds, 15, 600);
+      } else if (params.timeLimitSeconds !== undefined) {
+        delete params.timeLimitSeconds;
+        repairs.push('Removed invalid mechanic.params.timeLimitSeconds');
       }
       if (isRecord(cloned.content) && Array.isArray(cloned.content.pairs)) {
         cloned.content.pairs = cloned.content.pairs.map((pair, idx) => {

@@ -64,12 +64,43 @@ export async function runGameplayPolishAgent(input: {
     },
   });
 
-  // Tune difficulty progression parameters safely
+  // Tune difficulty progression parameters safely across all mechanics
   const tunedParams = { ...contentRes.data.params };
   const sec = tunedParams.secondsPerQuestion;
   if (input.mechanic === 'quiz' && typeof sec === 'number') {
     if (input.difficulty === 'easy') tunedParams.secondsPerQuestion = Math.max(25, sec);
     if (input.difficulty === 'hard') tunedParams.secondsPerQuestion = Math.min(12, sec);
+  } else if (input.mechanic === 'dodge') {
+    const lives = typeof tunedParams.lives === 'number' ? tunedParams.lives : 3;
+    const baseSpeed = typeof tunedParams.baseSpeed === 'number' ? tunedParams.baseSpeed : 180;
+    const speedRamp = typeof tunedParams.speedRamp === 'number' ? tunedParams.speedRamp : 12;
+    if (input.difficulty === 'easy') {
+      tunedParams.lives = Math.max(4, lives);
+      tunedParams.baseSpeed = Math.min(160, baseSpeed);
+      tunedParams.speedRamp = Math.min(10, speedRamp);
+    } else if (input.difficulty === 'hard') {
+      tunedParams.lives = Math.min(2, lives);
+      tunedParams.baseSpeed = Math.max(230, baseSpeed);
+      tunedParams.speedRamp = Math.max(20, speedRamp);
+    }
+  } else if (input.mechanic === 'stack') {
+    const speed = typeof tunedParams.speed === 'number' ? tunedParams.speed : 180;
+    const tol = typeof tunedParams.perfectTolerancePx === 'number' ? tunedParams.perfectTolerancePx : 10;
+    if (input.difficulty === 'easy') {
+      tunedParams.speed = Math.min(160, speed);
+      tunedParams.perfectTolerancePx = Math.max(14, tol);
+    } else if (input.difficulty === 'hard') {
+      tunedParams.speed = Math.max(230, speed);
+      tunedParams.perfectTolerancePx = Math.min(6, tol);
+    }
+  } else if (input.mechanic === 'match' && typeof tunedParams.timeLimitSeconds === 'number') {
+    const tl = tunedParams.timeLimitSeconds;
+    if (input.difficulty === 'easy') tunedParams.timeLimitSeconds = Math.max(120, tl);
+    if (input.difficulty === 'hard') tunedParams.timeLimitSeconds = Math.min(60, tl);
+  } else if (input.mechanic === 'guess' && typeof tunedParams.maxAttempts === 'number') {
+    const ma = tunedParams.maxAttempts;
+    if (input.difficulty === 'easy') tunedParams.maxAttempts = Math.max(4, ma);
+    if (input.difficulty === 'hard') tunedParams.maxAttempts = Math.min(2, ma);
   }
 
   return {
