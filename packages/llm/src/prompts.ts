@@ -31,7 +31,7 @@ export function buildPlanPrompt(
     ]
       .filter(Boolean)
       .join('\n'),
-    maxTokens: 400,
+    maxTokens: 1200,
   };
 }
 
@@ -48,6 +48,7 @@ export function buildContentPrompt(
     dodge: '{"params":{"playerEmoji":"🐱","obstacleEmojis":["🌶️","🔥"],"collectibleEmojis":["⭐"],"lives":3,"baseSpeed":180,"speedRamp":10,"spawnEveryMs":700,"goalScore":400}}',
     stack: '{"params":{"blockColors":["#f97316","#f59e0b","#10b981"],"startWidth":180,"speed":180,"speedRamp":10,"perfectTolerancePx":6,"targetLevel":12}}',
     draw: '{"params":{"secondsPerPrompt":45,"brushColors":["#0f172a","#ef4444","#3b82f6"],"brushSizes":[4,10,18]},"content":{"prompts":[{"word":"Rocket","hint":"Spacecraft"}]}}',
+    prototype3d: '{"params":{"arenaSize":24,"playerColor":"#38bdf8","collectibleColor":"#fbbf24","obstacleColor":"#ef4444","collectibleCount":8,"obstacleCount":4,"timeLimitSeconds":60}}',
   };
 
   return {
@@ -59,7 +60,7 @@ export function buildContentPrompt(
       `Target item count: ${itemCount} (at least 5 for quiz/guess/draw, 4+ pairs for match).`,
       `Example for ${mechanic}: ${examples[mechanic]}`,
     ].join('\n'),
-    maxTokens: 1600,
+    maxTokens: 2400,
   };
 }
 
@@ -73,7 +74,7 @@ export function buildThemePrompt(title: string, themeDirection: string, tone: st
       'Schema: { "palette": { "primary": "#RRGGBB", "accent": "#RRGGBB", "background": "#RRGGBB", "text": "#RRGGBB" }, "fontFamily": "system-ui, -apple-system, sans-serif" | "Georgia, serif" | "\\"Trebuchet MS\\", sans-serif" | "\\"Courier New\\", monospace" | "Verdana, sans-serif", "emoji": { "icon": string }, "audioPreset": "playful"|"calm"|"arcade"|"none" }',
       'Example: {"palette":{"primary":"#ea580c","accent":"#0284c7","background":"#0f172a","text":"#f8fafc"},"fontFamily":"system-ui, -apple-system, sans-serif","emoji":{"icon":"🎮"},"audioPreset":"playful"}',
     ].join('\n'),
-    maxTokens: 350,
+    maxTokens: 900,
   };
 }
 
@@ -86,7 +87,7 @@ export function buildReviewPrompt(specJsonSummary: string): PromptPair {
       'Schema: { "score": number (1..10), "strengths": string[], "problems": string[], "suggestions": string[] }',
       'Example: {"score":8,"strengths":["Clear rules"],"problems":["Short length"],"suggestions":["Add 2 more levels"]}',
     ].join('\n'),
-    maxTokens: 500,
+    maxTokens: 1000,
   };
 }
 
@@ -100,7 +101,7 @@ export function buildDistributionPrompt(title: string, description: string): Pro
       'Schema: { "titleOptions": string[], "description": string, "tags": string[], "shareText": string }',
       'Example: {"titleOptions":["City Quiz"],"description":"Fast trivia about cities.","tags":["quiz","trivia"],"shareText":"Try my score!"}',
     ].join('\n'),
-    maxTokens: 450,
+    maxTokens: 1000,
   };
 }
 

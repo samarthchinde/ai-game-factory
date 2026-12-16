@@ -45,26 +45,32 @@ function summarizeDetail(
         errorText: `${cat}${typeof d.error === 'string' ? d.error : 'Stage failed'}`,
       };
     }
+    const parts: string[] = [];
+    if (typeof d.agentName === 'string') {
+      parts.push(`[${d.agentName}]`);
+    }
     if (typeof d.title === 'string' && typeof d.mechanic === 'string') {
-      return { text: `Plan: "${d.title}" (${d.mechanic})`, isSkipped: false, errorText: null };
+      parts.push(`Plan: "${d.title}" (${d.mechanic})`);
+    } else if (typeof d.mechanic === 'string') {
+      parts.push(`Mechanic: ${d.mechanic}`);
+    } else if (typeof d.artStyle === 'string') {
+      parts.push(`Style: ${d.artStyle}`);
+    } else if (typeof d.versionNumber === 'number') {
+      parts.push(`Saved v${d.versionNumber}`);
+    } else if (typeof d.hash === 'string') {
+      parts.push(`Hash ${d.hash.slice(0, 8)}…`);
+    } else if (typeof d.passed === 'boolean') {
+      parts.push(d.passed ? 'All QA gates passed' : 'QA gates failed');
+    } else if (typeof d.score === 'number') {
+      parts.push(`AI score: ${d.score}/10`);
+    } else if (typeof d.warning === 'string') {
+      parts.push(`Warning: ${d.warning}`);
     }
-    if (typeof d.mechanic === 'string') {
-      return { text: `Mechanic: ${d.mechanic}`, isSkipped: false, errorText: null };
+    if (typeof d.assetCount === 'number') {
+      parts.push(`(${d.assetCount} assets)`);
     }
-    if (typeof d.versionNumber === 'number') {
-      return { text: `Saved v${d.versionNumber}`, isSkipped: false, errorText: null };
-    }
-    if (typeof d.hash === 'string') {
-      return { text: `Hash ${d.hash.slice(0, 8)}…`, isSkipped: false, errorText: null };
-    }
-    if (typeof d.passed === 'boolean') {
-      return { text: d.passed ? 'All QA gates passed' : 'QA gates failed', isSkipped: false, errorText: null };
-    }
-    if (typeof d.score === 'number') {
-      return { text: `AI score: ${d.score}/10`, isSkipped: false, errorText: null };
-    }
-    if (typeof d.warning === 'string') {
-      return { text: `Warning: ${d.warning}`, isSkipped: false, errorText: null };
+    if (parts.length > 0) {
+      return { text: parts.join(' '), isSkipped: false, errorText: null };
     }
   } catch {
     // ignore malformed detailJson

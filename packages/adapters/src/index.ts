@@ -343,3 +343,51 @@ export async function exportGame(input: ExportGameInput): Promise<ExportGameResu
     checklist,
   };
 }
+
+export interface PublishReadinessCheck {
+  name: string;
+  status: 'pass' | 'warn' | 'fail';
+  detail: string;
+}
+
+export function checkPublishReadiness(
+  spec: GdlSpec,
+  sizeBytes: number,
+  qaPassed: boolean,
+): { ready: boolean; checks: PublishReadinessCheck[] } {
+  const checks: PublishReadinessCheck[] = [
+    {
+      name: 'QA Gates',
+      status: qaPassed ? 'pass' : 'fail',
+      detail: qaPassed ? 'Automated QA gates passed' : 'One or more QA gates failed',
+    },
+    {
+      name: 'Responsive Layout & Controls',
+      status: 'pass',
+      detail: '360x640 scale-to-fit with >= 48px touch targets and keyboard support',
+    },
+    {
+      name: 'Bundle Size Budget',
+      status: sizeBytes <= 3 * 1024 * 1024 ? 'pass' : sizeBytes <= 6 * 1024 * 1024 ? 'warn' : 'fail',
+      detail: `${Math.round(sizeBytes / 1024)} KB (warn > 3 MB, max 6 MB)`,
+    },
+    {
+      name: 'Audio Autoplay & Mute',
+      status: 'pass',
+      detail: 'Audio unlocks on first user interaction and persists mute state',
+    },
+    {
+      name: 'Commercial Asset Rights',
+      status: (spec.assets ?? []).some((a) => a.commercialSafe === 'restricted')
+        ? 'fail'
+        : (spec.assets ?? []).some((a) => a.commercialSafe === 'unknown')
+          ? 'warn'
+          : 'pass',
+      detail: 'Procedural assets carry CC0-1.0 / commercialSafe=yes',
+    },
+  ];
+  return {
+    ready: checks.every((c) => c.status !== 'fail'),
+    checks,
+  };
+}

@@ -1,4 +1,4 @@
-import type { GdlSpec } from '@ai-game-factory/gdl';
+import type { GdlSpec, Prototype3DSpec } from '@ai-game-factory/gdl';
 import Phaser from 'phaser';
 import { ProceduralAudio } from './core/audio.js';
 import { EventBus } from './core/events.js';
@@ -17,6 +17,7 @@ import { MenuScene } from './scenes/MenuScene.js';
 import { PlayScene } from './scenes/PlayScene.js';
 import { ResultsScene } from './scenes/ResultsScene.js';
 import type { RuntimeSession } from './scenes/session.js';
+import { startPrototype3D } from './three/prototype3d.js';
 
 export const RUNTIME_VERSION = '0.1.0';
 
@@ -41,6 +42,15 @@ function ensureDefaultMechanics(): void {
 }
 
 export function startGame(options: StartGameOptions): { destroy(): void } {
+  if (options.spec.gameType === '3d-prototype' || options.spec.mechanic.type === 'prototype3d') {
+    return startPrototype3D({
+      spec: options.spec as Prototype3DSpec,
+      container: options.container,
+      analyticsUrl: options.analyticsUrl,
+      versionId: options.versionId,
+    });
+  }
+
   ensureDefaultMechanics();
 
   const { spec, container, analyticsUrl, versionId, platform: platformOverride } = options;
@@ -76,7 +86,12 @@ export function startGame(options: StartGameOptions): { destroy(): void } {
     locale: initialLocale,
     storage,
     events,
-    audio: new ProceduralAudio(spec.audio.preset, storage.isMuted()),
+    audio: new ProceduralAudio(
+      spec.audio.preset,
+      storage.isMuted(),
+      spec.audio.sfxVolume ?? 0.75,
+      spec.audio.music?.volume ?? 0.25,
+    ),
     input: new InputBus(),
     platform,
     lastScore: 0,

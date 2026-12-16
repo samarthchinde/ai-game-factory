@@ -4,6 +4,13 @@ Describe a game idea, generate a validated Game Description Language (GDL) spec 
 
 > See [docs/FACTORY_CONTEXT.md](docs/FACTORY_CONTEXT.md) for the full architecture and Version 1 decisions.
 
+## Version 1 Capabilities
+- **Three Specialist Agents:**
+  - **2D Art & UI Polish Agent:** Generates coherent palettes, 6 visual themes (`cartoon`, `pixel`, `minimalist`, `fantasy`, `futuristic`, `casual`), layered animated backdrops, and procedural sprite/UI assets.
+  - **Audio & Animation Agent:** Genre-matched procedural WebAudio SFX, looping background music synthesizer (with autoplay unlock and mute persistence), and tween animations.
+  - **Gameplay Polish Agent:** Difficulty-tuned GDL generation across 6 2D mechanics (`quiz`, `guess`, `match`, `dodge`, `stack`, `draw`) plus an experimental **3D Prototype** (`prototype3d` via Three.js).
+- **Asset Registry & Quality Score:** Tracks asset provenance & commercial rights (`assets` table) and computes a real QA `qualityScore` (0–100) and `publishReadiness` status.
+
 ## 5-Command Quick Start (Windows PowerShell / macOS / Linux)
 
 ```powershell

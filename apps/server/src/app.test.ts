@@ -56,7 +56,7 @@ describe('apps/server', () => {
     it('runs migrations idempotently and creates all required tables', () => {
       const db = createMemoryDb();
       const first = runMigrations(db);
-      expect(first).toEqual(['001_init.sql']);
+      expect(first).toEqual(['001_init.sql', '002_assets.sql']);
 
       const second = runMigrations(db);
       expect(second).toEqual([]);
@@ -78,6 +78,7 @@ describe('apps/server', () => {
           'job_steps',
           'agent_runs',
           'events',
+          'assets',
           'schema_migrations',
         ]),
       );
@@ -273,7 +274,7 @@ describe('apps/server', () => {
       // GET /api/templates, /api/mechanics, /api/doctor
       const tplRes = await app.inject({ method: 'GET', url: '/api/templates' });
       expect(tplRes.statusCode).toBe(200);
-      expect((tplRes.json() as { templates: unknown[] }).templates.length).toBe(7);
+      expect((tplRes.json() as { templates: unknown[] }).templates.length).toBe(8);
 
       const mechRes = await app.inject({ method: 'GET', url: '/api/mechanics' });
       expect(mechRes.statusCode).toBe(200);
@@ -328,6 +329,14 @@ describe('apps/server', () => {
       expect(detail.project.status).toBe('ready_for_review');
       expect(detail.playUrl).toContain(`/play/${project.id}/1/`);
       expect(detail.latestQa.passed).toBe(true);
+
+      const assetsRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/assets` });
+      expect(assetsRes.statusCode).toBe(200);
+      expect((assetsRes.json() as { assets: unknown[] }).assets.length).toBeGreaterThan(0);
+
+      const readyRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/readiness` });
+      expect(readyRes.statusCode).toBe(200);
+      expect((readyRes.json() as { ready: boolean }).ready).toBe(true);
 
       // Revise -> creates v2
       const revRes = await app.inject({

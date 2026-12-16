@@ -5,6 +5,7 @@ import { getTemplateById } from '@ai-game-factory/gdl';
 import { LLMRouter, MockProvider } from '@ai-game-factory/llm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  extractFallbackTitle,
   PromptRejectedError,
   runGenerationPipeline,
   runRevisePipeline,
@@ -188,5 +189,13 @@ describe('@ai-game-factory/agents', () => {
     expect(res.versionNumber).toBe(1);
     expect(mem.versions[0]?.parentVersionId).toBe('v-1');
     expect(mem.qaReports[0]?.passed).toBe(true);
+  });
+
+  it('extracts concise game titles from long user prompts', () => {
+    const title = extractFallbackTitle(
+      'Create a colourful 2D space quiz game where students answer questions about planets. Include a scoring system.',
+    );
+    expect(title).toBe('Space Quiz Game');
+    expect(title.length).toBeLessThanOrEqual(48);
   });
 });

@@ -48,6 +48,8 @@ export interface QAReportRecord {
   passed: boolean;
   report: {
     passed: boolean;
+    qualityScore?: number;
+    publishReadiness?: string;
     gates: QAGateItem[];
     metrics: { loadMs: number | null; fps: number | null; sizeBytes: number };
   };
@@ -176,7 +178,17 @@ export async function fetchProjectDetail(id: string): Promise<ProjectDetailRespo
 export async function createProject(payload: {
   prompt?: string;
   templateId?: string;
-  options?: { mechanic?: string; locales?: string[] };
+  options?: {
+    title?: string;
+    mechanic?: string;
+    gameType?: '2d' | '3d-prototype';
+    artStyle?: string;
+    difficulty?: 'easy' | 'medium' | 'hard';
+    locales?: string[];
+    audioEnabled?: boolean;
+    animationEnabled?: boolean;
+    visualPolishEnabled?: boolean;
+  };
 }): Promise<{ project: ProjectItem; jobId: string }> {
   return apiRequest<{ project: ProjectItem; jobId: string }>('/api/projects', {
     method: 'POST',
@@ -316,5 +328,22 @@ export interface ProjectStatsResponse {
 export async function fetchProjectStats(projectId: string): Promise<ProjectStatsResponse> {
   return apiRequest<ProjectStatsResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/stats`,
+  );
+}
+
+export interface AssetRecord {
+  id: string;
+  name: string;
+  type: string;
+  provider: string;
+  modelId: string;
+  source: string;
+  licence: string;
+  commercialSafe: string;
+}
+
+export async function fetchProjectAssets(projectId: string): Promise<{ assets: AssetRecord[] }> {
+  return apiRequest<{ assets: AssetRecord[] }>(
+    `/api/projects/${encodeURIComponent(projectId)}/assets`,
   );
 }

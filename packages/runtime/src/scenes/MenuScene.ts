@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { getUiString, resolveLocalizedText } from '../core/i18n.js';
+import { addIdleFloatTween, renderStyledBackground } from '../core/visuals.js';
 import { setGlobalTestHooks, type RuntimeSession } from './session.js';
 
 export class MenuScene extends Phaser.Scene {
@@ -16,13 +17,15 @@ export class MenuScene extends Phaser.Scene {
     const primaryInt = Phaser.Display.Color.HexStringToColor(palette.primary).color;
 
     this.cameras.main.setBackgroundColor(palette.background);
+    renderStyledBackground(this, spec);
 
-    // Emoji icon
-    this.add
+    // Emoji icon with idle float animation
+    const iconObj = this.add
       .text(width / 2, 110, spec.theme.emoji.icon, {
         fontSize: '56px',
       })
       .setOrigin(0.5);
+    addIdleFloatTween(this, iconObj, spec.theme.animations?.enabled !== false);
 
     // Title
     const title = resolveLocalizedText(spec.identity.title, session.locale);
@@ -78,6 +81,10 @@ export class MenuScene extends Phaser.Scene {
     const startGame = () => {
       session.audio.unlock();
       session.audio.play('tap');
+      const musicGenre = spec.audio.music?.enabled ? spec.audio.music.genre : 'none';
+      if (musicGenre !== 'none') {
+        session.audio.startMusic(musicGenre);
+      }
       session.events.emit('game_started', { mechanic: spec.mechanic.type, locale: session.locale });
       this.scene.start('PlayScene');
     };

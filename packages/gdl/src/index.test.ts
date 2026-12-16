@@ -20,10 +20,10 @@ function cloneSpec(id: string): GdlSpec {
 describe('@ai-game-factory/gdl', () => {
   it('validates all starter templates and valid fixtures for all 6 mechanics', () => {
     const templates = loadTemplates();
-    expect(templates.length).toBe(7);
+    expect(templates.length).toBe(8);
 
     const mechanics = new Set(templates.map((t) => t.mechanic));
-    expect(mechanics).toEqual(new Set(['quiz', 'guess', 'match', 'dodge', 'stack', 'draw']));
+    expect(mechanics).toEqual(new Set(['quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d']));
 
     for (const tpl of templates) {
       const result = validateSpec(tpl.spec);
@@ -252,6 +252,7 @@ describe('@ai-game-factory/gdl', () => {
           type: 'quiz',
           params: {
             secondsPerQuestion: 999,
+            extraModelField: 'should-be-stripped',
           },
         },
         content: {
