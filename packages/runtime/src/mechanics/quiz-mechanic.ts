@@ -1,7 +1,13 @@
 import type { QuizSpec } from '@ai-game-factory/gdl';
 import Phaser from 'phaser';
 import { getUiString, resolveLocalizedText } from '../core/i18n.js';
-import { spawnScorePopup } from '../core/visuals.js';
+import {
+  burstParticles,
+  drawBeveledButton,
+  drawStyledPanel,
+  hexToInt,
+  spawnScorePopup,
+} from '../core/visuals.js';
 import {
   advanceQuizQuestion,
   answerQuizQuestion,
@@ -31,8 +37,8 @@ export function createQuizMechanic(): MechanicInstance {
     const { width } = scene.scale;
     const palette = spec.theme.palette;
     const font = spec.theme.fontFamily;
-    const primaryInt = Phaser.Display.Color.HexStringToColor(palette.primary).color;
-    const accentInt = Phaser.Display.Color.HexStringToColor(palette.accent).color;
+    const primaryInt = hexToInt(palette.primary, 0xf97316);
+    const accentInt = hexToInt(palette.accent, 0xfacc15);
 
     if (state.phase === 'finished') {
       ctx.audio.play(state.correctCount > 0 ? 'win' : 'lose');
@@ -90,13 +96,17 @@ export function createQuizMechanic(): MechanicInstance {
     // Question card
     const promptStr = resolveLocalizedText(q.prompt, ctx.locale);
     const displayPrompt = q.emoji ? `${q.emoji}  ${promptStr}` : promptStr;
-    const cardBg = scene.add
-      .rectangle(width / 2, 168, width - 36, 128, 0x1e293b, 0.9)
-      .setStrokeStyle(2, primaryInt);
+    const cardBg = drawStyledPanel(scene, width / 2, 168, width - 36, 128, {
+      fill: 0x0f172a,
+      border: primaryInt,
+      alpha: 0.92,
+      radius: 18,
+    });
     const promptText = scene.add
       .text(width / 2, 168, displayPrompt, {
         fontFamily: font,
         fontSize: '17px',
+        fontStyle: 'bold',
         color: palette.text,
         align: 'center',
         wordWrap: { width: width - 64 },
@@ -110,7 +120,7 @@ export function createQuizMechanic(): MechanicInstance {
     q.options.forEach((opt, idx) => {
       const y = startY + idx * gap;
       let fillColor = 0x1e293b;
-      let strokeColor = 0x475569;
+      let strokeColor = 0x64748b;
 
       if (state?.phase === 'feedback' && state.lastResult) {
         if (idx === state.lastResult.correctIndex) {
@@ -122,26 +132,25 @@ export function createQuizMechanic(): MechanicInstance {
         }
       }
 
-      const btnBg = scene.add
-        .rectangle(width / 2, y, width - 36, 52, fillColor)
-        .setStrokeStyle(2, strokeColor)
-        .setInteractive({ useHandCursor: true });
-
-      const optText = scene.add
-        .text(width / 2, y, resolveLocalizedText(opt, ctx.locale), {
+      const btn = drawBeveledButton(
+        scene,
+        width / 2,
+        y,
+        width - 36,
+        52,
+        resolveLocalizedText(opt, ctx.locale),
+        {
+          fill: fillColor,
+          border: strokeColor,
+          textColor: palette.text,
           fontFamily: font,
           fontSize: '15px',
-          color: palette.text,
-          align: 'center',
-          wordWrap: { width: width - 60 },
-        })
-        .setOrigin(0.5);
+          radius: 14,
+          onClick: () => handleAnswer(idx),
+        },
+      );
 
-      btnBg.on('pointerdown', () => {
-        handleAnswer(idx);
-      });
-
-      container?.add([btnBg, optText]);
+      container?.add(btn.container);
     });
 
     // Feedback banner
@@ -183,6 +192,9 @@ export function createQuizMechanic(): MechanicInstance {
         `+${state.lastResult.pointsEarned}`,
         '#4ade80',
       );
+      if (spec.theme.animations?.enabled !== false) {
+        burstParticles(sceneRef, sceneRef.scale.width / 2, 235, spec.theme.palette.accent, 10);
+      }
     }
     ctxRef.events.emit('level_completed', {
       level: state.currentIndex + 1,

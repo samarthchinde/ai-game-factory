@@ -8,6 +8,7 @@ import {
   type DodgeState,
 } from '../core/dodge-logic.js';
 import { getUiString } from '../core/i18n.js';
+import { burstParticles, drawStyledPanel, hexToInt, shakeScreen, spawnScorePopup } from '../core/visuals.js';
 import type { GameTestHooks, MechanicContext, MechanicInstance } from './types.js';
 
 export function createDodgeMechanic(): MechanicInstance {
@@ -42,13 +43,23 @@ export function createDodgeMechanic(): MechanicInstance {
     }
 
     const scoreLabel = getUiString('score', ctx.locale, spec.strings);
+    const primaryInt = hexToInt(palette.primary, 0xf97316);
+    container.add(
+      drawStyledPanel(scene, width / 2, 76, width - 24, 38, {
+        fill: 0x0f172a,
+        border: primaryInt,
+        alpha: 0.85,
+        radius: 14,
+        shadow: false,
+      }),
+    );
     container.add([
-      scene.add.text(20, 62, `❤️ ${state.lives}`, {
+      scene.add.text(24, 76, `❤️ ${state.lives}`, {
         fontFamily: font,
         fontSize: '15px',
         color: palette.text,
       }).setOrigin(0, 0.5),
-      scene.add.text(width - 20, 62, `${scoreLabel}: ${state.score}`, {
+      scene.add.text(width - 24, 76, `${scoreLabel}: ${state.score}`, {
         fontFamily: font,
         fontSize: '15px',
         fontStyle: 'bold',
@@ -57,12 +68,21 @@ export function createDodgeMechanic(): MechanicInstance {
     ]);
 
     for (const item of state.items) {
-      container.add(scene.add.text(item.x, item.y, item.emoji, { fontSize: '28px' }).setOrigin(0.5));
+      const texKey = item.kind === 'collectible' ? 'gf_asset_collectible-sprite' : 'gf_asset_obstacle-sprite';
+      if (scene.textures.exists(texKey)) {
+        container.add(scene.add.image(item.x, item.y, texKey).setDisplaySize(32, 32));
+      } else {
+        container.add(scene.add.text(item.x, item.y, item.emoji, { fontSize: '28px' }).setOrigin(0.5));
+      }
     }
 
-    container.add(
-      scene.add.text(state.playerX, 560, spec.mechanic.params.playerEmoji, { fontSize: '36px' }).setOrigin(0.5),
-    );
+    if (scene.textures.exists('gf_asset_hero-sprite')) {
+      container.add(scene.add.image(state.playerX, 560, 'gf_asset_hero-sprite').setDisplaySize(44, 44));
+    } else {
+      container.add(
+        scene.add.text(state.playerX, 560, spec.mechanic.params.playerEmoji, { fontSize: '36px' }).setOrigin(0.5),
+      );
+    }
   }
 
   return {
@@ -106,8 +126,16 @@ export function createDodgeMechanic(): MechanicInstance {
           if (!state || !ctxRef || !sceneRef || sceneRef.scene.isPaused()) return;
           const stepRes = stepDodgeState(state, spec, 0.05, 560, sceneRef.scale.height);
           state = stepRes.state;
-          if (stepRes.hitObstacle) ctxRef.audio.play('wrong');
-          if (stepRes.collected) ctxRef.audio.play('correct');
+          if (stepRes.hitObstacle) {
+            ctxRef.audio.play('wrong');
+            shakeScreen(sceneRef, 0.012, 160);
+            burstParticles(sceneRef, state.playerX, 550, '#ef4444', 10);
+          }
+          if (stepRes.collected) {
+            ctxRef.audio.play('correct');
+            burstParticles(sceneRef, state.playerX, 550, spec.theme.palette.accent, 10);
+            spawnScorePopup(sceneRef, state.playerX, 520, '+10', '#4ade80');
+          }
           render();
         },
       });

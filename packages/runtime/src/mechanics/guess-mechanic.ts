@@ -8,6 +8,7 @@ import {
   type GuessState,
 } from '../core/guess-logic.js';
 import { getUiString, resolveLocalizedText } from '../core/i18n.js';
+import { drawBeveledButton, drawStyledPanel, hexToInt } from '../core/visuals.js';
 import type { GameTestHooks, MechanicContext, MechanicInstance } from './types.js';
 
 export function createGuessMechanic(): MechanicInstance {
@@ -48,13 +49,22 @@ export function createGuessMechanic(): MechanicInstance {
     }
 
     const scoreLabel = getUiString('score', ctx.locale, spec.strings);
+    container.add(
+      drawStyledPanel(scene, width / 2, 76, width - 24, 36, {
+        fill: 0x0f172a,
+        border: hexToInt(palette.primary, 0xf97316),
+        alpha: 0.85,
+        radius: 14,
+        shadow: false,
+      }),
+    );
     container.add([
-      scene.add.text(20, 62, `${state.currentIndex + 1}/${state.items.length}  ·  ❤️ ${state.attemptsLeft}`, {
+      scene.add.text(24, 76, `${state.currentIndex + 1}/${state.items.length}  ·  ❤️ ${state.attemptsLeft}`, {
         fontFamily: font,
         fontSize: '14px',
         color: palette.text,
       }).setOrigin(0, 0.5),
-      scene.add.text(width - 20, 62, `${scoreLabel}: ${state.score}`, {
+      scene.add.text(width - 24, 76, `${scoreLabel}: ${state.score}`, {
         fontFamily: font,
         fontSize: '14px',
         fontStyle: 'bold',
@@ -68,8 +78,13 @@ export function createGuessMechanic(): MechanicInstance {
       .map((c, idx) => `${idx + 1}. ${resolveLocalizedText(c, ctx.locale)}`)
       .join('\n');
     const headerEmoji = item.emoji ? `${item.emoji} ` : '';
-    const cardBg = scene.add.rectangle(width / 2, 162, width - 32, 148, 0x1e293b, 0.92).setStrokeStyle(2, primaryInt);
-    const clueDisplay = scene.add.text(width / 2, 162, `${headerEmoji}${clueTexts}`, {
+    const cardBg = drawStyledPanel(scene, width / 2, 168, width - 32, 140, {
+      fill: 0x0f172a,
+      border: primaryInt,
+      alpha: 0.92,
+      radius: 18,
+    });
+    const clueDisplay = scene.add.text(width / 2, 168, `${headerEmoji}${clueTexts}`, {
       fontFamily: font,
       fontSize: '14px',
       color: palette.text,
@@ -80,22 +95,29 @@ export function createGuessMechanic(): MechanicInstance {
 
     // Reveal next clue button
     if (state.phase === 'playing' && state.revealedClues < item.clues.length) {
-      const clueBtn = scene.add
-        .rectangle(width / 2, 260, 200, 48, 0x334155)
-        .setStrokeStyle(1, accentInt)
-        .setInteractive({ useHandCursor: true });
-      const clueBtnTxt = scene.add.text(width / 2, 260, `Reveal Clue (${state.revealedClues}/${item.clues.length})`, {
-        fontFamily: font,
-        fontSize: '13px',
-        color: palette.text,
-      }).setOrigin(0.5);
-      clueBtn.on('pointerdown', () => {
-        if (!state) return;
-        ctx.audio.play('tap');
-        state = revealNextClue(state);
-        render();
-      });
-      container.add([clueBtn, clueBtnTxt]);
+      const clueBtn = drawBeveledButton(
+        scene,
+        width / 2,
+        264,
+        212,
+        46,
+        `Reveal Clue (${state.revealedClues}/${item.clues.length})`,
+        {
+          fill: 0x334155,
+          border: accentInt,
+          textColor: palette.text,
+          fontFamily: font,
+          fontSize: '13px',
+          radius: 14,
+          onClick: () => {
+            if (!state) return;
+            ctx.audio.play('tap');
+            state = revealNextClue(state);
+            render();
+          },
+        },
+      );
+      container.add(clueBtn.container);
     }
 
     // Options (>= 48px touch target)

@@ -6,6 +6,7 @@ import type {
   WebSafeFontFamily,
 } from '@ai-game-factory/gdl';
 import { buildThemePrompt, type LLMRouter } from '@ai-game-factory/llm';
+import { generateGameAssetsWithFallback } from '../providers/flux-provider.js';
 
 export interface ArtUIOutput {
   palette: {
@@ -115,40 +116,14 @@ export async function runArtAndUIPolishAgent(input: {
   });
 
   const palette = themeRes.data.palette;
-  const assets: AssetManifestEntry[] = [
-    {
-      id: `bg-${input.artStyle}`,
-      name: `${input.artStyle} layered backdrop`,
-      type: 'background',
-      provider: 'procedural-canvas',
-      modelId: 'parivestra-procedural-v1',
-      source: 'generated-procedural',
-      licence: 'CC0-1.0',
-      commercialSafe: 'yes',
-      prompt: `${input.artStyle} ${stylePreset.backgroundStyle} background for ${input.title}`,
-    },
-    {
-      id: `ui-theme-${input.artStyle}`,
-      name: `${input.artStyle} UI kit & buttons`,
-      type: 'ui',
-      provider: 'procedural-canvas',
-      modelId: 'parivestra-procedural-v1',
-      source: 'generated-procedural',
-      licence: 'CC0-1.0',
-      commercialSafe: 'yes',
-    },
-    {
-      id: `sprite-${input.mechanic}`,
-      name: `${input.mechanic} hero & collectible sprites`,
-      type: 'sprite',
-      provider: 'procedural-svg',
-      modelId: 'parivestra-procedural-v1',
-      source: 'generated-procedural',
-      licence: 'CC0-1.0',
-      commercialSafe: 'yes',
-      prompt: `${input.artStyle} character and icon sprites (${themeRes.data.emoji.icon})`,
-    },
-  ];
+  const assetResult = await generateGameAssetsWithFallback({
+    title: input.title,
+    mechanic: input.mechanic,
+    artStyle: input.artStyle,
+    palette,
+    icon: themeRes.data.emoji.icon || '🎮',
+    visualPolishEnabled: input.visualPolishEnabled,
+  });
 
   return {
     palette,
@@ -160,7 +135,7 @@ export async function runArtAndUIPolishAgent(input: {
       enabled: input.animationEnabled,
       intensity: input.animationEnabled ? (input.artStyle === 'minimalist' ? 'subtle' : 'juicy') : 'subtle',
     },
-    assets,
+    assets: assetResult.assets,
     attempts: themeRes.attempts,
   };
 }

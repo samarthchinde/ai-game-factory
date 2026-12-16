@@ -1,5 +1,19 @@
 # Progress Log
 
+## feat/15-professional-game-quality (Done)
+- **What is done:**
+  - **Asset Pipeline & Validation (`packages/agents`, `packages/gdl`, `packages/compiler`):** Added `asset-validator.ts` (`validateAssetEntry`, `validateAssetBatch` checking SVG/PNG/WebP headers, dimensions, and spritesheet frame config), expanded `procedural-svg.ts` to 6 assets including a 2-frame `hero-spritesheet`, upgraded `flux-provider.ts` to support FLUX across all 5 visual asset slots (`backdrop`, `hero-sprite`, `collectible-sprite`, `obstacle-sprite`, `ui-badge`) with per-slot validation & procedural fallback, and updated `compiler` to write `.svg`, `.png`, and `.webp` static assets.
+  - **Specialist Agents (`packages/agents`):** Upgraded `ArtAndUIPolishAgent` (multi-slot FLUX/SVG + validation), `AudioAndAnimationAgent` (structured audio asset format/status), and `GameplayPolishAgent` (difficulty tuning across `quiz`, `dodge`, `stack`, `match`, `guess`, `prototype3d`).
+  - **Phaser 3 Visual, Audio & Gameplay Polish (`packages/runtime`):** Added `shakeScreen`, `getArtStyleRadius`, `gf_asset_backdrop` layered rendering, `drawBeveledButton`, `drawStyledPanel`, `burstParticles`, and `fadeSceneTransition` across `MenuScene`, `ResultsScene`, `quiz-mechanic`, `match-mechanic`, `dodge-mechanic`, `stack-mechanic` (3D-beveled blocks, PERFECT bursts, miss shake), and `guess-mechanic`.
+  - **Playwright Visual, Asset & Layout QA (`packages/qa`):** Added broken-asset-reference and spritesheet checks to `asset_availability`, added horizontal overflow & canvas bounds checks at `390x844` and `1280x720` in `browser-gate.ts`, plus `technicalScore`, `visualScore`, `gameplayScore`, `repairHints[]`, and `screenshots[]` (`menu.png`, `play.png`, `results.png`).
+  - **Creator UI (`apps/web`, `apps/server`):** Exposed art style, asset count & fallback/failure counts, audio/music/animation status, 3-axis QA scores, SVG previews, and Playwright screenshots in `ProjectDetailPage` & `SettingsPage`.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run e2e` (10 test files, 72 tests pass + MockProvider E2E).
+  - Playwright Chrome visual verification passed across 3 distinct 2D games (`dodge-futuristic`, `stack-cartoon`, `match-fantasy`), all scoring `100/100` with `menu.png`/`play.png`/`results.png` inspected.
+- **Known gaps:**
+  - Live Unsloth (`http://localhost:8888/v1`) and external `FLUX.2-klein-4B` image servers were offline during this verification run, so live LLM/FLUX calls could not be re-run in this pass; `MockProvider` + procedural SVG fallback are verified.
+  - `npm ci` without `--ignore-scripts` cannot rebuild `better-sqlite3` on Node `v26.13.0` without Visual Studio "Desktop development with C++" (or Node 20/22 LTS prebuilts); `npm ci --ignore-scripts` + existing binary passed all server SQLite tests.
+
 ## fix/game-director-pipeline-hang (Done)
 - **Root causes fixed:**
   1. `packages/llm/src/prompts.ts` & `openai-provider.ts`: Increased `maxTokens` (`plan: 1200`, `theme: 900`, `content: 2400`, `review/distribution: 1000`) so `Qwen3.5-4B-GGUF` thinking blocks (`<think>...</think>`) don't truncate mid-output, and bounded per-attempt timeout to `<= 120_000ms`.

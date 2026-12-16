@@ -123,10 +123,32 @@ export function SettingsPage() {
                 </td>
                 <td>
                   {doctor.playwrightInstalled
-                    ? 'Browser smoke tests ready.'
+                    ? 'Browser smoke tests & screenshots ready.'
                     : 'Fix: run "npx playwright install chromium" and set QA_BROWSER=on in .env.'}
                 </td>
               </tr>
+              {doctor.imageProvider && (
+                <tr>
+                  <td>Image Assets ({doctor.imageProvider.provider})</td>
+                  <td>
+                    <span
+                      className={`badge ${
+                        doctor.imageProvider.reachable ? 'status-approved' : 'status-generating'
+                      }`}
+                    >
+                      {doctor.imageProvider.fallbackActive
+                        ? 'Fallback Active'
+                        : doctor.imageProvider.reachable
+                          ? 'Ready'
+                          : 'Offline'}
+                    </span>
+                  </td>
+                  <td>
+                    Model: <code>{doctor.imageProvider.model}</code> · {doctor.imageProvider.hardwareNote}
+                    {doctor.imageProvider.error ? ` (${doctor.imageProvider.error})` : ''}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         )}

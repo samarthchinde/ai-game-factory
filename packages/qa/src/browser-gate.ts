@@ -36,7 +36,7 @@ interface BrowserLike {
 
 interface ChromiumLike {
   executablePath(): string;
-  launch(o: { headless: boolean }): Promise<BrowserLike>;
+  launch(o: { headless: boolean; executablePath?: string }): Promise<BrowserLike>;
 }
 
 const MIME: Record<string, string> = {
@@ -44,7 +44,30 @@ const MIME: Record<string, string> = {
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
 };
+
+function findBrowserExecutable(chromium: ChromiumLike): string | undefined {
+  try {
+    const bundled = chromium.executablePath();
+    if (bundled && fs.existsSync(bundled)) return bundled;
+  } catch {
+    // ignore missing bundled binary
+  }
+  const candidates = [
+    process.env.PLAYWRIGHT_EXECUTABLE_PATH,
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+  ].filter((p): p is string => Boolean(p));
+
+  return candidates.find((p) => fs.existsSync(p));
+}
 
 function serveBuildDir(buildDir: string): Promise<{ server: http.Server; url: string }> {
   return new Promise((resolve, reject) => {
@@ -88,11 +111,15 @@ export async function runBrowserSmokeGate(
   }
 
   let chromium: ChromiumLike | null = null;
+  let executablePath: string | undefined;
   try {
     const req = createRequire(import.meta.url);
     const pw = req('playwright') as { chromium?: ChromiumLike };
-    if (pw?.chromium && fs.existsSync(pw.chromium.executablePath())) {
-      chromium = pw.chromium;
+    if (pw?.chromium) {
+      executablePath = findBrowserExecutable(pw.chromium);
+      if (executablePath) {
+        chromium = pw.chromium;
+      }
     }
   } catch {
     chromium = null;
@@ -102,7 +129,7 @@ export async function runBrowserSmokeGate(
     return {
       status: 'skipped',
       durationMs: Date.now() - started,
-      details: 'Skipped (Playwright Chromium not installed). Run: npx playwright install chromium',
+      details: 'Skipped (Playwright Chromium/Chrome not found). Run: npx playwright install chromium',
     };
   }
 
@@ -110,7 +137,19 @@ export async function runBrowserSmokeGate(
   let browser: BrowserLike | null = null;
 
   try {
-    browser = await chromium.launch({ headless: true });
+    try {
+      browser = await chromium.launch({ headless: true, executablePath });
+    } catch (launchErr) {
+      const msg = launchErr instanceof Error ? launchErr.message : String(launchErr);
+      if (/EPERM|Access is denied|sandbox|spawn/i.test(msg)) {
+        return {
+          status: 'skipped',
+          durationMs: Date.now() - started,
+          details: `Skipped (browser launch blocked by environment permissions: ${msg.split('\n')[0]})`,
+        };
+      }
+      throw launchErr;
+    }
     const screenshots: string[] = [];
     let loadMs = 0;
 
@@ -138,8 +177,48 @@ export async function runBrowserSmokeGate(
       await page.waitForSelector('canvas', { timeout: 8000 });
       loadMs = Math.max(loadMs, Date.now() - t0);
 
+      const layoutCheck = await page.evaluate(() => {
+        const g = globalThis as unknown as {
+          innerWidth?: number;
+          document?: {
+            documentElement?: { scrollWidth?: number };
+            querySelector(s: string): {
+              width?: number;
+              height?: number;
+              getBoundingClientRect?: () => { width: number; height: number; right: number };
+            } | null;
+          };
+        };
+        const c = g.document?.querySelector('canvas');
+        const rect = c?.getBoundingClientRect?.();
+        const winW = g.innerWidth ?? 1280;
+        const scrollW = g.document?.documentElement?.scrollWidth ?? winW;
+        return {
+          canvasOk: Boolean(c && (c.width ?? 0) > 0 && (c.height ?? 0) > 0),
+          overflow: scrollW > winW + 2,
+          canvasOverflow: Boolean(rect && rect.right > winW + 2),
+        };
+      });
+      if (!layoutCheck.canvasOk) {
+        return {
+          status: 'fail',
+          durationMs: Date.now() - started,
+          details: `Canvas rendered with zero size at ${viewport.width}x${viewport.height}`,
+          loadMs,
+        };
+      }
+      if (layoutCheck.overflow || layoutCheck.canvasOverflow) {
+        return {
+          status: 'fail',
+          durationMs: Date.now() - started,
+          details: `UI horizontal overflow detected at ${viewport.width}x${viewport.height}`,
+          loadMs,
+        };
+      }
+
       if (opts.screenshotsDir && viewport.width === 390) {
         fs.mkdirSync(opts.screenshotsDir, { recursive: true });
+        await new Promise((r) => setTimeout(r, 250));
         const menuShot = path.join(opts.screenshotsDir, 'menu.png');
         await page.screenshot({ path: menuShot });
         screenshots.push(menuShot);
@@ -168,12 +247,26 @@ export async function runBrowserSmokeGate(
         };
 
         await hook.act('start');
+        if (opts.screenshotsDir) {
+          await new Promise((r) => setTimeout(r, 300));
+          const playShot = path.join(opts.screenshotsDir, 'play.png');
+          await page.screenshot({ path: playShot });
+          screenshots.push(playShot);
+        }
+
         if (mechanic === 'quiz') await runQuizBot(hook);
         else if (mechanic === 'guess') await runGuessBot(hook);
         else if (mechanic === 'match') await runMatchBot(hook);
         else if (mechanic === 'dodge') await runDodgeBot(hook);
         else if (mechanic === 'stack') await runStackBot(hook);
         else if (mechanic === 'draw') await runDrawBot(hook);
+
+        if (opts.screenshotsDir) {
+          await new Promise((r) => setTimeout(r, 250));
+          const resultsShot = path.join(opts.screenshotsDir, 'results.png');
+          await page.screenshot({ path: resultsShot });
+          screenshots.push(resultsShot);
+        }
       }
 
       if (consoleErrors.length > 0 || failedRequests.length > 0) {
