@@ -9,9 +9,18 @@ export type MusicGenre = 'upbeat' | 'ambient' | 'arcade' | 'puzzle' | 'none';
 export interface AssetManifestEntry {
   id: string;
   name: string;
-  type: 'sprite' | 'background' | 'audio' | 'ui';
+  type: 'sprite' | 'background' | 'audio' | 'ui' | 'spritesheet';
   path?: string;
   dataUri?: string;
+  format?: 'svg' | 'png' | 'webp' | 'webaudio';
+  width?: number;
+  height?: number;
+  status?: 'ready' | 'fallback' | 'failed';
+  spriteSheet?: {
+    frameWidth: number;
+    frameHeight: number;
+    frameCount: number;
+  };
   provider: string;
   modelId: string;
   modelVersion?: string;

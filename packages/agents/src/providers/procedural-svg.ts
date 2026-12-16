@@ -161,6 +161,14 @@ export function generateProceduralSvgAssets(input: ProceduralSvgInput): AssetMan
   const text = safeHex(input.palette.text, '#f8fafc');
   const promptBase = `${input.artStyle} ${input.mechanic} asset for ${input.title} (${input.icon})`;
 
+  const heroFrame1 = buildHeroSvg(input.artStyle, primary, accent, text)
+    .replace(/<svg[^>]*>/, '')
+    .replace('</svg>', '');
+  const heroSheetSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 128" width="256" height="128">
+  <g transform="translate(0,0)">${heroFrame1}</g>
+  <g transform="translate(128,-4) scale(1.04)">${heroFrame1}</g>
+</svg>`;
+
   return [
     {
       id: 'backdrop',
@@ -168,6 +176,10 @@ export function generateProceduralSvgAssets(input: ProceduralSvgInput): AssetMan
       type: 'background',
       path: 'assets/backdrop.svg',
       dataUri: toSvgDataUri(buildBackdropSvg(input.artStyle, primary, accent, background)),
+      format: 'svg',
+      width: 720,
+      height: 1280,
+      status: 'ready',
       provider: 'procedural-svg',
       modelId: 'parivestra-procedural-v2',
       source: 'generated-procedural',
@@ -181,6 +193,10 @@ export function generateProceduralSvgAssets(input: ProceduralSvgInput): AssetMan
       type: 'sprite',
       path: 'assets/hero-sprite.svg',
       dataUri: toSvgDataUri(buildHeroSvg(input.artStyle, primary, accent, text)),
+      format: 'svg',
+      width: 128,
+      height: 128,
+      status: 'ready',
       provider: 'procedural-svg',
       modelId: 'parivestra-procedural-v2',
       source: 'generated-procedural',
@@ -189,11 +205,33 @@ export function generateProceduralSvgAssets(input: ProceduralSvgInput): AssetMan
       prompt: `${promptBase} - transparent hero sprite`,
     },
     {
+      id: 'hero-spritesheet',
+      name: `${input.artStyle} hero 2-frame spritesheet`,
+      type: 'spritesheet',
+      path: 'assets/hero-spritesheet.svg',
+      dataUri: toSvgDataUri(heroSheetSvg),
+      format: 'svg',
+      width: 256,
+      height: 128,
+      status: 'ready',
+      spriteSheet: { frameWidth: 128, frameHeight: 128, frameCount: 2 },
+      provider: 'procedural-svg',
+      modelId: 'parivestra-procedural-v2',
+      source: 'generated-procedural',
+      licence: 'CC0-1.0',
+      commercialSafe: 'yes',
+      prompt: `${promptBase} - 2-frame hero animation spritesheet`,
+    },
+    {
       id: 'collectible-sprite',
       name: `${input.artStyle} collectible sprite`,
       type: 'sprite',
       path: 'assets/collectible-sprite.svg',
       dataUri: toSvgDataUri(buildCollectibleSvg(primary, accent, text)),
+      format: 'svg',
+      width: 96,
+      height: 96,
+      status: 'ready',
       provider: 'procedural-svg',
       modelId: 'parivestra-procedural-v2',
       source: 'generated-procedural',
@@ -207,6 +245,10 @@ export function generateProceduralSvgAssets(input: ProceduralSvgInput): AssetMan
       type: 'sprite',
       path: 'assets/obstacle-sprite.svg',
       dataUri: toSvgDataUri(buildObstacleSvg(primary, accent, text)),
+      format: 'svg',
+      width: 96,
+      height: 96,
+      status: 'ready',
       provider: 'procedural-svg',
       modelId: 'parivestra-procedural-v2',
       source: 'generated-procedural',
@@ -220,6 +262,10 @@ export function generateProceduralSvgAssets(input: ProceduralSvgInput): AssetMan
       type: 'ui',
       path: 'assets/ui-badge.svg',
       dataUri: toSvgDataUri(buildUiBadgeSvg(primary, accent, text)),
+      format: 'svg',
+      width: 240,
+      height: 72,
+      status: 'ready',
       provider: 'procedural-svg',
       modelId: 'parivestra-procedural-v2',
       source: 'generated-procedural',

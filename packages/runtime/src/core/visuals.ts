@@ -25,6 +25,18 @@ export function ensureSvgTextures(scene: Phaser.Scene, spec: GdlSpec): void {
   }
 }
 
+export function getArtStyleRadius(artStyle?: string): number {
+  if (artStyle === 'pixel') return 4;
+  if (artStyle === 'futuristic') return 10;
+  if (artStyle === 'minimalist') return 12;
+  if (artStyle === 'casual') return 16;
+  return 22;
+}
+
+export function shakeScreen(scene: Phaser.Scene, intensity = 0.008, durationMs = 150): void {
+  scene.cameras.main.shake(durationMs, intensity);
+}
+
 export function renderStyledBackground(scene: Phaser.Scene, spec: GdlSpec): void {
   ensureSvgTextures(scene, spec);
 
@@ -33,6 +45,10 @@ export function renderStyledBackground(scene: Phaser.Scene, spec: GdlSpec): void
   const primaryInt = hexToInt(palette.primary, 0xf97316);
   const accentInt = hexToInt(palette.accent, 0xfacc15);
   const style = spec.theme.backgroundStyle ?? 'gradient';
+
+  if (scene.textures.exists('gf_asset_backdrop')) {
+    scene.add.image(width / 2, height / 2, 'gf_asset_backdrop').setDisplaySize(width, height).setAlpha(0.36).setDepth(-11);
+  }
 
   // Soft layered gradient bands + radial spotlight
   scene.add.rectangle(width / 2, height * 0.25, width, height * 0.55, primaryInt, 0.16).setDepth(-10);

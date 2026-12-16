@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { validateAssetBatch, validateAssetEntry } from './asset-validator.js';
 import {
   generateGameAssetsWithFallback,
   getImageProviderStatus,
@@ -6,7 +7,7 @@ import {
 import { generateProceduralSvgAssets } from './procedural-svg.js';
 
 describe('V2 asset providers', () => {
-  it('generates 5 transparent procedural SVG assets with CC0 commercial rights', () => {
+  it('generates 6 transparent procedural SVG assets including spritesheet with CC0 commercial rights', () => {
     const assets = generateProceduralSvgAssets({
       title: 'Space Dash',
       mechanic: 'dodge',
@@ -20,10 +21,11 @@ describe('V2 asset providers', () => {
       icon: '🚀',
     });
 
-    expect(assets).toHaveLength(5);
+    expect(assets).toHaveLength(6);
     expect(assets.map((a) => a.id)).toEqual([
       'backdrop',
       'hero-sprite',
+      'hero-spritesheet',
       'collectible-sprite',
       'obstacle-sprite',
       'ui-badge',
@@ -33,6 +35,23 @@ describe('V2 asset providers', () => {
       expect(a.licence).toBe('CC0-1.0');
       expect(a.commercialSafe).toBe('yes');
     }
+    expect(validateAssetBatch(assets).ok).toBe(true);
+  });
+
+  it('catches broken spritesheet config and invalid image dataUri in asset validator', () => {
+    const res = validateAssetEntry({
+      id: 'bad-sheet',
+      name: 'Broken Sheet',
+      type: 'spritesheet',
+      dataUri: 'data:image/png;base64,AAAA',
+      provider: 'test',
+      modelId: 'test',
+      source: 'test',
+      licence: 'CC0-1.0',
+      commercialSafe: 'yes',
+    });
+    expect(res.ok).toBe(false);
+    expect(res.issues.length).toBeGreaterThanOrEqual(2);
   });
 
   it('falls back to procedural SVG when FLUX is requested without IMAGE_API_URL', async () => {
@@ -56,7 +75,7 @@ describe('V2 asset providers', () => {
     expect(res.providerUsed).toBe('procedural');
     expect(res.fallbackUsed).toBe(true);
     expect(res.warnings.length).toBeGreaterThan(0);
-    expect(res.assets).toHaveLength(5);
+    expect(res.assets).toHaveLength(6);
   });
 
   it('reports image provider status accurately for procedural and unconfigured flux', async () => {

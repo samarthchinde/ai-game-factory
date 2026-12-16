@@ -8,7 +8,7 @@ import {
   type DodgeState,
 } from '../core/dodge-logic.js';
 import { getUiString } from '../core/i18n.js';
-import { drawStyledPanel, hexToInt } from '../core/visuals.js';
+import { burstParticles, drawStyledPanel, hexToInt, shakeScreen, spawnScorePopup } from '../core/visuals.js';
 import type { GameTestHooks, MechanicContext, MechanicInstance } from './types.js';
 
 export function createDodgeMechanic(): MechanicInstance {
@@ -126,8 +126,16 @@ export function createDodgeMechanic(): MechanicInstance {
           if (!state || !ctxRef || !sceneRef || sceneRef.scene.isPaused()) return;
           const stepRes = stepDodgeState(state, spec, 0.05, 560, sceneRef.scale.height);
           state = stepRes.state;
-          if (stepRes.hitObstacle) ctxRef.audio.play('wrong');
-          if (stepRes.collected) ctxRef.audio.play('correct');
+          if (stepRes.hitObstacle) {
+            ctxRef.audio.play('wrong');
+            shakeScreen(sceneRef, 0.012, 160);
+            burstParticles(sceneRef, state.playerX, 550, '#ef4444', 10);
+          }
+          if (stepRes.collected) {
+            ctxRef.audio.play('correct');
+            burstParticles(sceneRef, state.playerX, 550, spec.theme.palette.accent, 10);
+            spawnScorePopup(sceneRef, state.playerX, 520, '+10', '#4ade80');
+          }
           render();
         },
       });

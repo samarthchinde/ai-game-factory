@@ -1,4 +1,5 @@
 import type { ArtStyle, AssetManifestEntry, MechanicType } from '@ai-game-factory/gdl';
+import { validateAssetEntry } from './asset-validator.js';
 import { generateProceduralSvgAssets } from './procedural-svg.js';
 
 export type ImageProviderKind = 'procedural' | 'flux';
@@ -26,6 +27,7 @@ export interface GenerateAssetsResult {
   assets: AssetManifestEntry[];
   providerUsed: ImageProviderKind;
   fallbackUsed: boolean;
+  failedCount: number;
   warnings: string[];
 }
 
@@ -189,51 +191,108 @@ export async function generateGameAssetsWithFallback(
       assets: procedural,
       providerUsed: 'procedural',
       fallbackUsed: false,
+      failedCount: 0,
       warnings: [],
     };
   }
 
   if (!cfg.apiUrl) {
     return {
-      assets: procedural,
+      assets: procedural.map((a) => ({ ...a, status: 'fallback' as const })),
       providerUsed: 'procedural',
       fallbackUsed: true,
+      failedCount: procedural.length,
       warnings: ['FLUX requested (IMAGE_PROVIDER=flux) without IMAGE_API_URL; used procedural SVG fallback.'],
     };
   }
 
-  const backdropPrompt = `${input.artStyle} 2D game background illustration for "${input.title}", rich atmospheric lighting, no text, cohesive palette ${input.palette.primary} and ${input.palette.accent}`;
-  const fluxBackdrop = await tryGenerateFluxImage(cfg, backdropPrompt, '768x1024');
-  if (!fluxBackdrop) {
-    return {
-      assets: procedural,
-      providerUsed: 'procedural',
-      fallbackUsed: true,
-      warnings: [`FLUX endpoint ${cfg.apiUrl} unreachable or failed; used procedural SVG fallback.`],
-    };
-  }
+  const slotPrompts: Record<string, { size: '512x512' | '768x1024'; prompt: string; w: number; h: number }> = {
+    backdrop: {
+      size: '768x1024',
+      w: 768,
+      h: 1024,
+      prompt: `${input.artStyle} 2D game background illustration for "${input.title}", rich atmospheric lighting, no text, palette ${input.palette.primary} and ${input.palette.accent}`,
+    },
+    'hero-sprite': {
+      size: '512x512',
+      w: 512,
+      h: 512,
+      prompt: `${input.artStyle} 2D game hero character sprite for "${input.title}" (${input.mechanic}), centered, isolated on solid clean background, palette ${input.palette.primary} and ${input.palette.accent}`,
+    },
+    'collectible-sprite': {
+      size: '512x512',
+      w: 512,
+      h: 512,
+      prompt: `${input.artStyle} 2D game collectible item icon for "${input.title}", glowing gem or token, centered, isolated, palette ${input.palette.accent}`,
+    },
+    'obstacle-sprite': {
+      size: '512x512',
+      w: 512,
+      h: 512,
+      prompt: `${input.artStyle} 2D game hazard obstacle sprite for "${input.title}", distinct silhouette, centered, isolated`,
+    },
+    'ui-badge': {
+      size: '512x512',
+      w: 512,
+      h: 512,
+      prompt: `${input.artStyle} 2D game ornamental UI crest badge for "${input.title}", centered, no text`,
+    },
+  };
 
-  const merged = procedural.map((asset) => {
-    if (asset.id === 'backdrop') {
-      return {
-        ...asset,
-        dataUri: fluxBackdrop,
-        provider: 'flux-klein-4b',
-        modelId: cfg.model,
-        source: 'generated-ai' as const,
-        licence: 'Apache-2.0',
-        commercialSafe: 'unknown' as const,
-        prompt: backdropPrompt,
-      };
+  const warnings: string[] = [];
+  let fluxSucceeded = 0;
+  let failedCount = 0;
+  const merged: AssetManifestEntry[] = [];
+
+  for (const asset of procedural) {
+    const slot = slotPrompts[asset.id];
+    if (!slot) {
+      merged.push(asset);
+      continue;
     }
-    return asset;
-  });
+
+    const imgUri = await tryGenerateFluxImage(cfg, slot.prompt, slot.size);
+    if (!imgUri) {
+      failedCount++;
+      warnings.push(`FLUX generation failed for ${asset.id}; using procedural SVG fallback.`);
+      merged.push({ ...asset, status: 'fallback' });
+      continue;
+    }
+
+    const candidate: AssetManifestEntry = {
+      ...asset,
+      path: `assets/${asset.id}.png`,
+      dataUri: imgUri,
+      format: 'png',
+      width: slot.w,
+      height: slot.h,
+      status: 'ready',
+      provider: 'flux-klein-4b',
+      modelId: cfg.model,
+      source: 'generated-ai',
+      licence: 'Apache-2.0',
+      commercialSafe: 'unknown',
+      prompt: slot.prompt,
+    };
+
+    const valid = validateAssetEntry(candidate);
+    if (!valid.ok) {
+      failedCount++;
+      warnings.push(`FLUX asset ${asset.id} failed validation (${valid.issues.join('; ')}); using procedural SVG fallback.`);
+      merged.push({ ...asset, status: 'fallback' });
+      continue;
+    }
+
+    fluxSucceeded++;
+    merged.push(candidate);
+  }
 
   return {
     assets: merged,
-    providerUsed: 'flux',
-    fallbackUsed: false,
-    warnings: [],
+    providerUsed: fluxSucceeded > 0 ? 'flux' : 'procedural',
+    fallbackUsed: failedCount > 0,
+    failedCount,
+    warnings,
   };
 }
 

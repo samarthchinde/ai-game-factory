@@ -429,6 +429,43 @@ export function ProjectDetailPage() {
           <span className={`badge status-${detail.project.status}`}>{detail.project.status}</span>
         </div>
 
+        {activeVersion && (() => {
+          try {
+            const parsed = JSON.parse(activeVersion.specJson) as {
+              theme?: { artStyle?: string; animations?: { enabled?: boolean; intensity?: string } };
+              audio?: { preset?: string; music?: { enabled?: boolean; genre?: string } };
+              assets?: Array<{ status?: string }>;
+            };
+            const assetsList = parsed.assets ?? [];
+            const fallbackOrFailed = assetsList.filter((a) => a.status === 'fallback' || a.status === 'failed').length;
+            return (
+              <div className="options-row small-text" style={{ marginTop: '0.5rem', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <span className="badge">Art Style: {parsed.theme?.artStyle ?? 'casual'}</span>
+                <span className="badge">
+                  Assets: {assetsList.length} generated
+                  {fallbackOrFailed > 0 ? ` (${fallbackOrFailed} fallback/failed)` : ''}
+                </span>
+                <span className="badge">
+                  Audio: {parsed.audio?.preset ?? 'playful'} / Music: {parsed.audio?.music?.enabled ? parsed.audio.music.genre : 'off'}
+                </span>
+                <span className="badge">
+                  Animations: {parsed.theme?.animations?.enabled === false ? 'off' : (parsed.theme?.animations?.intensity ?? 'normal')}
+                </span>
+                {typeof detail.latestQa?.report.qualityScore === 'number' && (
+                  <span className={`badge ${detail.latestQa.passed ? 'status-approved' : 'status-failed'}`}>
+                    Quality: {detail.latestQa.report.qualityScore}/100
+                    {typeof detail.latestQa.report.visualScore === 'number'
+                      ? ` (Visual ${detail.latestQa.report.visualScore} · Gameplay ${detail.latestQa.report.gameplayScore ?? 0})`
+                      : ''}
+                  </span>
+                )}
+              </div>
+            );
+          } catch {
+            return null;
+          }
+        })()}
+
         {(activeJobId || job || steps.length > 0) && (
           <PipelineMonitor
             job={job}

@@ -220,12 +220,19 @@ export async function compile(rawSpec: unknown, options: CompileOptions): Promis
     'runtime-config.json': Buffer.from(runtimeConfigStr, 'utf8'),
   };
 
-  // Write any inline SVG dataUri assets to assets/<id>.svg so they are inspectable static files
+  // Write inline SVG, PNG, and WebP dataUri assets to assets/<id>.<ext> so they are inspectable static files
   for (const asset of spec.assets ?? []) {
-    if (asset.dataUri && asset.dataUri.startsWith('data:image/svg+xml;utf8,')) {
+    if (!asset.dataUri) continue;
+    const safeId = asset.id.replace(/[^a-zA-Z0-9_-]/g, '_');
+    if (asset.dataUri.startsWith('data:image/svg+xml;utf8,')) {
       const svgText = decodeURIComponent(asset.dataUri.slice('data:image/svg+xml;utf8,'.length));
-      const relPath = `assets/${asset.id.replace(/[^a-zA-Z0-9_-]/g, '_')}.svg`;
-      fileBuffers[relPath] = Buffer.from(svgText, 'utf8');
+      fileBuffers[`assets/${safeId}.svg`] = Buffer.from(svgText, 'utf8');
+    } else if (asset.dataUri.startsWith('data:image/png;base64,')) {
+      const b64 = asset.dataUri.slice('data:image/png;base64,'.length);
+      fileBuffers[`assets/${safeId}.png`] = Buffer.from(b64, 'base64');
+    } else if (asset.dataUri.startsWith('data:image/webp;base64,')) {
+      const b64 = asset.dataUri.slice('data:image/webp;base64,'.length);
+      fileBuffers[`assets/${safeId}.webp`] = Buffer.from(b64, 'base64');
     }
   }
 

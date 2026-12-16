@@ -192,12 +192,33 @@ export async function runGates(
     details: safety.ok ? 'No unsafe terms or PII patterns found' : safety.reasons.join('; '),
   });
 
-  // Gate 5: Asset availability & rights check
+  // Gate 5: Asset availability, sprite-sheet validation & rights check
   const t5 = Date.now();
   const typedSpec = spec && typeof spec === 'object' ? (spec as GdlSpec) : null;
   const assets = typedSpec?.assets ?? [];
   const restrictedAssets = assets.filter((a) => a.commercialSafe === 'restricted');
   const unknownAssets = assets.filter((a) => a.commercialSafe === 'unknown');
+  const brokenRefs: string[] = [];
+  const invalidSheets: string[] = [];
+  for (const a of assets) {
+    if (a.type !== 'audio' && a.dataUri && a.path) {
+      const target = path.join(buildDir, a.path);
+      if (!fs.existsSync(target) || fs.statSync(target).size === 0) {
+        brokenRefs.push(a.path);
+      }
+    }
+    if (a.type === 'spritesheet') {
+      if (
+        !a.spriteSheet ||
+        a.spriteSheet.frameWidth <= 0 ||
+        a.spriteSheet.frameHeight <= 0 ||
+        a.spriteSheet.frameCount < 1
+      ) {
+        invalidSheets.push(a.id);
+      }
+    }
+  }
+
   if (restrictedAssets.length > 0) {
     gates.push({
       id: 'asset_availability',
@@ -205,6 +226,19 @@ export async function runGates(
       status: 'fail',
       durationMs: Date.now() - t5,
       details: `Restricted commercial rights on assets: ${restrictedAssets.map((a) => a.name).join(', ')}`,
+    });
+  } else if (brokenRefs.length > 0 || invalidSheets.length > 0) {
+    gates.push({
+      id: 'asset_availability',
+      name: 'Asset Availability & Rights',
+      status: 'fail',
+      durationMs: Date.now() - t5,
+      details: [
+        brokenRefs.length > 0 ? `Missing/empty asset files: ${brokenRefs.join(', ')}` : '',
+        invalidSheets.length > 0 ? `Invalid spritesheet config: ${invalidSheets.join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join('; '),
     });
   } else if (unknownAssets.length > 0) {
     gates.push({
@@ -222,7 +256,7 @@ export async function runGates(
       durationMs: Date.now() - t5,
       details:
         assets.length > 0
-          ? `${assets.length} procedural/verified assets registered (commercialSafe=yes)`
+          ? `${assets.length} verified assets (SVG/spritesheet/audio) registered (commercialSafe=yes)`
           : 'Procedural runtime visuals & WebAudio fallback active',
     });
   }

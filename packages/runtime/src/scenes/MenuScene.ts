@@ -5,6 +5,7 @@ import {
   drawBeveledButton,
   drawStyledPanel,
   fadeSceneTransition,
+  getArtStyleRadius,
   hexToInt,
   renderStyledBackground,
 } from '../core/visuals.js';
@@ -28,15 +29,33 @@ export class MenuScene extends Phaser.Scene {
     this.cameras.main.fadeIn(140, 2, 6, 23);
     renderStyledBackground(this, spec);
 
-    // Hero card container
+    // Hero card container styled per artStyle
     const cardW = Math.min(340, width - 28);
-    drawStyledPanel(this, width / 2, 195, cardW, 224, {
+    const radius = getArtStyleRadius(spec.theme.artStyle);
+    drawStyledPanel(this, width / 2, 195, cardW, 234, {
       fill: 0x0f172a,
       border: primaryInt,
-      alpha: 0.84,
-      radius: 22,
+      alpha: 0.86,
+      radius,
       depth: 0,
     });
+
+    // Genre & Art Style pill
+    this.add
+      .text(
+        width / 2,
+        82,
+        `${spec.mechanic.type.toUpperCase()} · ${(spec.theme.artStyle ?? 'arcade').toUpperCase()}`,
+        {
+          fontFamily: font,
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: palette.accent,
+        },
+      )
+      .setOrigin(0.5)
+      .setAlpha(0.9)
+      .setDepth(2);
 
     // Hero SVG sprite if available, else emoji icon with idle float animation
     const heroTexKey = 'gf_asset_hero-sprite';

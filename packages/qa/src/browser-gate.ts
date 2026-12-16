@@ -177,20 +177,41 @@ export async function runBrowserSmokeGate(
       await page.waitForSelector('canvas', { timeout: 8000 });
       loadMs = Math.max(loadMs, Date.now() - t0);
 
-      const canvasOk = await page.evaluate(() => {
-        const doc = (
-          globalThis as unknown as {
-            document?: { querySelector(s: string): { width?: number; height?: number } | null };
-          }
-        ).document;
-        const c = doc?.querySelector('canvas');
-        return Boolean(c && (c.width ?? 0) > 0 && (c.height ?? 0) > 0);
+      const layoutCheck = await page.evaluate(() => {
+        const g = globalThis as unknown as {
+          innerWidth?: number;
+          document?: {
+            documentElement?: { scrollWidth?: number };
+            querySelector(s: string): {
+              width?: number;
+              height?: number;
+              getBoundingClientRect?: () => { width: number; height: number; right: number };
+            } | null;
+          };
+        };
+        const c = g.document?.querySelector('canvas');
+        const rect = c?.getBoundingClientRect?.();
+        const winW = g.innerWidth ?? 1280;
+        const scrollW = g.document?.documentElement?.scrollWidth ?? winW;
+        return {
+          canvasOk: Boolean(c && (c.width ?? 0) > 0 && (c.height ?? 0) > 0),
+          overflow: scrollW > winW + 2,
+          canvasOverflow: Boolean(rect && rect.right > winW + 2),
+        };
       });
-      if (!canvasOk) {
+      if (!layoutCheck.canvasOk) {
         return {
           status: 'fail',
           durationMs: Date.now() - started,
           details: `Canvas rendered with zero size at ${viewport.width}x${viewport.height}`,
+          loadMs,
+        };
+      }
+      if (layoutCheck.overflow || layoutCheck.canvasOverflow) {
+        return {
+          status: 'fail',
+          durationMs: Date.now() - started,
+          details: `UI horizontal overflow detected at ${viewport.width}x${viewport.height}`,
           loadMs,
         };
       }
