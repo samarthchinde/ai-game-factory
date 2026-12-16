@@ -1,0 +1,147 @@
+# Progress Log
+
+## feature/game-generation-observability (Done)
+- **What is done:**
+  - **Root cause fix for blank game preview:** Added `allow-same-origin` to `<iframe sandbox="allow-scripts allow-same-origin">` (safe because games run on separate origin `GAMES_PORT=8788`), added `Access-Control-Allow-Origin: *` on `/play/:projectId/:versionNumber/*`, and added runtime error capture + `gf:error` `postMessage` reporting inside compiled `index.html` and `ProjectDetailPage.tsx`.
+  - **Persistent Model Connectivity Status:** Added `providerLabel`, `endpoint`, and `checkedAt` to `GET /api/doctor` (never exposing API keys) and built `ModelStatusBar` in `apps/web` with Connected/Disconnected/Checking status, provider/model/endpoint display, last check time, error reason, and manual + 30s auto-refresh.
+  - **Live 12-Stage Pipeline Monitoring:** Fixed `JobRunner` to mark the active `job_steps` row as `failed` with structured error categories (`LLM_TIMEOUT`, `LLM_UNAUTHORIZED`, `LLM_UNREACHABLE`, `VALIDATION_ERROR`, etc.) and emit SSE step updates; updated `GET /api/projects/:id` to return `latestJobSteps` so progress persists across browser refreshes; built `PipelineMonitor` showing all 12 stages, durations, attempts, cancel/retry, and SSE reconnection status.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run e2e` (9 test files, 67 tests pass).
+  - Live Unsloth E2E against `http://localhost:8888/v1` (`unsloth/Qwen3.5-4B-GGUF`) completed all 12 stages (including 3-attempt `assemble` repair loop), compiled `Planetary Explorer Quiz` (10 questions), passed QA, served `/play/:id/1/`, and exported ZIPs.
+- **Known gaps:**
+  - Playwright Chromium browser smoke test remains `WARN` / skipped while `QA_BROWSER=off` and Chromium is not installed.
+
+## feat/13-hardening-team (Done)
+- **What is done:**
+  - Security & Reliability: Fastify `bodyLimit` (1 MB), per-IP rate limiting (`IpRateLimiter`) on `/api/projects`, `/api/projects/:id/revise`, and `/api/events`, `scripts/backup.mjs` (`npm run backup`), `scripts/cleanup-builds.mjs` (`npm run cleanup:builds`).
+  - E2E: `scripts/e2e.mjs` (`npm run e2e`) and `scripts/e2e-browser.mjs` (`npm run e2e:browser`).
+  - Team Docs: `docs/TEAM_GUIDE.md`, `docs/MODELS.md`, `docs/ARCHITECTURE.md` (with Mermaid diagram), `docs/ROADMAP.md`.
+  - Root `package.json`: ordered workspaces (`packages/*` before `apps/*`) so `npm run build` always builds libraries before apps.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run doctor && npm run e2e`
+  - All 65 tests across 9 test files pass, `doctor` passes, and `e2e` passes all 8 export ZIP targets.
+- **Known gaps:**
+  - Real local LLM run (Qwen3.5 / Phi-4-mini via Unsloth, Ollama, or llama.cpp) and optional Playwright Chromium browser smoke test (`QA_BROWSER=on`) were not executed in this offline/headless environment.
+
+## feat/12-analytics (Done)
+- **What is done:**
+  - `apps/server`: Added `POST /api/events` (size-capped, Zod-validated batch of 1..50 anonymous events, ignores unknown versions, CORS allows `GAMES_PORT` origin) and `GET /api/projects/:id/stats` (plays, completions, completion/replay/pause rates, average duration & score, platform/locale/device breakdown, daily series, rule-based insights, excluding `platform=preview` by default).
+  - `apps/web`: Implemented Stats tab with metric counters, SVG sparkline, and rule-based insights.
+- **How to test:**
+  - `npm test -w apps/server` (includes seeded-event analytics & preview-exclusion assertions).
+- **Known gaps:**
+  - None for v1 analytics.
+
+## feat/11-publishing (Done)
+- **What is done:**
+  - `packages/adapters`: Pure-JS ZIP export (`jszip`) for all 8 targets (`portal`, `web`, `itch.io`, `telegram` with `ready()`/`expand()`/`BOTFATHER_SETUP.md`, `discord` scaffold-only, `crazygames`/`poki`/`youtube-playables` submission kits), plus `rightsCheck()` with Poki exclusivity warning.
+  - `apps/server`: `GET /api/export-targets`, `POST /api/projects/:id/versions/:n/exports` (blocked without human approval & non-failing QA unless override reason given), `GET /api/projects/:id/versions/:n/exports`, path-traversal-safe `GET /api/exports/:id/download`, and `GET /portal` public listing page.
+  - `apps/web`: Full Publish tab with target cards, status badges, rights notes confirmation, export & download links, deploy instructions, and copy share link.
+- **How to test:**
+  - `npm test -w packages/adapters && npm test -w apps/server` (2 adapter tests + 8 server tests).
+- **Known gaps:**
+  - Analytics & Stats tab will be added in branch 12.
+
+## feat/10-mechanics-dodge-stack-draw (Done)
+- **What is done:**
+  - `packages/runtime`: Implemented `dodge` (`dodge-logic.ts`, `dodge-mechanic.ts`), `stack` (`stack-logic.ts`, `stack-mechanic.ts`), and `draw` (`draw-logic.ts`, `draw-mechanic.ts` solo sketch challenge — no AI judging or multiplayer in v1), all with `__GAME_TEST__` hooks.
+  - `packages/qa`: Added `dodge`, `stack`, `draw` bots and verified all 6 starter templates pass QA gates.
+  - `apps/server` & `docs/mechanics.md`: All 6 mechanics marked `ready` and documented.
+- **How to test:**
+  - `npm test -w packages/runtime && npm test -w packages/qa` (8 runtime tests + 3 QA tests).
+- **Known gaps:**
+  - `draw` is solo sketch mode in v1 (no AI judging or multiplayer).
+
+## feat/09-mechanics-guess-match (Done)
+- **What is done:**
+  - `packages/runtime`: Pure logic (`guess-logic.ts`, `match-logic.ts`) + Phaser mechanics (`guess-mechanic.ts`, `match-mechanic.ts`) with `__GAME_TEST__` hooks.
+  - `packages/qa`: Added `guess` and `match` QA bots + template gate verification.
+  - `apps/server`: Marked `guess` and `match` as `ready` in `/api/mechanics`.
+  - `docs/mechanics.md`: Documented all 6 mechanics and their GDL schemas.
+- **How to test:**
+  - `npm test -w packages/runtime && npm test -w packages/qa` (7 runtime tests + 3 QA tests).
+- **Known gaps:**
+  - `dodge`, `stack`, `draw` mechanics will be implemented in branch 10.
+
+## feat/08-web-ui (Done — Core Loop Milestone)
+- **What is done:**
+  - `apps/web`: Full creator workspace with Create page (`/` with prompt textarea, 5 example chips, mechanic & language options, template cards), Project Detail page (`/projects/:id` with SSE live timeline, retry/template fallback, sandboxed `<iframe sandbox="allow-scripts">` preview with Phone/Desktop toggle & reload, and tabs for Refine, Spec JSON editor with live validation, Tests/QA gates, Review/Approve, Versions diff/restore, plus Publish & Stats placeholders), Projects list (`/projects`), and Settings (`/settings` with `/api/doctor` diagnostics & `X-User` display name).
+- **How to test:**
+  - `npm test -w apps/web` (3 Vitest + Testing Library tests).
+  - Full mock-provider flow verified end-to-end via API/SSE tests (~1.5s per 12-step job with `MockProvider`). Real local model run (Unsloth/Ollama/llama.cpp) awaits a running local GPU model server.
+- **Known gaps:**
+  - Publish tab and Stats tab are placeholders until branches 11 and 12.
+
+## feat/07-pipeline-api (Done)
+- **What is done:**
+  - `packages/agents`: 12-step typed pipeline (`moderate_prompt`, `director`, `content`, `theme`, `translate`, `assemble` with 3-attempt repair loop, `save_version`, `compile`, `qa_gates`, `review`, `distribution_copy`, `done`), plus `runRevisePipeline` and template fast-path.
+  - `apps/server`: Persisted `JobRunner` (marks interrupted jobs on restart, supports `cancel` & `retry`, `EventEmitter` for SSE), `SqlitePipelineRepository`, and full `/api/*` REST + SSE routes (`/api/projects`, `/api/projects/:id`, `/versions/:n/spec`, `/revise`, `/rebuild`, `/review`, `/jobs/:id`, `/jobs/:id/events`, `/templates`, `/mechanics`, `/doctor`).
+- **How to test:**
+  - `npm test -w packages/agents && npm test -w apps/server` (4 agent tests + 8 server tests including full 12-step MockProvider run, repair loop, SSE, revise, manual PATCH, and approve).
+- **Known gaps:**
+  - `POST /api/projects/:id/versions/:n/exports` and `POST /api/events` will be added in branches 11 and 12.
+
+## feat/06-qa-gates (Done)
+- **What is done:**
+  - `packages/qa`: `runGates(buildDir, spec, opts)` running 5 gates: `spec_validation`, `semantic_checks`, `bundle_integrity` (SHA-256 manifest verification, size budget, zero external URLs), `content_safety` (`packages/qa/data/blocklist.json` English + Hindi/Hinglish + email/phone PII), and optional `browser_smoke` (Playwright Chromium + `runQuizBot` via `window.__GAME_TEST__`, skipping cleanly when `QA_BROWSER=off` or Chromium is missing).
+  - `scripts/qa.mjs` (`npm run qa -- <buildDir>`) CLI saving reports to `data/qa/`.
+- **How to test:**
+  - `npm test -w packages/qa` (2 tests covering known-good build, broken `answerIndex`, external URL injection, unsafe content/PII, and browser gate skip).
+- **Known gaps:**
+  - Bots for `guess`, `match`, `dodge`, `stack`, `draw` will be added alongside their mechanics in branches 09 and 10.
+
+## feat/05-llm-gateway (Done)
+- **What is done:**
+  - `packages/llm`: `LLMProvider` interface, `OpenAICompatibleProvider` (AbortController timeout, typed errors `Unreachable`/`Unauthorized` with Unsloth hint/`ModelNotFound`/`Timeout`/`BadResponse`, `listModels()`), `MockProvider` (deterministic keyword-driven fixtures + `MOCK_FAIL_FIRST_N`).
+  - `LLMRouter.callJSON()`: strips `<think>` tags and markdown fences, extracts balanced JSON, repairs trailing commas/quotes, retries with exact validation issues at lower temperature, enforces `LLM_CONCURRENCY` via `Semaphore`, and emits `AgentRunRecord` callbacks.
+  - `scripts/eval-llm.mjs` (`npm run eval:llm`) running 10 fixed prompts and saving reports to `data/eval/`.
+- **How to test:**
+  - `npm test -w packages/llm` (4 tests) and `npm run eval:llm -- --mock`.
+- **Known gaps:**
+  - Real local model evaluation (Qwen3.5 4B vs 9B) will be run when a local model server is active.
+
+## feat/04-compiler (Done)
+- **What is done:**
+  - `packages/compiler`: Deterministic `compile(spec, opts)` that normalizes & validates GDL, generates self-contained `index.html` (CSP meta, SVG emoji favicon, OG tags, zero external URLs), copies `runtime.js`, writes canonical `game.json`, `runtime-config.json`, and `manifest.json` (SHA-256 per file, deterministic hash), and enforces 3 MB warn / 6 MB max size budget.
+  - `apps/server`: Added `SqliteBuildRepository`, `POST /api/projects/:id/versions/:n/build`, and `/play/:projectId/:versionNumber/*` on `GAMES_PORT` with CSP, `X-Content-Type-Options: nosniff`, and path-traversal protection.
+- **How to test:**
+  - `npm test -w packages/compiler && npm test -w apps/server` (3 compiler tests + 7 server tests pass).
+- **Known gaps:**
+  - None for compiler & static serving.
+
+## feat/03-runtime (Done)
+- **What is done:**
+  - `packages/runtime`: Phaser 3 + Vite IIFE bundle (`dist/runtime.js`, ~1.5 MB / 347 KB gzip) exposing `window.GameFactory.start({ spec, container, analyticsUrl?, versionId?, platform? })`.
+  - Pure unit-testable core modules (`storage`, `i18n` with EN+HI, `events`, `platform`, `input`, `audio` WebAudio procedural SFX, `scoring`, `quiz-logic`).
+  - Thin Phaser scenes (`BootScene`, `MenuScene`, `PlayScene`, `ResultsScene`), responsive `360x640` scale-to-fit, pause overlay (button, Esc/P, tab visibility auto-pause), `?test=1` `window.__GAME_TEST__` hooks, and full `quiz` mechanic.
+  - Dev harness at `packages/runtime/dev/index.html`.
+- **How to test:**
+  - `npm test -w packages/runtime` (5 tests covering event order, input mapping, storage fallback, i18n, scoring & quiz logic).
+- **Known gaps:**
+  - Mechanics `guess`, `match`, `dodge`, `stack`, `draw` will be added in branches 09 and 10.
+
+## feat/02-gdl (Done)
+- **What is done:**
+  - `packages/gdl`: JSON Schema (Draft 2020-12) and matching TypeScript types for GDL 1.0 across all 6 mechanics (`quiz`, `guess`, `match`, `dodge`, `stack`, `draw`).
+  - `validateSpec(spec)` using Ajv 2020 + `ajv-formats` plus semantic checks (unique ids, `answerIndex` bounds, option uniqueness & length <= 60, prompt length <= 200, `guess` answer in options, locale completeness, no empty strings, <= 200 KB).
+  - `normalizeSpec(spec)`, `normalizeLocalized()`, and `mergePartialSpec(spec, partial)`.
+  - 7 starter templates in `packages/gdl/templates/*.json` (one per mechanic + `quiz-indian-cities` in `en` + `hi`).
+- **How to test:**
+  - `npm test -w packages/gdl` (30 tests: all 7 templates, 26+ invalid fixtures, normalization, merge).
+- **Known gaps:**
+  - None for GDL 1.0.
+
+## feat/01-foundation (Done)
+- **What is done:**
+  - Monorepo with npm workspaces (`apps/server`, `apps/web`, `packages/{gdl,runtime,compiler,llm,agents,qa,adapters}`), strict TypeScript (`tsconfig.base.json`), ESLint 9 (`no-explicit-any`), Prettier, Vitest, `.editorconfig`, `.nvmrc`.
+  - `apps/server`: Fastify + TypeScript with `buildApp(config)` & `buildGamesApp(config)`, Zod-validated env config (`PORT=8787`, `GAMES_PORT=8788`), Pino logging, CORS, global `{ error: { code, message, details? } }` handler, `GET /api/health`, SQLite WAL connection + idempotent migration runner (`001_init.sql` with all 10 tables + immutability trigger), repository interfaces & SQLite implementations for `projects` and `versions`.
+  - `apps/web`: Minimal responsive React + Vite + TypeScript app with `Create` (`/`), `Projects` (`/projects`), `Settings` (`/settings`), header `"AI Game Factory"`, and live `"Server: OK / unreachable"` indicator.
+  - Cross-platform scripts: `scripts/setup.mjs`, `scripts/dev.mjs`, `scripts/doctor.mjs`.
+  - Docker (`Dockerfile`, `docker-compose.yml`), CI (`.github/workflows/ci.yml`), PR template, `CONTRIBUTING.md`, `README.md`, `docs/FACTORY_CONTEXT.md`, `docs/DECISIONS.md`, `docs/TEAM_GUIDE.md`.
+- **How to test:**
+  - `npm run typecheck && npm run lint && npm test && npm run build && npm run doctor`
+  - All 9 test files (14 tests) pass.
+- **Known gaps:**
+  - All `packages/*` are wired skeletons awaiting implementation in branches 02–11.
+  - `Playwright Chromium` is not installed yet (warns in `doctor`, `QA_BROWSER=off`).
+

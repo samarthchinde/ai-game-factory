@@ -1,0 +1,58 @@
+{
+  "id": "match",
+  "name": "Emoji Pair Match",
+  "description": "Flip cards and match pairs in memory mode.",
+  "mechanic": "match",
+  "spec": {
+    "gdlVersion": "1.0",
+    "identity": {
+      "id": "emoji-pair-match",
+      "title": { "en": "Emoji Pair Match" },
+      "description": { "en": "Match each animal with its favorite food or habitat!" },
+      "locales": ["en"],
+      "ageRating": "all"
+    },
+    "mechanic": {
+      "type": "match",
+      "params": {
+        "mode": "memory",
+        "timeLimitSeconds": 90
+      }
+    },
+    "content": {
+      "pairs": [
+        { "id": "m1", "a": { "en": "🐼 Panda" }, "b": { "en": "🎋 Bamboo" } },
+        { "id": "m2", "a": { "en": "🐝 Bee" }, "b": { "en": "🍯 Honey" } },
+        { "id": "m3", "a": { "en": "🐒 Monkey" }, "b": { "en": "🍌 Banana" } },
+        { "id": "m4", "a": { "en": "🐇 Rabbit" }, "b": { "en": "🥕 Carrot" } },
+        { "id": "m5", "a": { "en": "🐧 Penguin" }, "b": { "en": "❄️ Ice" } },
+        { "id": "m6", "a": { "en": "🐪 Camel" }, "b": { "en": "🏜️ Desert" } }
+      ]
+    },
+    "scoring": {
+      "pointsPerCorrect": 100,
+      "timeBonus": 15,
+      "streakBonus": 20
+    },
+    "input": ["tap"],
+    "theme": {
+      "palette": {
+        "primary": "#059669",
+        "accent": "#eab308",
+        "background": "#064e3b",
+        "text": "#ecfdf5"
+      },
+      "fontFamily": "\"Trebuchet MS\", sans-serif",
+      "emoji": { "icon": "🃏" }
+    },
+    "audio": { "preset": "playful" },
+    "strings": {},
+    "social": {
+      "scorecard": true,
+      "shareText": { "en": "I matched all pairs in Emoji Pair Match!" }
+    },
+    "monetisation": { "adMoments": [] },
+    "distribution": { "targets": ["portal", "web"] }
+  }
+}
+

@@ -1,0 +1,52 @@
+{
+  "id": "stack",
+  "name": "Skyline Tower Stack",
+  "description": "Tap at the exact moment to stack blocks sky-high.",
+  "mechanic": "stack",
+  "spec": {
+    "gdlVersion": "1.0",
+    "identity": {
+      "id": "skyline-tower-stack",
+      "title": { "en": "Skyline Tower Stack" },
+      "description": { "en": "Drop each moving block cleanly to build the tallest tower!" },
+      "locales": ["en"],
+      "ageRating": "all"
+    },
+    "mechanic": {
+      "type": "stack",
+      "params": {
+        "blockColors": ["#f97316", "#f59e0b", "#10b981", "#06b6d4", "#6366f1"],
+        "startWidth": 180,
+        "speed": 180,
+        "speedRamp": 10,
+        "perfectTolerancePx": 6,
+        "targetLevel": 15
+      }
+    },
+    "scoring": {
+      "pointsPerCorrect": 50,
+      "timeBonus": 0,
+      "streakBonus": 25
+    },
+    "input": ["tap", "action"],
+    "theme": {
+      "palette": {
+        "primary": "#6366f1",
+        "accent": "#22d3ee",
+        "background": "#0f172a",
+        "text": "#f8fafc"
+      },
+      "fontFamily": "system-ui, -apple-system, sans-serif",
+      "emoji": { "icon": "🧱" }
+    },
+    "audio": { "preset": "arcade" },
+    "strings": {},
+    "social": {
+      "scorecard": true,
+      "shareText": { "en": "I stacked a skyline tower! Can you beat my height?" }
+    },
+    "monetisation": { "adMoments": [] },
+    "distribution": { "targets": ["portal", "web"] }
+  }
+}
+

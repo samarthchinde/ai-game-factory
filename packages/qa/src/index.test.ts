@@ -1,0 +1,87 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { compile } from '@ai-game-factory/compiler';
+import { getTemplateById, type QuizSpec } from '@ai-game-factory/gdl';
+import { afterEach, describe, expect, it } from 'vitest';
+import { checkTextSafety, runGates } from './index.js';
+
+describe('@ai-game-factory/qa', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop();
+      if (dir && fs.existsSync(dir)) {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  function makeTempDir(): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gf-qa-'));
+    tempDirs.push(dir);
+    return dir;
+  }
+
+  it('passes a known-good build and skips browser gate cleanly when disabled or missing chromium', async () => {
+    const tpl = getTemplateById('quiz')!;
+    const outDir = makeTempDir();
+    await compile(tpl.spec, { outDir, versionId: '1' });
+
+    const report = await runGates(outDir, tpl.spec, { browser: false });
+    expect(report.passed).toBe(true);
+    expect(report.gates.find((g) => g.id === 'spec_validation')?.status).toBe('pass');
+    expect(report.gates.find((g) => g.id === 'semantic_checks')?.status).toBe('pass');
+    expect(report.gates.find((g) => g.id === 'bundle_integrity')?.status).toBe('pass');
+    expect(report.gates.find((g) => g.id === 'content_safety')?.status).toBe('pass');
+    expect(report.gates.find((g) => g.id === 'browser_smoke')?.status).toBe('skipped');
+    expect(report.metrics.sizeBytes).toBeGreaterThan(0);
+
+    // Also verify browser gate skips cleanly if enabled without chromium installed
+    const browserSkip = await runGates(outDir, tpl.spec, { browser: true });
+    expect(['skipped', 'pass']).toContain(browserSkip.gates.find((g) => g.id === 'browser_smoke')?.status);
+  });
+
+  it('catches broken answerIndex, external URLs in index.html, manifest tampering, and unsafe content', async () => {
+    const tpl = getTemplateById('quiz')!;
+    const outDir = makeTempDir();
+    await compile(tpl.spec, { outDir, versionId: '1' });
+
+    // 1. Broken answerIndex
+    const badSpec = structuredClone(tpl.spec) as QuizSpec;
+    badSpec.content.questions[0]!.answerIndex = 9;
+    const r1 = await runGates(outDir, badSpec, { browser: false });
+    expect(r1.passed).toBe(false);
+    expect(r1.gates.find((g) => g.id === 'spec_validation')?.status).toBe('fail');
+
+    // 2. External URL injected into index.html (and manifest updated or caught by hash/URL check)
+    const htmlPath = path.join(outDir, 'index.html');
+    const origHtml = fs.readFileSync(htmlPath, 'utf8');
+    fs.writeFileSync(htmlPath, `${origHtml}\n<!-- https://evil.example.com/tracker.js -->`);
+    const r2 = await runGates(outDir, tpl.spec, { browser: false });
+    expect(r2.passed).toBe(false);
+    expect(r2.gates.find((g) => g.id === 'bundle_integrity')?.status).toBe('fail');
+
+    // 3. Unsafe word & PII checks
+    expect(checkTextSafety('A fun quiz about Indian food').ok).toBe(true);
+    expect(checkTextSafety('This contains chutiya slur').ok).toBe(false);
+    expect(checkTextSafety('Contact me at user@example.com').ok).toBe(false);
+
+    const unsafeSpec = structuredClone(tpl.spec) as QuizSpec;
+    unsafeSpec.content.questions[0]!.prompt = { en: 'Contact admin@example.com for answers?' };
+    const r3 = await runGates(outDir, unsafeSpec, { browser: false });
+    expect(r3.passed).toBe(false);
+    expect(r3.gates.find((g) => g.id === 'content_safety')?.status).toBe('fail');
+  });
+
+  it('passes QA gates for guess, match, dodge, stack, and draw starter templates', async () => {
+    for (const id of ['guess', 'match', 'dodge', 'stack', 'draw']) {
+      const tpl = getTemplateById(id)!;
+      const outDir = makeTempDir();
+      await compile(tpl.spec, { outDir, versionId: '1' });
+      const report = await runGates(outDir, tpl.spec, { browser: false });
+      expect(report.passed, `Template ${id} failed QA`).toBe(true);
+    }
+  });
+});

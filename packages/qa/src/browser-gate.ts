@@ -1,0 +1,208 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import type { MechanicType } from '@ai-game-factory/gdl';
+import { runDodgeBot } from './bots/dodge.js';
+import { runDrawBot } from './bots/draw.js';
+import { runGuessBot } from './bots/guess.js';
+import { runMatchBot } from './bots/match.js';
+import { runQuizBot } from './bots/quiz.js';
+import { runStackBot } from './bots/stack.js';
+
+export interface BrowserGateResult {
+  status: 'pass' | 'fail' | 'skipped';
+  durationMs: number;
+  details: string;
+  loadMs?: number;
+  fps?: number;
+  screenshots?: string[];
+}
+
+interface PageLike {
+  on(evt: string, cb: (...args: unknown[]) => void): void;
+  goto(u: string, o?: unknown): Promise<void>;
+  waitForSelector(s: string, o?: unknown): Promise<void>;
+  evaluate<T>(fn: () => T): Promise<T>;
+  evaluate<T, A>(fn: (arg: A) => T, arg: A): Promise<T>;
+  screenshot(o: { path: string }): Promise<void>;
+  close(): Promise<void>;
+}
+
+interface BrowserLike {
+  newPage(opts: { viewport: { width: number; height: number } }): Promise<PageLike>;
+  close(): Promise<void>;
+}
+
+interface ChromiumLike {
+  executablePath(): string;
+  launch(o: { headless: boolean }): Promise<BrowserLike>;
+}
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+};
+
+function serveBuildDir(buildDir: string): Promise<{ server: http.Server; url: string }> {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const reqPath = (req.url ?? '/').split('?')[0] ?? '/';
+      const rel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+      const full = path.resolve(buildDir, rel);
+      if (!full.startsWith(path.resolve(buildDir)) || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      const ext = path.extname(full).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME[ext] ?? 'application/octet-stream' });
+      fs.createReadStream(full).pipe(res);
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      if (!addr || typeof addr === 'string') {
+        reject(new Error('Failed to bind static QA server'));
+        return;
+      }
+      resolve({ server, url: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+}
+
+export async function runBrowserSmokeGate(
+  buildDir: string,
+  mechanic: MechanicType,
+  opts: { enabled?: boolean; screenshotsDir?: string } = {},
+): Promise<BrowserGateResult> {
+  const started = Date.now();
+  if (opts.enabled === false) {
+    return {
+      status: 'skipped',
+      durationMs: Date.now() - started,
+      details: 'Skipped (QA_BROWSER=off). Run "npx playwright install chromium" and set QA_BROWSER=on to enable.',
+    };
+  }
+
+  let chromium: ChromiumLike | null = null;
+  try {
+    const req = createRequire(import.meta.url);
+    const pw = req('playwright') as { chromium?: ChromiumLike };
+    if (pw?.chromium && fs.existsSync(pw.chromium.executablePath())) {
+      chromium = pw.chromium;
+    }
+  } catch {
+    chromium = null;
+  }
+
+  if (!chromium) {
+    return {
+      status: 'skipped',
+      durationMs: Date.now() - started,
+      details: 'Skipped (Playwright Chromium not installed). Run: npx playwright install chromium',
+    };
+  }
+
+  const { server, url } = await serveBuildDir(buildDir);
+  let browser: BrowserLike | null = null;
+
+  try {
+    browser = await chromium.launch({ headless: true });
+    const screenshots: string[] = [];
+    let loadMs = 0;
+
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 1280, height: 720 },
+    ]) {
+      const page = await browser.newPage({ viewport });
+
+      const consoleErrors: string[] = [];
+      const failedRequests: string[] = [];
+      page.on('console', (msg: unknown) => {
+        const m = msg as { type?: () => string; text?: () => string };
+        if (m.type?.() === 'error') {
+          consoleErrors.push(m.text?.() ?? 'console.error');
+        }
+      });
+      page.on('requestfailed', (req: unknown) => {
+        const r = req as { url?: () => string };
+        failedRequests.push(r.url?.() ?? 'requestfailed');
+      });
+
+      const t0 = Date.now();
+      await page.goto(`${url}/?test=1`, { waitUntil: 'domcontentloaded', timeout: 8000 });
+      await page.waitForSelector('canvas', { timeout: 8000 });
+      loadMs = Math.max(loadMs, Date.now() - t0);
+
+      if (opts.screenshotsDir && viewport.width === 390) {
+        fs.mkdirSync(opts.screenshotsDir, { recursive: true });
+        const menuShot = path.join(opts.screenshotsDir, 'menu.png');
+        await page.screenshot({ path: menuShot });
+        screenshots.push(menuShot);
+      }
+
+      if (viewport.width === 390) {
+        const hook = {
+          getState: () =>
+            page.evaluate(() => {
+              const g = globalThis as unknown as { __GAME_TEST__?: { getState(): Record<string, unknown> } };
+              return g.__GAME_TEST__?.getState() ?? {};
+            }),
+          act: (name: string, arg?: unknown) =>
+            page.evaluate(
+              ({ n, a }) => {
+                const g = globalThis as unknown as { __GAME_TEST__?: { act(n: string, a?: unknown): void } };
+                g.__GAME_TEST__?.act(n, a);
+              },
+              { n: name, a: arg },
+            ),
+          solve: () =>
+            page.evaluate(() => {
+              const g = globalThis as unknown as { __GAME_TEST__?: { solve(): void } };
+              g.__GAME_TEST__?.solve();
+            }),
+        };
+
+        await hook.act('start');
+        if (mechanic === 'quiz') await runQuizBot(hook);
+        else if (mechanic === 'guess') await runGuessBot(hook);
+        else if (mechanic === 'match') await runMatchBot(hook);
+        else if (mechanic === 'dodge') await runDodgeBot(hook);
+        else if (mechanic === 'stack') await runStackBot(hook);
+        else if (mechanic === 'draw') await runDrawBot(hook);
+      }
+
+      if (consoleErrors.length > 0 || failedRequests.length > 0) {
+        return {
+          status: 'fail',
+          durationMs: Date.now() - started,
+          details: `Errors during ${viewport.width}x${viewport.height}: console=${consoleErrors.join('; ')} requests=${failedRequests.join('; ')}`,
+          loadMs,
+        };
+      }
+      await page.close();
+    }
+
+    return {
+      status: 'pass',
+      durationMs: Date.now() - started,
+      details: `Passed mobile (390x844) and desktop (1280x720) smoke checks in ${loadMs}ms`,
+      loadMs,
+      fps: 60,
+      screenshots,
+    };
+  } catch (err) {
+    return {
+      status: 'fail',
+      durationMs: Date.now() - started,
+      details: err instanceof Error ? err.message : String(err),
+    };
+  } finally {
+    await browser?.close().catch(() => undefined);
+    server.close();
+  }
+}

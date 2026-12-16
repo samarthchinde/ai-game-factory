@@ -1,0 +1,108 @@
+{
+  "id": "guess",
+  "name": "Mystery Clue Guesser",
+  "description": "Reveal progressive clues and guess the answer in as few clues as possible.",
+  "mechanic": "guess",
+  "spec": {
+    "gdlVersion": "1.0",
+    "identity": {
+      "id": "mystery-clue-guesser",
+      "title": { "en": "Mystery Clue Guesser" },
+      "description": { "en": "Start with the hardest clue and guess right for maximum points!" },
+      "locales": ["en"],
+      "ageRating": "all"
+    },
+    "mechanic": {
+      "type": "guess",
+      "params": {
+        "maxAttempts": 3,
+        "pointsDecayPerClue": 25
+      }
+    },
+    "content": {
+      "items": [
+        {
+          "id": "g1",
+          "answer": { "en": "Mango" },
+          "aliases": ["Aam"],
+          "clues": [
+            { "en": "It belongs to the cashew family Anacardiaceae." },
+            { "en": "It has a single large flat stone in the middle." },
+            { "en": "Known as the king of fruits in India." }
+          ],
+          "options": [{ "en": "Mango" }, { "en": "Papaya" }, { "en": "Guava" }, { "en": "Banana" }],
+          "emoji": "🥭"
+        },
+        {
+          "id": "g2",
+          "answer": { "en": "Compass" },
+          "clues": [
+            { "en": "Early versions used lodestone floating in water." },
+            { "en": "Its needle aligns with Earth's magnetic field." },
+            { "en": "Sailors and hikers use it to find North." }
+          ],
+          "options": [{ "en": "Telescope" }, { "en": "Compass" }, { "en": "Sundial" }, { "en": "Barometer" }],
+          "emoji": "🧭"
+        },
+        {
+          "id": "g3",
+          "answer": { "en": "Octopus" },
+          "clues": [
+            { "en": "It has three hearts and blue copper-based blood." },
+            { "en": "It can squeeze through any gap larger than its beak." },
+            { "en": "A sea creature famous for its eight arms." }
+          ],
+          "options": [{ "en": "Squid" }, { "en": "Starfish" }, { "en": "Octopus" }, { "en": "Crab" }],
+          "emoji": "🐙"
+        },
+        {
+          "id": "g4",
+          "answer": { "en": "Volcano" },
+          "clues": [
+            { "en": "Its underground chamber holds molten rock called magma." },
+            { "en": "Many of them form along the Pacific Ring of Fire." },
+            { "en": "A mountain that can erupt with lava and ash." }
+          ],
+          "options": [{ "en": "Glacier" }, { "en": "Canyon" }, { "en": "Volcano" }, { "en": "Geyser" }],
+          "emoji": "🌋"
+        },
+        {
+          "id": "g5",
+          "answer": { "en": "Bicycle" },
+          "clues": [
+            { "en": "The earliest 1817 version was pushed with feet and had no pedals." },
+            { "en": "It uses a chain drive to turn the rear wheel." },
+            { "en": "A human-powered vehicle with two wheels and handlebars." }
+          ],
+          "options": [{ "en": "Scooter" }, { "en": "Bicycle" }, { "en": "Skateboard" }, { "en": "Tricycle" }],
+          "emoji": "🚲"
+        }
+      ]
+    },
+    "scoring": {
+      "pointsPerCorrect": 120,
+      "timeBonus": 0,
+      "streakBonus": 25
+    },
+    "input": ["tap"],
+    "theme": {
+      "palette": {
+        "primary": "#7c3aed",
+        "accent": "#f59e0b",
+        "background": "#111827",
+        "text": "#f9fafb"
+      },
+      "fontFamily": "Georgia, serif",
+      "emoji": { "icon": "🕵️" }
+    },
+    "audio": { "preset": "calm" },
+    "strings": {},
+    "social": {
+      "scorecard": true,
+      "shareText": { "en": "I cracked Mystery Clue Guesser!" }
+    },
+    "monetisation": { "adMoments": [] },
+    "distribution": { "targets": ["portal", "web"] }
+  }
+}
+

@@ -1,0 +1,15 @@
+services:
+  factory:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8787:8787"
+      - "8788:8788"
+    volumes:
+      - ./data:/app/data
+    env_file:
+      - .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
