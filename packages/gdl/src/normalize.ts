@@ -452,6 +452,19 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
       if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
         delete cloned.content;
       }
+    } else if (mType === 'race') {
+      if (typeof params.laps === 'number') params.laps = Math.round(clamp(params.laps, 1, 10));
+      if (typeof params.opponents === 'number') params.opponents = Math.round(clamp(params.opponents, 1, 6));
+      if (typeof params.maxSpeed === 'number') params.maxSpeed = clamp(params.maxSpeed, 180, 600);
+      if (typeof params.acceleration === 'number') params.acceleration = clamp(params.acceleration, 80, 400);
+      if (typeof params.handling === 'number') params.handling = clamp(params.handling, 120, 420);
+      if (typeof params.driftBoost === 'number') params.driftBoost = clamp(params.driftBoost, 20, 200);
+      if (typeof params.nitroPower === 'number') params.nitroPower = clamp(params.nitroPower, 50, 250);
+      if (typeof params.lives === 'number') params.lives = Math.round(clamp(params.lives, 1, 5));
+      if (typeof params.trackCount === 'number') params.trackCount = Math.round(clamp(params.trackCount, 1, 5));
+      if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
+        delete cloned.content;
+      }
     } else if (mType === 'stack') {
       if (typeof params.startWidth === 'number') {
         params.startWidth = clamp(params.startWidth, 60, 300);

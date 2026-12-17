@@ -23,7 +23,7 @@ describe('@ai-game-factory/gdl', () => {
     expect(templates.length).toBe(11);
 
     const mechanics = new Set(templates.map((t) => t.mechanic));
-    expect(mechanics).toEqual(new Set(['quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d']));
+    expect(mechanics).toEqual(new Set(['quiz', 'guess', 'match', 'dodge', 'race', 'stack', 'draw', 'prototype3d']));
 
     for (const tpl of templates) {
       const result = validateSpec(tpl.spec);

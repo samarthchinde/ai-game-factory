@@ -19,7 +19,8 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     const session = this.registry.get('session') as RuntimeSession;
     const { spec } = session;
-    const { width } = this.scale;
+    const { width, height } = this.scale;
+    const compact = height < 520;
     const palette = spec.theme.palette;
     const font = spec.theme.fontFamily;
     const primaryInt = hexToInt(palette.primary, 0xf97316);
@@ -128,7 +129,7 @@ export class MenuScene extends Phaser.Scene {
     };
 
     // Start button (>= 48px touch target)
-    drawBeveledButton(this, width / 2, 366, 232, 54, getUiString('start', session.locale, spec.strings), {
+    drawBeveledButton(this, width / 2, compact ? 350 : 366, 232, 54, getUiString('start', session.locale, spec.strings), {
       fill: primaryInt,
       border: accentInt,
       fontFamily: font,
@@ -139,7 +140,7 @@ export class MenuScene extends Phaser.Scene {
     // Sound toggle
     const soundLabel = () =>
       getUiString(session.audio.isMuted() ? 'soundOff' : 'soundOn', session.locale, spec.strings);
-    const soundBtn = drawBeveledButton(this, width / 2, 436, 200, 48, soundLabel(), {
+    const soundBtn = drawBeveledButton(this, width / 2, compact ? 414 : 436, 200, 48, soundLabel(), {
       fill: 0x1e293b,
       border: 0x64748b,
       textColor: palette.text,

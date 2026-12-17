@@ -1,36 +1,60 @@
 {
   "id": "arcade-racing",
   "name": "Neon Highway Turbo",
-  "description": "Arcade racing: weave through traffic hazards, grab turbo bolts, and beat the speed ramp!",
-  "mechanic": "dodge",
+  "description": "True arcade racing: accelerate, brake, drift corners to charge nitro, overtake AI rivals, and conquer 3 neon circuits!",
+  "mechanic": "race",
   "spec": {
     "gdlVersion": "1.0",
     "identity": {
       "id": "neon-highway-turbo",
       "title": { "en": "Neon Highway Turbo" },
-      "description": { "en": "Steer your cyber racer past roadblocks and collect turbo energy!" },
+      "description": { "en": "Drift corners, fire nitro boost, and overtake rival racers across 3 high-speed circuits!" },
       "locales": ["en"],
       "ageRating": "all"
     },
     "mechanic": {
-      "type": "dodge",
+      "type": "race",
       "params": {
-        "playerEmoji": "🏎️",
-        "obstacleEmojis": ["🚧", "🛢️", "🚙"],
-        "collectibleEmojis": ["⚡", "🪙"],
+        "laps": 2,
+        "opponents": 3,
+        "maxSpeed": 340,
+        "acceleration": 220,
+        "handling": 270,
+        "driftBoost": 95,
+        "nitroPower": 140,
         "lives": 3,
-        "baseSpeed": 230,
-        "speedRamp": 20,
-        "spawnEveryMs": 620,
-        "goalScore": 700
+        "trackCount": 3,
+        "tracks": [
+          {
+            "name": "Neon Expressway",
+            "roadColor": "#1e293b",
+            "curbColor": "#06b6d4",
+            "sceneryColor": "#0f172a",
+            "curveIntensity": 0.35
+          },
+          {
+            "name": "Sunset Canyon",
+            "roadColor": "#292524",
+            "curbColor": "#f97316",
+            "sceneryColor": "#451a03",
+            "curveIntensity": 0.6
+          },
+          {
+            "name": "Cyber Apex GP",
+            "roadColor": "#171717",
+            "curbColor": "#ec4899",
+            "sceneryColor": "#1e1b4b",
+            "curveIntensity": 0.85
+          }
+        ]
       }
     },
     "scoring": {
-      "pointsPerCorrect": 60,
-      "timeBonus": 15,
-      "streakBonus": 20
+      "pointsPerCorrect": 150,
+      "timeBonus": 25,
+      "streakBonus": 50
     },
-    "input": ["move", "tap"],
+    "input": ["move", "action", "tap"],
     "theme": {
       "palette": {
         "primary": "#06b6d4",
@@ -39,15 +63,15 @@
         "text": "#f8fafc"
       },
       "fontFamily": "system-ui, -apple-system, sans-serif",
-      "emoji": { "icon": "🏎️" },
+      "emoji": { "icon": "🏁" },
       "artStyle": "futuristic",
-      "backgroundStyle": "grid"
+      "backgroundStyle": "grid",
+      "animations": { "enabled": true, "intensity": "juicy" }
     },
     "audio": { "preset": "arcade", "sfxVolume": 0.8, "music": { "enabled": true, "genre": "arcade", "volume": 0.3 } },
     "strings": {},
-    "social": { "scorecard": true, "shareText": "I tore up the track in Neon Highway Turbo!" },
+    "social": { "scorecard": true, "shareText": "I conquered the Neon Highway Turbo circuits!" },
     "monetisation": { "adMoments": [] },
     "distribution": { "targets": ["portal", "web", "itch.io", "crazygames", "poki"] }
   }
 }
-

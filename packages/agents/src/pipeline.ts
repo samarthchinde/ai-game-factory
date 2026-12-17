@@ -124,7 +124,7 @@ function assembleSpecObject(input: {
       timeBonus: 20,
       streakBonus: 25,
     },
-    input: plan.mechanic === 'dodge' || plan.mechanic === 'draw' || plan.mechanic === 'prototype3d' ? ['move', 'tap'] : ['tap'],
+    input: plan.mechanic === 'dodge' || plan.mechanic === 'race' || plan.mechanic === 'draw' || plan.mechanic === 'prototype3d' ? ['move', 'action', 'tap'] : ['tap'],
     theme: {
       palette: themePart.palette,
       fontFamily: themePart.fontFamily,
@@ -148,7 +148,7 @@ function assembleSpecObject(input: {
     assets: [...themePart.assets, ...audioPart.assets],
   };
 
-  if (plan.mechanic !== 'dodge' && plan.mechanic !== 'stack' && plan.mechanic !== 'prototype3d') {
+  if (plan.mechanic !== 'dodge' && plan.mechanic !== 'race' && plan.mechanic !== 'stack' && plan.mechanic !== 'prototype3d') {
     spec.content = content;
   }
 
@@ -239,11 +239,11 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     validate: (v: unknown) => {
       if (!v || typeof v !== 'object') return { ok: false, issues: ['Expected object'] };
       const obj = v as Record<string, unknown>;
-      const validMechs: MechanicType[] = ['quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d'];
+      const validMechs: MechanicType[] = ['quiz', 'guess', 'match', 'dodge', 'race', 'stack', 'draw', 'prototype3d'];
       const issues: string[] = [];
       if (typeof obj.title !== 'string' || !obj.title.trim()) issues.push('title must be non-empty string');
       if (typeof obj.mechanic !== 'string' || !validMechs.includes(obj.mechanic as MechanicType)) {
-        issues.push('mechanic must be one of quiz, guess, match, dodge, stack, draw, prototype3d');
+        issues.push('mechanic must be one of quiz, guess, match, dodge, race, stack, draw, prototype3d');
       }
       if (issues.length > 0) return { ok: false, issues };
 

@@ -53,13 +53,16 @@ export class GenerationPlanner {
             forward: '+z',
             height_metres: 1.8,
             materials: {
-              chassis: { baseColorFactor: primaryCol, metallic: 0.75, roughness: 0.25 },
-              visor: { baseColorFactor: accentCol, metallic: 0.2, roughness: 0.1, emissiveFactor: [0.35, 0.25, 0.05] },
-              trim: { baseColorFactor: [0.15, 0.18, 0.24, 1], metallic: 0.6, roughness: 0.4 },
+              chassis: { baseColor: primaryCol, metallic: 0.75, roughness: 0.25 },
+              visor: { baseColor: accentCol, metallic: 0.2, roughness: 0.1 },
+              trim: { baseColor: [0.15, 0.18, 0.24, 1], metallic: 0.6, roughness: 0.4 },
             },
             parts: [
               { id: 'boots', kind: 'box', size: [0.5, 0.45, 0.34], at: [0, 0.225, 0], material: 'trim' },
               { id: 'torso', kind: 'box', size: [0.58, 0.72, 0.38], at: [0, 0.81, 0], material: 'chassis', chamfer: 0.08 },
+              { id: 'arm_l', kind: 'box', size: [0.18, 0.54, 0.2], at: [-0.42, 0.84, 0], material: 'trim', chamfer: 0.04 },
+              { id: 'arm_r', kind: 'box', size: [0.18, 0.54, 0.2], at: [0.42, 0.84, 0], material: 'trim', chamfer: 0.04 },
+              { id: 'jetpack', kind: 'box', size: [0.4, 0.48, 0.2], at: [0, 0.86, -0.26], material: 'trim' },
               { id: 'head', kind: 'box', size: [0.44, 0.42, 0.4], at: [0, 1.38, 0], material: 'chassis', chamfer: 0.1 },
               { id: 'visor', kind: 'box', size: [0.36, 0.14, 0.12], at: [0, 1.4, 0.2], material: 'visor' },
               { id: 'antenna', kind: 'cylinder', size: [0.05, 0.24, 0.05], at: [0, 1.71, 0], material: 'visor' },
@@ -71,16 +74,21 @@ export class GenerationPlanner {
             forward: '+z',
             height_metres: 1.8,
             materials: {
-              tunic: { baseColorFactor: primaryCol, metallic: 0.1, roughness: 0.65 },
-              cloak: { baseColorFactor: biome === 'fantasy_forest' ? [0.12, 0.42, 0.28, 1] : [0.92, 0.45, 0.16, 1], metallic: 0.05, roughness: 0.8 },
-              crest: { baseColorFactor: accentCol, metallic: 0.4, roughness: 0.3 },
+              tunic: { baseColor: primaryCol, metallic: 0.1, roughness: 0.65 },
+              cloak: { baseColor: biome === 'fantasy_forest' ? [0.12, 0.46, 0.28, 1] : [0.92, 0.45, 0.16, 1], metallic: 0.05, roughness: 0.8 },
+              crest: { baseColor: accentCol, metallic: 0.4, roughness: 0.3 },
+              leather: { baseColor: [0.36, 0.22, 0.12, 1], metallic: 0.05, roughness: 0.75 },
             },
             parts: [
-              { id: 'legs', kind: 'cylinder', size: [0.34, 0.55, 0.28], at: [0, 0.275, 0], material: 'cloak' },
+              { id: 'legs', kind: 'cylinder', size: [0.34, 0.55, 0.28], at: [0, 0.275, 0], material: 'leather' },
               { id: 'torso', kind: 'box', size: [0.52, 0.68, 0.34], at: [0, 0.89, 0], material: 'tunic', chamfer: 0.08 },
-              { id: 'cape', kind: 'box', size: [0.46, 0.62, 0.1], at: [0, 0.84, -0.2], material: 'cloak' },
+              { id: 'arm_l', kind: 'box', size: [0.16, 0.52, 0.18], at: [-0.38, 0.88, 0], material: 'tunic', chamfer: 0.04 },
+              { id: 'arm_r', kind: 'box', size: [0.16, 0.52, 0.18], at: [0.38, 0.88, 0], material: 'tunic', chamfer: 0.04 },
+              { id: 'pauldron_l', kind: 'sphere', size: [0.22, 0.18, 0.22], at: [-0.36, 1.15, 0], material: 'crest' },
+              { id: 'pauldron_r', kind: 'sphere', size: [0.22, 0.18, 0.22], at: [0.36, 1.15, 0], material: 'crest' },
+              { id: 'cape', kind: 'box', size: [0.48, 0.66, 0.1], at: [0, 0.84, -0.21], material: 'cloak' },
               { id: 'head', kind: 'sphere', size: [0.42, 0.42, 0.42], at: [0, 1.44, 0], material: 'tunic' },
-              { id: 'crest', kind: 'cone', size: [0.28, 0.26, 0.32], at: [0, 1.69, 0.04], material: 'crest' },
+              { id: 'crest', kind: 'cone', size: [0.32, 0.32, 0.34], at: [0, 1.72, 0.04], material: 'crest' },
             ],
           };
 
@@ -90,13 +98,13 @@ export class GenerationPlanner {
       forward: '+z',
       height_metres: 0.9,
       materials: {
-        gem: { baseColorFactor: accentCol, metallic: 0.25, roughness: 0.15, emissiveFactor: [0.3, 0.24, 0.05] },
-        ring: { baseColorFactor: [0.9, 0.95, 1.0, 1], metallic: 0.85, roughness: 0.2 },
+        gem: { baseColor: accentCol, metallic: 0.25, roughness: 0.15 },
+        ring: { baseColor: [0.9, 0.95, 1.0, 1], metallic: 0.85, roughness: 0.2 },
       },
       parts: [
         { id: 'bottom_spire', kind: 'cone', size: [0.46, 0.42, 0.46], at: [0, 0.21, 0], rotation: [180, 0, 0], material: 'gem' },
         { id: 'top_spire', kind: 'cone', size: [0.46, 0.48, 0.46], at: [0, 0.66, 0], material: 'gem' },
-        { id: 'collar', kind: 'torus', size: [0.56, 0.12, 0.56], at: [0, 0.42, 0], rotation: [90, 0, 0], material: 'ring' },
+        { id: 'collar', kind: 'torus', size: [0.58, 0.12, 0.58], at: [0, 0.42, 0], rotation: [90, 0, 0], material: 'ring' },
       ],
     };
 
@@ -106,12 +114,16 @@ export class GenerationPlanner {
       forward: '+z',
       height_metres: 1.5,
       materials: {
-        body: { baseColorFactor: [0.85, 0.18, 0.22, 1], metallic: 0.4, roughness: 0.45 },
-        core: { baseColorFactor: [0.14, 0.12, 0.18, 1], metallic: 0.6, roughness: 0.35 },
+        body: { baseColor: [0.85, 0.18, 0.22, 1], metallic: 0.4, roughness: 0.45 },
+        core: { baseColor: [0.16, 0.14, 0.22, 1], metallic: 0.6, roughness: 0.35 },
+        eyes: { baseColor: [1.0, 0.85, 0.2, 1], metallic: 0.1, roughness: 0.2 },
       },
       parts: [
         { id: 'base', kind: 'cylinder', size: [0.64, 0.5, 0.64], at: [0, 0.25, 0], material: 'core' },
-        { id: 'chest', kind: 'box', size: [0.86, 0.68, 0.62], at: [0, 0.84, 0], material: 'body', chamfer: 0.1 },
+        { id: 'chest', kind: 'box', size: [0.88, 0.68, 0.64], at: [0, 0.84, 0], material: 'body', chamfer: 0.1 },
+        { id: 'shoulder_l', kind: 'box', size: [0.24, 0.46, 0.3], at: [-0.56, 0.88, 0], material: 'core', chamfer: 0.06 },
+        { id: 'shoulder_r', kind: 'box', size: [0.24, 0.46, 0.3], at: [0.56, 0.88, 0], material: 'core', chamfer: 0.06 },
+        { id: 'eye_visor', kind: 'box', size: [0.44, 0.12, 0.12], at: [0, 0.96, 0.34], material: 'eyes' },
         { id: 'horn_crown', kind: 'cone', size: [0.55, 0.36, 0.55], at: [0, 1.36, 0], material: 'body' },
       ],
     };
@@ -124,8 +136,8 @@ export class GenerationPlanner {
             forward: '+z',
             height_metres: 2.6,
             materials: {
-              metal: { baseColorFactor: [0.2, 0.24, 0.32, 1], metallic: 0.8, roughness: 0.3 },
-              beacon: { baseColorFactor: primaryCol, metallic: 0.1, roughness: 0.2, emissiveFactor: [0.2, 0.35, 0.4] },
+              metal: { baseColor: [0.2, 0.24, 0.32, 1], metallic: 0.8, roughness: 0.3 },
+              beacon: { baseColor: primaryCol, metallic: 0.1, roughness: 0.2 },
             },
             parts: [
               { id: 'plinth', kind: 'box', size: [0.9, 0.4, 0.9], at: [0, 0.2, 0], material: 'metal' },
@@ -139,13 +151,16 @@ export class GenerationPlanner {
             forward: '+z',
             height_metres: 2.8,
             materials: {
-              bark: { baseColorFactor: [0.42, 0.26, 0.14, 1], metallic: 0.0, roughness: 0.85 },
-              foliage: { baseColorFactor: [0.14, 0.52, 0.24, 1], metallic: 0.0, roughness: 0.7 },
+              bark: { baseColor: [0.44, 0.27, 0.14, 1], metallic: 0.0, roughness: 0.85 },
+              foliage: { baseColor: [0.14, 0.58, 0.26, 1], metallic: 0.0, roughness: 0.7 },
+              rock: { baseColor: [0.42, 0.45, 0.48, 1], metallic: 0.05, roughness: 0.9 },
             },
             parts: [
-              { id: 'trunk', kind: 'cylinder', size: [0.42, 1.1, 0.42], at: [0, 0.55, 0], material: 'bark' },
-              { id: 'canopy_low', kind: 'cone', size: [1.5, 1.1, 1.5], at: [0, 1.55, 0], material: 'foliage' },
-              { id: 'canopy_top', kind: 'cone', size: [1.05, 0.95, 1.05], at: [0, 2.32, 0], material: 'foliage' },
+              { id: 'base_rock', kind: 'cylinder', size: [0.8, 0.25, 0.75], at: [0, 0.125, 0], material: 'rock' },
+              { id: 'trunk', kind: 'cylinder', size: [0.4, 1.15, 0.4], at: [0, 0.65, 0], material: 'bark' },
+              { id: 'canopy_low', kind: 'cone', size: [1.65, 1.05, 1.65], at: [0, 1.45, 0], material: 'foliage' },
+              { id: 'canopy_mid', kind: 'cone', size: [1.3, 0.95, 1.3], at: [0, 2.05, 0], material: 'foliage' },
+              { id: 'canopy_top', kind: 'cone', size: [0.9, 0.85, 0.9], at: [0, 2.55, 0], material: 'foliage' },
             ],
           };
 

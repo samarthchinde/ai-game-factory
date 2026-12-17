@@ -46,6 +46,7 @@ export function buildContentPrompt(
     guess: '{"params":{"maxAttempts":3,"pointsDecayPerClue":25},"content":{"items":[{"answer":"Mango","clues":["Stone fruit","Rich in vitamin A","King of fruits"],"options":["Mango","Papaya","Guava","Banana"]}]}}',
     match: '{"params":{"mode":"memory","timeLimitSeconds":90},"content":{"pairs":[{"a":"Panda","b":"Bamboo"},{"a":"Bee","b":"Honey"}]}}',
     dodge: '{"params":{"playerEmoji":"🐱","obstacleEmojis":["🌶️","🔥"],"collectibleEmojis":["⭐"],"lives":3,"baseSpeed":180,"speedRamp":10,"spawnEveryMs":700,"goalScore":400}}',
+    race: '{"params":{"laps":2,"opponents":3,"maxSpeed":340,"acceleration":220,"handling":270,"driftBoost":95,"nitroPower":140,"lives":3,"trackCount":3,"tracks":[{"name":"Neon Expressway","roadColor":"#1e293b","curbColor":"#06b6d4","sceneryColor":"#0f172a","curveIntensity":0.35}]}}',
     stack: '{"params":{"blockColors":["#f97316","#f59e0b","#10b981"],"startWidth":180,"speed":180,"speedRamp":10,"perfectTolerancePx":6,"targetLevel":12}}',
     draw: '{"params":{"secondsPerPrompt":45,"brushColors":["#0f172a","#ef4444","#3b82f6"],"brushSizes":[4,10,18]},"content":{"prompts":[{"word":"Rocket","hint":"Spacecraft"}]}}',
     prototype3d: '{"params":{"arenaSize":24,"playerColor":"#38bdf8","collectibleColor":"#fbbf24","obstacleColor":"#ef4444","collectibleCount":8,"obstacleCount":4,"timeLimitSeconds":60}}',

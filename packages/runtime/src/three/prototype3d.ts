@@ -45,6 +45,15 @@ async function loadGlbMap(spec: Prototype3DSpec): Promise<Map<string, THREE.Grou
           if (mesh.isMesh) {
             mesh.castShadow = true;
             mesh.receiveShadow = true;
+            const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+            if (mat && mat.isMeshStandardMaterial) {
+              const name = (mat.name || '').toLowerCase();
+              if (name.includes('gem') || name.includes('visor') || name.includes('beacon') || name.includes('eyes')) {
+                mat.emissive = mat.color.clone();
+                mat.emissiveIntensity = 0.45;
+              }
+              mat.needsUpdate = true;
+            }
           }
         });
         map.set(asset.id, gltf.scene);
@@ -121,44 +130,103 @@ export function startPrototype3D(opts: {
 
   const biomeColors =
     biome === 'fantasy_forest'
-      ? { sky: 0x132a24, fog: 0x132a24, ground: 0x1e4620, grid: 0x2d6a3e }
+      ? { skyTop: '#0f2922', skyBottom: '#2d5a47', fog: 0x16382d, groundBase: '#1b4332', groundAlt: '#2d6a4f' }
       : biome === 'futuristic_cyber'
-        ? { sky: 0x050914, fog: 0x050914, ground: 0x0f172a, grid: 0x06b6d4 }
-        : { sky: 0x1e3a5f, fog: 0x1e3a5f, ground: 0x2d5a27, grid: 0x4ade80 };
+        ? { skyTop: '#020617', skyBottom: '#0f172a', fog: 0x070d1f, groundBase: '#0f172a', groundAlt: '#1e293b' }
+        : { skyTop: '#0284c7', skyBottom: '#bae6fd', fog: 0x38bdf8, groundBase: '#3f6212', groundAlt: '#65a30d' };
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(biomeColors.sky);
-  scene.fog = new THREE.FogExp2(biomeColors.fog, 0.018);
+  scene.background = new THREE.Color(biomeColors.fog);
+  scene.fog = new THREE.FogExp2(biomeColors.fog, 0.015);
+
+  // Gradient Sky Dome
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 4;
+  skyCanvas.height = 128;
+  const sCtx = skyCanvas.getContext('2d');
+  if (sCtx) {
+    const grad = sCtx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, biomeColors.skyTop);
+    grad.addColorStop(1, biomeColors.skyBottom);
+    sCtx.fillStyle = grad;
+    sCtx.fillRect(0, 0, 4, 128);
+  }
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(95, 24, 16),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false }),
+  );
+  scene.add(skyDome);
 
   const width = wrapper.clientWidth || 360;
   const height = wrapper.clientHeight || 640;
-  const camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 180);
+  const camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 220);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(width, height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
   wrapper.appendChild(renderer.domElement);
 
-  scene.add(new THREE.HemisphereLight(0xfef3c7, 0x1e293b, 0.85));
-  const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+  const onResize = () => {
+    const w = wrapper.clientWidth || width;
+    const h = wrapper.clientHeight || height;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  };
+  window.addEventListener('resize', onResize);
+
+  scene.add(new THREE.HemisphereLight(0xfef3c7, 0x1e293b, 1.05));
+  const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
   dirLight.position.set(14, 24, 14);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.set(1024, 1024);
   scene.add(dirLight);
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+  rimLight.position.set(-12, 10, -14);
+  scene.add(rimLight);
 
-  // Ground plane + subtle biome grid
+  // Procedural textured ground (stone/moss/cyber tiles instead of bare grid)
+  const groundCanvas = document.createElement('canvas');
+  groundCanvas.width = 256;
+  groundCanvas.height = 256;
+  const gCtx = groundCanvas.getContext('2d');
+  if (gCtx) {
+    gCtx.fillStyle = biomeColors.groundBase;
+    gCtx.fillRect(0, 0, 256, 256);
+    gCtx.fillStyle = biomeColors.groundAlt;
+    for (let y = 0; y < 256; y += 32) {
+      for (let x = 0; x < 256; x += 32) {
+        if (((x + y) / 32) % 2 === 0) {
+          gCtx.globalAlpha = 0.25;
+          gCtx.fillRect(x, y, 32, 32);
+        }
+      }
+    }
+    gCtx.globalAlpha = biome === 'futuristic_cyber' ? 0.35 : 0.12;
+    gCtx.strokeStyle = biome === 'futuristic_cyber' ? '#22d3ee' : '#ffffff';
+    gCtx.lineWidth = 2;
+    gCtx.strokeRect(0, 0, 256, 256);
+  }
+  const groundTex = new THREE.CanvasTexture(groundCanvas);
+  groundTex.wrapS = THREE.RepeatWrapping;
+  groundTex.wrapT = THREE.RepeatWrapping;
+  groundTex.repeat.set(12, 12);
+
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(params.arenaSize * 1.4, params.arenaSize * 1.4),
-    new THREE.MeshStandardMaterial({ color: biomeColors.ground, roughness: 0.9, metalness: biome === 'futuristic_cyber' ? 0.35 : 0.05 }),
+    new THREE.PlaneGeometry(params.arenaSize * 1.6, params.arenaSize * 1.6),
+    new THREE.MeshStandardMaterial({
+      map: groundTex,
+      roughness: biome === 'futuristic_cyber' ? 0.35 : 0.85,
+      metalness: biome === 'futuristic_cyber' ? 0.3 : 0.05,
+    }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
-
-  const grid = new THREE.GridHelper(params.arenaSize, 16, biomeColors.grid, 0x1e293b);
-  grid.position.y = 0.02;
-  scene.add(grid);
 
   const playerGroup = new THREE.Group();
   const fallbackHero = new THREE.Mesh(
@@ -169,6 +237,12 @@ export function startPrototype3D(opts: {
   fallbackHero.castShadow = true;
   playerGroup.add(fallbackHero);
   scene.add(playerGroup);
+
+  // Genuine Three.js AnimationMixer + AnimationClip for hero breathing/idle motion
+  const heroMixer = new THREE.AnimationMixer(playerGroup);
+  const idleTrack = new THREE.VectorKeyframeTrack('.scale', [0, 0.6, 1.2], [1, 1, 1, 1.03, 0.96, 1.03, 1, 1, 1]);
+  const idleClip = new THREE.AnimationClip('hero_idle', 1.2, [idleTrack]);
+  heroMixer.clipAction(idleClip).play();
 
   const crystals: THREE.Object3D[] = [];
   const enemies: Array<{ mesh: THREE.Object3D; originX: number; originZ: number; phase: number }> = [];
@@ -282,6 +356,13 @@ export function startPrototype3D(opts: {
             new THREE.OctahedronGeometry(0.55),
             new THREE.MeshStandardMaterial({ color: params.collectibleColor, emissive: params.collectibleColor, emissiveIntensity: 0.25 }),
           );
+      // Translucent light beacon above crystal so players can spot objectives
+      const beacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.22, 4.5, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color: params.collectibleColor, transparent: true, opacity: 0.2, side: THREE.DoubleSide }),
+      );
+      beacon.position.y = 2.4;
+      obj.add(beacon);
       obj.position.set(
         (Math.sin(i * 7.3) * 0.5 + 0.5) * (params.arenaSize - 5) - (half - 2.5),
         0.55,
@@ -377,6 +458,7 @@ export function startPrototype3D(opts: {
     lastTime = now;
 
     if (screen === 'play') {
+      heroMixer.update(dt);
       remaining = Math.max(0, remaining - dt);
       invulnTimer = Math.max(0, invulnTimer - dt);
       shakeTimer = Math.max(0, shakeTimer - dt);
@@ -537,6 +619,7 @@ export function startPrototype3D(opts: {
       wrapper.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('resize', onResize);
       renderer.dispose();
       events.flush();
     },

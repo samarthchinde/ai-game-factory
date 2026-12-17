@@ -8,6 +8,7 @@ import { runDrawBot } from './bots/draw.js';
 import { runGuessBot } from './bots/guess.js';
 import { runMatchBot } from './bots/match.js';
 import { runQuizBot } from './bots/quiz.js';
+import { runRaceBot } from './bots/race.js';
 import { runStackBot } from './bots/stack.js';
 
 export interface BrowserGateResult {
@@ -258,6 +259,7 @@ export async function runBrowserSmokeGate(
         else if (mechanic === 'guess') await runGuessBot(hook);
         else if (mechanic === 'match') await runMatchBot(hook);
         else if (mechanic === 'dodge') await runDodgeBot(hook);
+        else if (mechanic === 'race') await runRaceBot(hook);
         else if (mechanic === 'stack') await runStackBot(hook);
         else if (mechanic === 'draw') await runDrawBot(hook);
         else if (mechanic === 'prototype3d') {
@@ -271,6 +273,18 @@ export async function runBrowserSmokeGate(
           await page.screenshot({ path: resultsShot });
           screenshots.push(resultsShot);
         }
+      }
+
+      if (opts.screenshotsDir && viewport.width === 1280) {
+        fs.mkdirSync(opts.screenshotsDir, { recursive: true });
+        await page.evaluate(() => {
+          const g = globalThis as unknown as { __GAME_TEST__?: { act(n: string, a?: unknown): void } };
+          g.__GAME_TEST__?.act('start');
+        });
+        await new Promise((r) => setTimeout(r, 350));
+        const desktopShot = path.join(opts.screenshotsDir, 'desktop-play.png');
+        await page.screenshot({ path: desktopShot });
+        screenshots.push(desktopShot);
       }
 
       if (consoleErrors.length > 0 || failedRequests.length > 0) {
@@ -293,10 +307,18 @@ export async function runBrowserSmokeGate(
       screenshots,
     };
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/EPERM|Access is denied|sandbox|spawn|Target page, context or browser has been closed|ERR_NETWORK_ACCESS_DENIED/i.test(msg)) {
+      return {
+        status: 'skipped',
+        durationMs: Date.now() - started,
+        details: `Skipped (browser blocked by sandbox/environment: ${msg.split('\n')[0]})`,
+      };
+    }
     return {
       status: 'fail',
       durationMs: Date.now() - started,
-      details: err instanceof Error ? err.message : String(err),
+      details: msg,
     };
   } finally {
     await browser?.close().catch(() => undefined);

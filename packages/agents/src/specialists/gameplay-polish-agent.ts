@@ -70,6 +70,16 @@ export async function runGameplayPolishAgent(input: {
   if (input.mechanic === 'quiz' && typeof sec === 'number') {
     if (input.difficulty === 'easy') tunedParams.secondsPerQuestion = Math.max(25, sec);
     if (input.difficulty === 'hard') tunedParams.secondsPerQuestion = Math.min(12, sec);
+  } else if (input.mechanic === 'race') {
+    const maxSpeed = typeof tunedParams.maxSpeed === 'number' ? tunedParams.maxSpeed : 340;
+    const opponents = typeof tunedParams.opponents === 'number' ? tunedParams.opponents : 3;
+    if (input.difficulty === 'easy') {
+      tunedParams.maxSpeed = Math.min(310, maxSpeed);
+      tunedParams.lives = Math.max(4, typeof tunedParams.lives === 'number' ? tunedParams.lives : 3);
+    } else if (input.difficulty === 'hard') {
+      tunedParams.maxSpeed = Math.max(380, maxSpeed);
+      tunedParams.opponents = Math.max(4, opponents);
+    }
   } else if (input.mechanic === 'dodge') {
     const lives = typeof tunedParams.lives === 'number' ? tunedParams.lives : 3;
     const baseSpeed = typeof tunedParams.baseSpeed === 'number' ? tunedParams.baseSpeed : 180;

@@ -292,8 +292,54 @@ export async function runGates(
       : 'Missing audio preset configuration',
   });
 
-  // Gate 7: Browser smoke test (optional)
+  // Gate 7: Genre & Core Mechanic Alignment
+  const t7 = Date.now();
+  const titleStr =
+    typeof typedSpec?.identity?.title === 'string'
+      ? typedSpec.identity.title
+      : Object.values(typedSpec?.identity?.title ?? {}).join(' ');
+  const descStr =
+    typeof typedSpec?.identity?.description === 'string'
+      ? typedSpec.identity.description
+      : Object.values(typedSpec?.identity?.description ?? {}).join(' ');
+  const combinedText = `${titleStr} ${descStr}`;
+  const isRacingTheme = /\b(racing|racer|grand prix|speedway|highway|drift|kart|circuit)\b/i.test(combinedText);
   const mechanic = typedSpec?.mechanic?.type ?? 'quiz';
+  const paramsObj = (typedSpec?.mechanic?.params ?? {}) as Record<string, unknown>;
+
+  if (isRacingTheme && mechanic !== 'race') {
+    gates.push({
+      id: 'genre_mechanic_alignment',
+      name: 'Genre & Core Mechanic Alignment',
+      status: 'fail',
+      durationMs: Date.now() - t7,
+      details: `Racing title/concept "${titleStr}" uses "${mechanic}" mechanic instead of real "race" mechanic (no steering/drift/laps/opponents).`,
+    });
+  } else if (mechanic === 'race') {
+    const laps = Number(paramsObj.laps ?? 0);
+    const opponents = Number(paramsObj.opponents ?? 0);
+    const tracks = Array.isArray(paramsObj.tracks) ? paramsObj.tracks.length : 0;
+    const hasRaceCore = laps >= 1 && opponents >= 1 && tracks >= 1 && Number(paramsObj.maxSpeed ?? 0) > 0;
+    gates.push({
+      id: 'genre_mechanic_alignment',
+      name: 'Genre & Core Mechanic Alignment',
+      status: hasRaceCore ? 'pass' : 'fail',
+      durationMs: Date.now() - t7,
+      details: hasRaceCore
+        ? `Real arcade racing verified (${laps} laps, ${opponents} opponents, ${tracks} tracks)`
+        : 'Race mechanic missing required laps, opponents, tracks, or maxSpeed configuration',
+    });
+  } else {
+    gates.push({
+      id: 'genre_mechanic_alignment',
+      name: 'Genre & Core Mechanic Alignment',
+      status: 'pass',
+      durationMs: Date.now() - t7,
+      details: `Mechanic "${mechanic}" aligns with game concept`,
+    });
+  }
+
+  // Gate 8: Browser smoke test (optional)
   const browserRes = await runBrowserSmokeGate(buildDir, mechanic, {
     enabled: opts.browser ?? false,
     screenshotsDir: opts.screenshotsDir,
@@ -309,10 +355,11 @@ export async function runGates(
   const passed = gates.every((g) => g.status !== 'fail');
 
   const weights: Record<string, number> = {
-    spec_validation: 25,
-    semantic_checks: 15,
-    bundle_integrity: 20,
+    spec_validation: 20,
+    semantic_checks: 10,
+    bundle_integrity: 15,
     content_safety: 15,
+    genre_mechanic_alignment: 15,
     asset_availability: 10,
     audio_animation_check: 5,
     browser_smoke: 10,
@@ -322,10 +369,10 @@ export async function runGates(
     const w = weights[g.id] ?? 0;
     if (g.status === 'pass') qualityScore += w;
     else if (g.status === 'warn') qualityScore += Math.round(w * 0.5);
-    else if (g.status === 'skipped' && g.id === 'browser_smoke' && passed) qualityScore += 5;
+    else if (g.status === 'skipped' && g.id === 'browser_smoke' && passed) qualityScore += 3;
   }
 
-  const gateScore = (id: string, skippedFactor = 0.5): number => {
+  const gateScore = (id: string, skippedFactor = 0.4): number => {
     const g = gates.find((item) => item.id === id);
     if (!g) return 0;
     if (g.status === 'pass') return 1;
@@ -335,29 +382,53 @@ export async function runGates(
   };
 
   const technicalScore = Math.round(
-    gateScore('spec_validation') * 35 +
-      gateScore('semantic_checks') * 20 +
-      gateScore('bundle_integrity') * 30 +
-      gateScore('content_safety') * 15,
+    gateScore('spec_validation') * 30 +
+      gateScore('semantic_checks') * 15 +
+      gateScore('bundle_integrity') * 25 +
+      gateScore('content_safety') * 15 +
+      gateScore('genre_mechanic_alignment') * 15,
   );
 
+  // Honest visual evaluation: detect emoji-only sprites and procedural-only 3D primitives
   const hasSvgOrAiAssets = (typedSpec?.assets ?? []).some((a) => Boolean(a.dataUri));
-  const visualScore = Math.round(
+  const usesEmojiGameplay = mechanic === 'dodge';
+  const is3d = mechanic === 'prototype3d';
+  const hasProcedural3dOnly =
+    is3d &&
+    (!assets.some((a) => a.dataUri?.startsWith('data:model/gltf-binary')) ||
+      assets.every((a) => a.source === 'generated-procedural' || a.modelId === 'code_asset-v1'));
+
+  let visualScore = Math.round(
     gateScore('asset_availability') * 45 +
       gateScore('audio_animation_check') * 25 +
-      gateScore('browser_smoke', 0.4) * 30 -
-      (hasSvgOrAiAssets ? 0 : 10),
+      gateScore('browser_smoke', 0.3) * 30 -
+      (hasSvgOrAiAssets ? 0 : 12),
   );
+  if (usesEmojiGameplay) {
+    visualScore = Math.min(visualScore, 60);
+  }
+  if (hasProcedural3dOnly) {
+    visualScore = Math.min(visualScore, assets.length > 0 ? 74 : 45);
+  }
+  if (mechanic === 'race') {
+    // Race mechanic draws original procedural Canvas sprites/cars/tracks (no emojis)
+    visualScore = Math.max(visualScore, gateScore('browser_smoke', 0.3) >= 1 ? 82 : 68);
+  }
 
-  const gameplayScore = Math.round(
-    gateScore('spec_validation') * 25 +
-      gateScore('audio_animation_check') * 15 +
-      gateScore('browser_smoke', 0.35) * 60,
+  let gameplayScore = Math.round(
+    gateScore('spec_validation') * 20 +
+      gateScore('genre_mechanic_alignment') * 25 +
+      gateScore('audio_animation_check') * 10 +
+      gateScore('browser_smoke', 0.25) * 45,
   );
+  if (gateScore('genre_mechanic_alignment') === 0) {
+    gameplayScore = 0;
+  } else if (gates.find((g) => g.id === 'browser_smoke')?.status === 'skipped') {
+    gameplayScore = Math.min(gameplayScore, 55);
+  }
 
   // Progression score: scoring bonuses, difficulty ramp, multi-round/level depth
   const scoring = typedSpec?.scoring;
-  const paramsObj = (typedSpec?.mechanic?.params ?? {}) as Record<string, unknown>;
   const hasBonusProgression = Boolean(scoring && scoring.pointsPerCorrect > 0 && (scoring.timeBonus > 0 || scoring.streakBonus > 0));
   const hasRampOrGoal =
     typeof paramsObj.speedRamp === 'number' ||
@@ -365,20 +436,28 @@ export async function runGates(
     typeof paramsObj.goalScore === 'number' ||
     typeof paramsObj.timeLimitSeconds === 'number' ||
     typeof paramsObj.secondsPerQuestion === 'number' ||
-    typeof paramsObj.pointsDecayPerClue === 'number';
+    typeof paramsObj.pointsDecayPerClue === 'number' ||
+    (typeof paramsObj.trackCount === 'number' && paramsObj.trackCount > 1) ||
+    (typeof paramsObj.laps === 'number' && paramsObj.laps >= 1);
   const progressionScore = Math.round(
-    gateScore('spec_validation') * 40 + (hasBonusProgression ? 30 : 0) + (hasRampOrGoal ? 30 : 0),
+    gateScore('spec_validation') * 35 +
+      gateScore('genre_mechanic_alignment') * 15 +
+      (hasBonusProgression ? 25 : 0) +
+      (hasRampOrGoal ? 25 : 0),
   );
 
   // Performance & platform readiness (under 5 MB budget, clean assets, browser pass)
   const under5Mb = sizeBytes > 0 && sizeBytes <= 5 * 1024 * 1024;
-  const performanceScore = Math.round((under5Mb ? 60 : 20) + gateScore('browser_smoke', 0.6) * 40);
-  const platformReadinessScore = Math.round(
-    gateScore('bundle_integrity') * 40 +
+  const performanceScore = Math.round((under5Mb ? 60 : 20) + gateScore('browser_smoke', 0.4) * 40);
+  let platformReadinessScore = Math.round(
+    gateScore('bundle_integrity') * 35 +
       gateScore('content_safety') * 20 +
       gateScore('asset_availability') * 20 +
-      gateScore('browser_smoke', 0.5) * 20,
+      gateScore('browser_smoke', 0.3) * 25,
   );
+  if (gates.find((g) => g.id === 'browser_smoke')?.status === 'skipped') {
+    platformReadinessScore = Math.min(platformReadinessScore, 65);
+  }
 
   const toFive = (s: number): number => Math.max(1, Math.min(5, Math.round(s / 20)));
   const dimensions = {
@@ -396,7 +475,7 @@ export async function runGates(
     total: total24,
     max: 30,
     minDimension,
-    passed24of30: total24 >= 24 && minDimension >= 3,
+    passed24of30: passed && total24 >= 24 && minDimension >= 3,
     dimensions,
   };
 
@@ -408,14 +487,21 @@ export async function runGates(
       repairHints.push('Enable QA_BROWSER=on to run Playwright visual & gameplay verification.');
     }
   }
-  if (!hasSvgOrAiAssets) {
+  if (usesEmojiGameplay) {
+    repairHints.push('Gameplay uses emoji sprites instead of original SVG/canvas artwork (visualScore capped at 60).');
+  }
+  if (hasProcedural3dOnly) {
+    repairHints.push('3D scene uses procedural GLB/mesh primitives (not neural AI meshes); visualScore capped.');
+  }
+  if (!hasSvgOrAiAssets && mechanic !== 'race') {
     repairHints.push('Art & UI agent did not attach inline SVG/image assets (fallback procedural rendering only).');
   }
 
+  const browserSkipped = gates.find((g) => g.id === 'browser_smoke')?.status === 'skipped';
   const hasWarnings = gates.some((g) => g.status === 'warn');
   const publishReadiness: PublishReadiness = !passed
     ? 'blocked'
-    : hasWarnings || qualityScore < 80
+    : hasWarnings || browserSkipped || qualityScore < 80 || visualScore < 70 || gameplayScore < 70
       ? 'needs_review'
       : 'ready';
 

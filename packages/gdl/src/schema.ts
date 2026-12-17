@@ -60,7 +60,7 @@ export const gdlJsonSchema = {
       type: 'object',
       required: ['type', 'params'],
       properties: {
-        type: { enum: ['quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d'] },
+        type: { enum: ['quiz', 'guess', 'match', 'dodge', 'race', 'stack', 'draw', 'prototype3d'] },
         params: { type: 'object' },
       },
     },
@@ -405,6 +405,66 @@ export const gdlJsonSchema = {
                   speedRamp: { type: 'number', minimum: 0, maximum: 100 },
                   spawnEveryMs: { type: 'number', minimum: 150, maximum: 5000 },
                   goalScore: { type: 'number', minimum: 10, maximum: 100000 },
+                },
+              },
+            },
+          },
+          content: {
+            type: 'object',
+            maxProperties: 0,
+          },
+        },
+      },
+    },
+    {
+      if: { properties: { mechanic: { properties: { type: { const: 'race' } }, required: ['type'] } } },
+      then: {
+        properties: {
+          mechanic: {
+            properties: {
+              type: { const: 'race' },
+              params: {
+                type: 'object',
+                required: [
+                  'laps',
+                  'opponents',
+                  'maxSpeed',
+                  'acceleration',
+                  'handling',
+                  'driftBoost',
+                  'nitroPower',
+                  'lives',
+                  'trackCount',
+                  'tracks',
+                ],
+                additionalProperties: false,
+                properties: {
+                  laps: { type: 'integer', minimum: 1, maximum: 10 },
+                  opponents: { type: 'integer', minimum: 1, maximum: 6 },
+                  maxSpeed: { type: 'number', minimum: 180, maximum: 600 },
+                  acceleration: { type: 'number', minimum: 80, maximum: 400 },
+                  handling: { type: 'number', minimum: 120, maximum: 420 },
+                  driftBoost: { type: 'number', minimum: 20, maximum: 200 },
+                  nitroPower: { type: 'number', minimum: 50, maximum: 250 },
+                  lives: { type: 'integer', minimum: 1, maximum: 5 },
+                  trackCount: { type: 'integer', minimum: 1, maximum: 5 },
+                  tracks: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 5,
+                    items: {
+                      type: 'object',
+                      required: ['name', 'roadColor', 'curbColor', 'sceneryColor', 'curveIntensity'],
+                      additionalProperties: false,
+                      properties: {
+                        name: { type: 'string', minLength: 1, maxLength: 60 },
+                        roadColor: hexColorSchema,
+                        curbColor: hexColorSchema,
+                        sceneryColor: hexColorSchema,
+                        curveIntensity: { type: 'number', minimum: 0, maximum: 1 },
+                      },
+                    },
+                  },
                 },
               },
             },

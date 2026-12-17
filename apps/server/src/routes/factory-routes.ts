@@ -39,7 +39,7 @@ const createProjectSchema = z
       .object({
         title: z.string().trim().max(100).optional(),
         mechanic: z
-          .enum(['auto', 'quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d'])
+          .enum(['auto', 'quiz', 'guess', 'match', 'dodge', 'race', 'stack', 'draw', 'prototype3d'])
           .optional(),
         gameType: z.enum(['2d', '3d-prototype']).optional(),
         artStyle: z
@@ -456,6 +456,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       { id: 'guess', name: 'Guess', description: 'Progressive clue guessing game', status: 'ready' },
       { id: 'match', name: 'Match', description: 'Memory & pair matching cards', status: 'ready' },
       { id: 'dodge', name: 'Dodge', description: 'Arcade falling-object reflex game', status: 'ready' },
+      { id: 'race', name: 'Arcade Racing', description: '3-circuit racing with drift, nitro, opponents & laps', status: 'ready' },
       { id: 'stack', name: 'Stack', description: 'Timing tower-stacking game', status: 'ready' },
       { id: 'draw', name: 'Draw', description: 'Solo sketch prompt challenge (no AI judging in v1)', status: 'ready' },
     ],

@@ -5,8 +5,9 @@ export interface MockProviderOptions {
   failFirstN?: number;
 }
 
-function detectMechanicFromPrompt(text: string): 'quiz' | 'guess' | 'match' | 'dodge' | 'stack' | 'draw' {
+function detectMechanicFromPrompt(text: string): 'quiz' | 'guess' | 'match' | 'dodge' | 'race' | 'stack' | 'draw' {
   const lower = text.toLowerCase();
+  if (lower.includes('race') || lower.includes('racing') || lower.includes('drift') || lower.includes('highway') || lower.includes('kart')) return 'race';
   if (lower.includes('guess') || lower.includes('clue')) return 'guess';
   if (lower.includes('match') || lower.includes('memory') || lower.includes('pairs')) return 'match';
   if (lower.includes('dodge') || lower.includes('falling') || lower.includes('avoid')) return 'dodge';
@@ -89,6 +90,25 @@ export class MockProvider implements LLMProvider {
                 { id: 'p3', a: 'Kolkata', b: 'Howrah Bridge' },
                 { id: 'p4', a: 'Hyderabad', b: 'Charminar' },
                 { id: 'p5', a: 'Agra', b: 'Taj Mahal' },
+              ],
+            },
+          };
+        } else if (mechanic === 'race') {
+          payload = {
+            params: {
+              laps: 2,
+              opponents: 3,
+              maxSpeed: 340,
+              acceleration: 220,
+              handling: 270,
+              driftBoost: 95,
+              nitroPower: 140,
+              lives: 3,
+              trackCount: 3,
+              tracks: [
+                { name: 'Neon Expressway', roadColor: '#1e293b', curbColor: '#06b6d4', sceneryColor: '#0f172a', curveIntensity: 0.35 },
+                { name: 'Sunset Canyon', roadColor: '#292524', curbColor: '#f97316', sceneryColor: '#451a03', curveIntensity: 0.6 },
+                { name: 'Cyber Apex GP', roadColor: '#171717', curbColor: '#ec4899', sceneryColor: '#1e1b4b', curveIntensity: 0.85 },
               ],
             },
           };

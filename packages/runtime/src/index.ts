@@ -10,6 +10,7 @@ export * from './core/input.js';
 export * from './core/match-logic.js';
 export * from './core/platform.js';
 export * from './core/quiz-logic.js';
+export * from './core/race-logic.js';
 export * from './core/scoring.js';
 export * from './core/stack-logic.js';
 export * from './core/storage.js';

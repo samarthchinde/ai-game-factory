@@ -1,4 +1,4 @@
-export type MechanicType = 'quiz' | 'guess' | 'match' | 'dodge' | 'stack' | 'draw' | 'prototype3d';
+export type MechanicType = 'quiz' | 'guess' | 'match' | 'dodge' | 'race' | 'stack' | 'draw' | 'prototype3d';
 
 export type GameType = '2d' | '3d-prototype';
 
@@ -163,6 +163,27 @@ export interface DodgeParams {
   goalScore?: number;
 }
 
+export interface RaceTrackConfig {
+  name: string;
+  roadColor: string;
+  curbColor: string;
+  sceneryColor: string;
+  curveIntensity: number;
+}
+
+export interface RaceParams {
+  laps: number;
+  opponents: number;
+  maxSpeed: number;
+  acceleration: number;
+  handling: number;
+  driftBoost: number;
+  nitroPower: number;
+  lives: number;
+  trackCount: number;
+  tracks: RaceTrackConfig[];
+}
+
 export interface StackParams {
   blockColors: string[];
   startWidth: number;
@@ -204,6 +225,7 @@ export type MechanicSection =
   | { type: 'guess'; params: GuessParams }
   | { type: 'match'; params: MatchParams }
   | { type: 'dodge'; params: DodgeParams }
+  | { type: 'race'; params: RaceParams }
   | { type: 'stack'; params: StackParams }
   | { type: 'draw'; params: DrawParams }
   | { type: 'prototype3d'; params: Prototype3DParams };
@@ -243,6 +265,11 @@ export interface DodgeSpec extends GdlBaseSpec {
   content?: Record<string, never>;
 }
 
+export interface RaceSpec extends GdlBaseSpec {
+  mechanic: { type: 'race'; params: RaceParams };
+  content?: Record<string, never>;
+}
+
 export interface StackSpec extends GdlBaseSpec {
   mechanic: { type: 'stack'; params: StackParams };
   content?: Record<string, never>;
@@ -263,6 +290,7 @@ export type GdlSpec =
   | GuessSpec
   | MatchSpec
   | DodgeSpec
+  | RaceSpec
   | StackSpec
   | DrawSpec
   | Prototype3DSpec;
