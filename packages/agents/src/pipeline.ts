@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { compile } from '@ai-game-factory/compiler';
+import { GameFactory3AAdapter } from '@ai-game-factory/gamefactory-3a';
 import {
   getTemplateById,
   mergePartialSpec,
@@ -7,6 +8,7 @@ import {
   validateSpec,
   type GdlSpec,
   type MechanicType,
+  type Prototype3DSpec,
 } from '@ai-game-factory/gdl';
 import {
   buildDistributionPrompt,
@@ -335,12 +337,76 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   ]);
   let themePart = artOut;
   const audioPart = audioOut;
+  let glbCount = 0;
+  let fallbackCount = 0;
+  let themeBiome: string | undefined;
+
+  if (plan.mechanic === 'prototype3d') {
+    const adapter3a = new GameFactory3AAdapter();
+    const previewSpec = {
+      gdlVersion: '1.0',
+      identity: {
+        id: input.projectId,
+        title: { en: plan.title },
+        description: { en: prompt },
+        locales: plan.locales,
+        ageRating: 'all',
+      },
+      mechanic: {
+        type: 'prototype3d',
+        params: contentPart.params,
+      },
+      theme: {
+        palette: artOut.palette,
+        fontFamily: artOut.fontFamily,
+        emoji: artOut.emoji,
+        artStyle: artOut.artStyle,
+        backgroundStyle: artOut.backgroundStyle,
+      },
+      audio: {
+        preset: audioOut.preset,
+        sfxVolume: audioOut.sfxVolume,
+        music: audioOut.music,
+      },
+      scoring: { pointsPerCorrect: 100, timeBonus: 20, streakBonus: 25 },
+      input: ['move', 'action'],
+      strings: {},
+      social: { scorecard: true, shareText: plan.title },
+      monetisation: { adMoments: [] },
+      distribution: { targets: ['portal', 'web'] },
+    } as unknown as Prototype3DSpec;
+
+    const res3d = await adapter3a.generate3DAssets({
+      spec: previewSpec,
+      prompt,
+      outDir: path.join(input.buildsDir, input.projectId, 'assets-3d'),
+    });
+    themeBiome = res3d.themeBiome;
+    contentPart = {
+      ...contentPart,
+      params: {
+        ...contentPart.params,
+        biome: res3d.themeBiome,
+      },
+    };
+    themePart = {
+      ...themePart,
+      assets: [...res3d.manifestEntries, ...themePart.assets],
+    };
+    glbCount = res3d.assets.filter((a) => a.ok).length;
+    fallbackCount = res3d.assets.filter((a) => a.fallbackUsed).length;
+  }
+
   const totalAssets = themePart.assets.length + audioPart.assets.length;
   cb.onStepComplete('theme', themePart.attempts, {
-    agentName: 'Art & UI + Audio & Animation Agents',
+    agentName:
+      plan.mechanic === 'prototype3d'
+        ? '3AGameFactory + Art & UI + Audio Agents'
+        : 'Art & UI + Audio & Animation Agents',
     emoji: themePart.emoji.icon,
     artStyle: themePart.artStyle,
     assetCount: totalAssets,
+    ...(plan.mechanic === 'prototype3d' ? { glbCount, fallbackCount, themeBiome } : {}),
   });
 
   // 5. translate (for extra locales beyond primary)

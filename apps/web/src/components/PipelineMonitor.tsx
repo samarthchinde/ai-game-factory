@@ -69,6 +69,12 @@ function summarizeDetail(
     if (typeof d.assetCount === 'number') {
       parts.push(`(${d.assetCount} assets)`);
     }
+    if (typeof d.glbCount === 'number') {
+      parts.push(`GLB: ${d.glbCount} ready`);
+    }
+    if (typeof d.themeBiome === 'string') {
+      parts.push(`Biome: ${d.themeBiome}`);
+    }
     if (parts.length > 0) {
       return { text: parts.join(' '), isSkipped: false, errorText: null };
     }

@@ -201,6 +201,47 @@ export function SettingsPage() {
           </table>
         </SettingsSection>
       )}
+
+      {doctor?.gameFactory3A && (
+        <SettingsSection
+          title="3D Engine & 3AGameFactory Capabilities"
+          subtitle={`OpenDCAI/GameFactory-3A (Apache 2.0) · Python ${doctor.gameFactory3A.pythonVersion}`}
+        >
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>Status</th>
+                <th>Hardware & Provider Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {doctor.gameFactory3A.capabilities.map((cap) => (
+                <tr key={cap.id}>
+                  <td>
+                    <strong>{cap.name}</strong>
+                    <div className="muted small-text">{cap.provider}</div>
+                  </td>
+                  <td>
+                    <span
+                      className={`badge ${
+                        cap.status === 'available_locally' || cap.status === 'available_external'
+                          ? 'status-approved'
+                          : cap.status === 'unavailable'
+                            ? 'status-failed'
+                            : 'status-warn'
+                      }`}
+                    >
+                      {cap.status}
+                    </span>
+                  </td>
+                  <td className="small-text">{cap.hardwareNote}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </SettingsSection>
+      )}
     </div>
   );
 }

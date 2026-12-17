@@ -12,7 +12,7 @@ export interface AssetManifestEntry {
   type: 'sprite' | 'background' | 'audio' | 'ui' | 'spritesheet';
   path?: string;
   dataUri?: string;
-  format?: 'svg' | 'png' | 'webp' | 'webaudio';
+  format?: 'svg' | 'png' | 'webp' | 'webaudio' | 'glb';
   width?: number;
   height?: number;
   status?: 'ready' | 'fallback' | 'failed';
@@ -196,6 +196,7 @@ export interface Prototype3DParams {
   collectibleCount: number;
   obstacleCount: number;
   timeLimitSeconds: number;
+  biome?: 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island';
 }
 
 export type MechanicSection =

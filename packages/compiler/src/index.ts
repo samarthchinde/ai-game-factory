@@ -233,6 +233,9 @@ export async function compile(rawSpec: unknown, options: CompileOptions): Promis
     } else if (asset.dataUri.startsWith('data:image/webp;base64,')) {
       const b64 = asset.dataUri.slice('data:image/webp;base64,'.length);
       fileBuffers[`assets/${safeId}.webp`] = Buffer.from(b64, 'base64');
+    } else if (asset.dataUri.startsWith('data:model/gltf-binary;base64,')) {
+      const b64 = asset.dataUri.slice('data:model/gltf-binary;base64,'.length);
+      fileBuffers[`assets/3d/${safeId}.glb`] = Buffer.from(b64, 'base64');
     }
   }
 
