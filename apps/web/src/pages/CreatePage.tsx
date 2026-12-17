@@ -1,12 +1,31 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { createProject, fetchTemplates, type TemplateSummary } from '../api.js';
 import { GameConfigPanel } from '../components/GameConfigPanel.js';
+import { useModelStatus } from '../components/ModelStatusBar.js';
 import { PromptWorkspace } from '../components/PromptWorkspace.js';
 import { TemplateGallery } from '../components/TemplateGallery.js';
+import { AlertIcon, CloseIcon } from '../components/ui/icons.js';
+import { useToast } from '../components/ui/Toast.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 export function CreatePage() {
+  useDocumentTitle('Create Game');
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  const { notify } = useToast();
+
+  let modelDisconnected = false;
+  let modelReason = '';
+  try {
+    const model = useModelStatus();
+    modelDisconnected = model.state.status === 'disconnected';
+    modelReason = model.state.status === 'disconnected' ? model.state.reason : '';
+  } catch {
+    // Allow rendering CreatePage standalone in unit tests without provider
+  }
+
+  const [dismissedBanner, setDismissedBanner] = useState(false);
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [mechanic, setMechanic] = useState('auto');
@@ -39,6 +58,12 @@ export function CreatePage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (hash === '#templates') {
+      document.getElementById('templates')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [hash, loadingTemplates]);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!prompt.trim()) {
@@ -64,9 +89,12 @@ export function CreatePage() {
           visualPolishEnabled,
         },
       });
+      notify({ title: `Started generating "${res.project.name}"`, tone: 'ok' });
       navigate(`/projects/${res.project.id}?job=${res.jobId}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create project');
+      const msg = err instanceof Error ? err.message : 'Failed to create project';
+      setError(msg);
+      notify({ title: 'Could not start generation', description: msg, tone: 'err' });
     } finally {
       setSubmitting(false);
     }
@@ -77,16 +105,44 @@ export function CreatePage() {
     setSubmitting(true);
     try {
       const res = await createProject({ templateId });
+      notify({ title: `Created from template: "${res.project.name}"`, tone: 'ok' });
       navigate(`/projects/${res.project.id}?job=${res.jobId}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start from template');
+      const msg = err instanceof Error ? err.message : 'Failed to start from template';
+      setError(msg);
+      notify({ title: 'Template launch failed', description: msg, tone: 'err' });
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="stack-gap">
+    <div className="stack-lg page-enter">
+      {modelDisconnected && !dismissedBanner && (
+        <div className="banner banner-warn" role="status">
+          <div className="row-wrap">
+            <AlertIcon size={16} />
+            <div>
+              <strong>Local LLM is offline — Starter Templates still work immediately.</strong>
+              <span className="muted small-text" style={{ display: 'block' }}>
+                {modelReason || 'Check your LLM configuration in Settings to enable prompt generation.'}{' '}
+                <Link to="/settings" style={{ textDecoration: 'underline' }}>
+                  Open Diagnostics
+                </Link>
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Dismiss offline model notice"
+            onClick={() => setDismissedBanner(true)}
+          >
+            <CloseIcon size={14} />
+          </button>
+        </div>
+      )}
+
       <div className="create-studio-grid">
         <PromptWorkspace
           title={title}
