@@ -25,7 +25,9 @@ import {
   type ProjectStatsResponse,
   type VersionItem,
 } from '../api.js';
+import { AssetPreview, type SpecAssetItem } from '../components/AssetPreview.js';
 import { PipelineMonitor } from '../components/PipelineMonitor.js';
+import { QualitySummary } from '../components/QualitySummary.js';
 
 type TabKey = 'refine' | 'spec' | 'tests' | 'review' | 'versions' | 'publish' | 'stats';
 
@@ -420,8 +422,8 @@ export function ProjectDetailPage() {
 
   return (
     <div className="stack-gap">
-      <section className="card">
-        <div className="section-head">
+      <section className="panel">
+        <div className="panel-header" style={{ marginBottom: 8 }}>
           <div>
             <h1>{detail.project.name}</h1>
             <p className="muted small-text">{detail.project.prompt}</p>
@@ -480,76 +482,82 @@ export function ProjectDetailPage() {
         )}
       </section>
 
-      {playUrl && (
-        <section className="card">
-          <div className="section-head">
-            <h2>Live Preview (v{activeVersion?.number ?? 1})</h2>
-            <div className="nav-links">
-              <button
-                type="button"
-                className={`chip-btn${previewMode === 'phone' ? ' active-chip' : ''}`}
-                onClick={() => setPreviewMode('phone')}
-              >
-                Phone (390px)
-              </button>
-              <button
-                type="button"
-                className={`chip-btn${previewMode === 'desktop' ? ' active-chip' : ''}`}
-                onClick={() => setPreviewMode('desktop')}
-              >
-                Desktop
-              </button>
-              <button
-                type="button"
-                className="chip-btn"
-                onClick={() => {
-                  setPreviewError(null);
-                  setIframeKey((k) => k + 1);
-                }}
-              >
-                Reload
-              </button>
-              <button
-                type="button"
-                className="chip-btn"
-                disabled={rebuilding || !id || !activeVersion}
-                onClick={async () => {
-                  if (!id || !activeVersion) return;
-                  setRebuilding(true);
-                  setPreviewError(null);
-                  try {
-                    await rebuildVersion(id, activeVersion.number);
+      <div className={playUrl ? 'detail-grid' : 'stack-gap'}>
+        {playUrl && (
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">Live Preview (v{activeVersion?.number ?? 1})</h2>
+                <p className="panel-subtitle">Sandboxed HTML5 build on isolated games origin.</p>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`chip-btn${previewMode === 'phone' ? ' active-chip' : ''}`}
+                  onClick={() => setPreviewMode('phone')}
+                >
+                  Phone (390px)
+                </button>
+                <button
+                  type="button"
+                  className={`chip-btn${previewMode === 'desktop' ? ' active-chip' : ''}`}
+                  onClick={() => setPreviewMode('desktop')}
+                >
+                  Desktop
+                </button>
+                <button
+                  type="button"
+                  className="chip-btn"
+                  onClick={() => {
+                    setPreviewError(null);
                     setIframeKey((k) => k + 1);
-                  } catch (err) {
-                    setPreviewError(err instanceof Error ? err.message : 'Rebuild failed');
-                  } finally {
-                    setRebuilding(false);
-                  }
-                }}
-              >
-                {rebuilding ? 'Rebuilding...' : 'Rebuild'}
-              </button>
+                  }}
+                >
+                  Reload
+                </button>
+                <button
+                  type="button"
+                  className="chip-btn"
+                  disabled={rebuilding || !id || !activeVersion}
+                  onClick={async () => {
+                    if (!id || !activeVersion) return;
+                    setRebuilding(true);
+                    setPreviewError(null);
+                    try {
+                      await rebuildVersion(id, activeVersion.number);
+                      setIframeKey((k) => k + 1);
+                    } catch (err) {
+                      setPreviewError(err instanceof Error ? err.message : 'Rebuild failed');
+                    } finally {
+                      setRebuilding(false);
+                    }
+                  }}
+                >
+                  {rebuilding ? 'Rebuilding...' : 'Rebuild'}
+                </button>
+              </div>
             </div>
-          </div>
-          {previewError && (
-            <p className="error-banner" role="alert">
-              Preview error: {previewError}
-            </p>
-          )}
-          <div className={`preview-frame-wrap ${previewMode}`}>
-            <iframe
-              key={`${playUrl}-${iframeKey}`}
-              src={playUrl}
-              title="Game Preview"
-              sandbox="allow-scripts allow-same-origin"
-              className="preview-iframe"
-              onError={() => setPreviewError(`Unable to load game preview from ${playUrl}`)}
-            />
-          </div>
-        </section>
-      )}
+            {previewError && (
+              <p className="error-banner" role="alert" style={{ marginBottom: 10 }}>
+                Preview error: {previewError}
+              </p>
+            )}
+            <div className={`preview-frame-wrap ${previewMode}`}>
+              <iframe
+                key={`${playUrl}-${iframeKey}`}
+                src={playUrl}
+                title="Game Preview"
+                sandbox="allow-scripts allow-same-origin"
+                className="preview-iframe"
+                onError={() => setPreviewError(`Unable to load game preview from ${playUrl}`)}
+              />
+            </div>
+          </section>
+        )}
 
-      <section className="card">
+        <div className="stack-gap">
+          <QualitySummary qa={detail.latestQa} />
+          <section className="panel">
         <div className="tab-bar" role="tablist">
           {(['refine', 'spec', 'tests', 'review', 'versions', 'publish', 'stats'] as TabKey[]).map(
             (tab) => (
@@ -711,64 +719,14 @@ export function ProjectDetailPage() {
                 {(() => {
                   try {
                     const parsed = detail.latestVersion
-                      ? (JSON.parse(detail.latestVersion.specJson) as {
-                          assets?: Array<{
-                            id: string;
-                            name: string;
-                            type: string;
-                            dataUri?: string;
-                            provider: string;
-                            modelId: string;
-                            licence: string;
-                            commercialSafe: string;
-                          }>;
-                        })
+                      ? (JSON.parse(detail.latestVersion.specJson) as { assets?: SpecAssetItem[] })
                       : null;
                     const assets = parsed?.assets ?? [];
                     if (assets.length === 0) return null;
                     return (
                       <div style={{ marginTop: '1rem' }}>
                         <h3>Generated Assets & Commercial Rights</h3>
-                        <table className="data-table">
-                          <thead>
-                            <tr>
-                              <th>Preview</th>
-                              <th>Asset</th>
-                              <th>Provider / Model</th>
-                              <th>Licence</th>
-                              <th>Commercial</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {assets.map((a) => (
-                              <tr key={a.id}>
-                                <td>
-                                  {a.dataUri ? (
-                                    <img
-                                      src={a.dataUri}
-                                      alt={a.name}
-                                      style={{ width: 36, height: 36, objectFit: 'contain', borderRadius: 4, background: '#0f172a' }}
-                                    />
-                                  ) : (
-                                    <span className="muted small-text">—</span>
-                                  )}
-                                </td>
-                                <td>
-                                  <strong>{a.name}</strong> <span className="muted small-text">({a.type})</span>
-                                </td>
-                                <td className="small-text">
-                                  {a.provider} / <code>{a.modelId}</code>
-                                </td>
-                                <td className="small-text">{a.licence}</td>
-                                <td>
-                                  <span className={`badge ${a.commercialSafe === 'yes' ? 'status-approved' : 'status-generating'}`}>
-                                    {a.commercialSafe}
-                                  </span>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                        <AssetPreview assets={assets} />
                       </div>
                     );
                   } catch {
@@ -1119,6 +1077,8 @@ export function ProjectDetailPage() {
           </div>
         )}
       </section>
+        </div>
+      </div>
     </div>
   );
 }

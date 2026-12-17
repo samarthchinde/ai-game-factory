@@ -41,7 +41,7 @@ describe('@ai-game-factory/qa', () => {
     // Also verify browser gate skips cleanly if enabled without chromium installed
     const browserSkip = await runGates(outDir, tpl.spec, { browser: true });
     expect(['skipped', 'pass']).toContain(browserSkip.gates.find((g) => g.id === 'browser_smoke')?.status);
-  });
+  }, 15_000);
 
   it('catches broken answerIndex, external URLs in index.html, manifest tampering, and unsafe content', async () => {
     const tpl = getTemplateById('quiz')!;

@@ -107,11 +107,19 @@ export function PipelineMonitor({
         ]
       : PIPELINE_STAGES;
 
+  const completedCount = stages.filter((s) => {
+    const st = stepMap.get(s.key)?.status;
+    return st === 'completed' || st === 'warn';
+  }).length;
+  const pct = stages.length > 0 ? Math.round((completedCount / stages.length) * 100) : 0;
+
   return (
-    <div className="timeline-box">
-      <div className="section-head">
+    <div className="panel" style={{ marginTop: '14px', background: 'var(--bg-elevated)' }}>
+      <div className="panel-header" style={{ marginBottom: 8 }}>
         <div>
-          <strong>GAME GENERATION PROGRESS</strong>{' '}
+          <strong style={{ fontSize: '13.5px', letterSpacing: '0.02em' }}>
+            PRODUCTION PIPELINE ({completedCount}/{stages.length} stages)
+          </strong>{' '}
           {job && <span className={`badge status-${job.status}`}>{job.status.toUpperCase()}</span>}
           {sseStatus === 'connected' && <span className="muted small-text"> · Live SSE</span>}
           {sseStatus === 'reconnecting' && (
@@ -121,7 +129,7 @@ export function PipelineMonitor({
             <span className="text-err small-text"> · Backend stream disconnected</span>
           )}
         </div>
-        <div className="nav-links">
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {isActive && (
             <button type="button" className="chip-btn" onClick={onCancel}>
               Cancel Job
@@ -140,19 +148,23 @@ export function PipelineMonitor({
         </div>
       </div>
 
+      <div className="pipeline-progress-track" aria-label={`Pipeline progress ${pct}%`}>
+        <div className="pipeline-progress-fill" style={{ width: `${pct}%` }} />
+      </div>
+
       {job?.status === 'completed' && (
-        <p className="success-banner" role="status">
+        <p className="badge status-completed" role="status" style={{ marginBottom: 12 }}>
           Game generated, compiled, and passed automated QA. Play it in the preview below!
         </p>
       )}
 
       {job?.error && (
-        <p className="error-banner" role="alert">
+        <p className="error-banner" role="alert" style={{ marginBottom: 12 }}>
           {job.error}
         </p>
       )}
 
-      <div className="pipeline-list">
+      <div className="pipeline-steps">
         {stages.map((stage) => {
           const rec = stepMap.get(stage.key);
           const parsed = summarizeDetail(rec?.status ?? 'pending', rec?.detailJson ?? null);
@@ -165,19 +177,19 @@ export function PipelineMonitor({
           const cssStatus = parsed.isSkipped ? 'skipped' : rawStatus;
 
           return (
-            <div key={stage.key} className={`pipeline-row pipeline-${cssStatus}`}>
-              <div className="pipeline-stage-name">
-                <strong>{stage.label}</strong>
+            <div key={stage.key} className={`pipeline-step-row step-${cssStatus}`}>
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ display: 'block', fontSize: '12.5px' }}>{stage.label}</strong>
                 {parsed.text && <span className="muted small-text">{parsed.text}</span>}
                 {parsed.errorText && (
                   <span className="text-err small-text">{parsed.errorText}</span>
                 )}
               </div>
-              <div className="pipeline-stage-meta">
-                <span className={`badge step-${cssStatus}`}>{displayStatus}</span>
-                <span className="muted small-text">
+              <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                <span className={`badge status-${cssStatus}`}>{displayStatus}</span>
+                <div className="muted small-text" style={{ marginTop: 3 }}>
                   {rec ? `${formatDuration(rec.startedAt, rec.finishedAt)} · att ${rec.attempts}` : '—'}
-                </span>
+                </div>
               </div>
             </div>
           );
