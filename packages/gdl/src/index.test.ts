@@ -59,7 +59,7 @@ describe('@ai-game-factory/gdl', () => {
       },
       {
         name: '5. unknown mechanic type',
-        mutate: (s) => { (s.mechanic as Record<string, unknown>).type = 'platformer'; },
+        mutate: (s) => { (s.mechanic as Record<string, unknown>).type = 'unknown-mech'; },
         expectedCodeOrPath: 'mechanic.type',
       },
       {

@@ -5,15 +5,40 @@ export interface MockProviderOptions {
   failFirstN?: number;
 }
 
-function detectMechanicFromPrompt(text: string): 'quiz' | 'guess' | 'match' | 'dodge' | 'race' | 'stack' | 'draw' {
+function detectPlanFromPrompt(text: string): {
+  mechanic: 'quiz' | 'guess' | 'match' | 'dodge' | 'race' | 'stack' | 'draw' | 'platformer' | 'tower-defense' | 'prototype3d';
+  gameType: '2d' | '3d-prototype';
+  mode?: string;
+  biome?: string;
+} {
   const lower = text.toLowerCase();
-  if (lower.includes('race') || lower.includes('racing') || lower.includes('drift') || lower.includes('highway') || lower.includes('kart')) return 'race';
-  if (lower.includes('guess') || lower.includes('clue')) return 'guess';
-  if (lower.includes('match') || lower.includes('memory') || lower.includes('pairs')) return 'match';
-  if (lower.includes('dodge') || lower.includes('falling') || lower.includes('avoid')) return 'dodge';
-  if (lower.includes('stack') || lower.includes('tower')) return 'stack';
-  if (lower.includes('draw') || lower.includes('sketch')) return 'draw';
-  return 'quiz';
+  if (lower.includes('(prototype3d)') || lower.includes('3d') || lower.includes('spaceship') || lower.includes('open-world') || lower.includes('open world')) {
+    if (lower.includes('space') || lower.includes('planet') || lower.includes('spaceship')) {
+      return { mechanic: 'prototype3d', gameType: '3d-prototype', mode: 'space', biome: 'deep_space' };
+    }
+    if (lower.includes('rac') || lower.includes('drift')) {
+      return { mechanic: 'prototype3d', gameType: '3d-prototype', mode: 'racing3d', biome: 'race_circuit' };
+    }
+    if (lower.includes('surviv') || lower.includes('island') || lower.includes('resource')) {
+      return { mechanic: 'prototype3d', gameType: '3d-prototype', mode: 'survival', biome: 'cartoon_island' };
+    }
+    return { mechanic: 'prototype3d', gameType: '3d-prototype', mode: 'collector', biome: 'fantasy_forest' };
+  }
+  if (lower.includes('(platformer)') || lower.includes('platform') || lower.includes('jump') || (lower.includes('robot') && lower.includes('city'))) {
+    return { mechanic: 'platformer', gameType: '2d' };
+  }
+  if (lower.includes('(tower-defense)') || lower.includes('tower') || lower.includes('defend') || lower.includes('waves')) {
+    return { mechanic: 'tower-defense', gameType: '2d' };
+  }
+  if (lower.includes('(race)') || lower.includes('race') || lower.includes('racing') || lower.includes('drift') || lower.includes('highway') || lower.includes('kart')) {
+    return { mechanic: 'race', gameType: '2d' };
+  }
+  if (lower.includes('(guess)') || lower.includes('guess') || lower.includes('clue')) return { mechanic: 'guess', gameType: '2d' };
+  if (lower.includes('(match)') || lower.includes('match') || lower.includes('memory') || lower.includes('pairs')) return { mechanic: 'match', gameType: '2d' };
+  if (lower.includes('(dodge)') || lower.includes('dodge') || lower.includes('falling') || lower.includes('avoid')) return { mechanic: 'dodge', gameType: '2d' };
+  if (lower.includes('(stack)') || lower.includes('stack')) return { mechanic: 'stack', gameType: '2d' };
+  if (lower.includes('(draw)') || lower.includes('draw') || lower.includes('sketch')) return { mechanic: 'draw', gameType: '2d' };
+  return { mechanic: 'quiz', gameType: '2d' };
 }
 
 export class MockProvider implements LLMProvider {
@@ -45,8 +70,11 @@ export class MockProvider implements LLMProvider {
     }
 
     const userText = request.messages.map((m) => m.content).join('\n');
-    const lower = userText.toLowerCase();
-    const mechanic = detectMechanicFromPrompt(userText);
+    const ideaMatch = userText.match(/Idea:\s*"([^\n"]+)"/i) ?? userText.match(/Game:\s*"([^\n"]+)"/i);
+    const promptSubject = ideaMatch?.[1] ?? userText;
+    const lower = promptSubject.toLowerCase();
+    const detected = detectPlanFromPrompt(promptSubject);
+    const mechanic = detected.mechanic;
 
     let payload: unknown;
 
@@ -54,15 +82,35 @@ export class MockProvider implements LLMProvider {
       case 'plan': {
         const isIndianCities = lower.includes('indian') || lower.includes('cities');
         const locales = lower.includes('hindi') || lower.includes('"hi"') ? ['en', 'hi'] : ['en'];
+        const title = isIndianCities
+          ? 'Indian Cities Challenge'
+          : detected.mode === 'survival'
+            ? 'Mysterious Island Survival 3D'
+            : detected.mode === 'racing3d'
+              ? 'Apex Circuit 3D'
+              : detected.mode === 'space'
+                ? 'Starship Frontier 3D'
+                : mechanic === 'platformer'
+                  ? 'Cyberbot City Runner'
+                  : mechanic === 'tower-defense'
+                    ? 'Kingdom Bastion Defense'
+                    : mechanic === 'race'
+                      ? 'Turbo Drift Highway'
+                      : `Mock ${mechanic.toUpperCase()} Game`;
         payload = {
-          title: isIndianCities ? 'Indian Cities Challenge' : `Mock ${mechanic.toUpperCase()} Game`,
+          title,
+          gameType: detected.gameType,
           mechanic,
           audience: 'students and casual players',
           locales,
           difficulty: 'medium',
-          themeDirection: 'vibrant playful arcade',
+          themeDirection: detected.biome ?? 'vibrant playful arcade',
           itemCount: 5,
           tone: 'friendly',
+          coreLoop: `Play ${mechanic} rounds and complete objectives`,
+          controls: 'Keyboard arrows / WASD or touch controls',
+          progression: 'Progressive difficulty across stages',
+          replayability: 'Score chase and replay',
         };
         break;
       }
@@ -91,6 +139,58 @@ export class MockProvider implements LLMProvider {
                 { id: 'p4', a: 'Hyderabad', b: 'Charminar' },
                 { id: 'p5', a: 'Agra', b: 'Taj Mahal' },
               ],
+            },
+          };
+        } else if (mechanic === 'platformer') {
+          payload = {
+            params: {
+              playerColor: '#38bdf8',
+              enemyColor: '#ef4444',
+              platformColor: '#334155',
+              gravity: 760,
+              jumpForce: 390,
+              moveSpeed: 220,
+              lives: 3,
+              levels: 3,
+              coinsPerLevel: 8,
+              enemiesPerLevel: 3,
+            },
+          };
+        } else if (mechanic === 'tower-defense') {
+          payload = {
+            params: {
+              pathColor: '#475569',
+              towerColor: '#06b6d4',
+              enemyColor: '#ef4444',
+              startingGold: 140,
+              lives: 10,
+              waves: 4,
+              enemiesPerWave: 7,
+              towerCost: 50,
+            },
+          };
+        } else if (mechanic === 'prototype3d') {
+          const mode = detected.mode ?? 'collector';
+          const biome = detected.biome ?? 'fantasy_forest';
+          payload = {
+            params: {
+              mode,
+              biome,
+              arenaSize: mode === 'space' ? 36 : mode === 'racing3d' ? 40 : 28,
+              playerColor: mode === 'space' ? '#38bdf8' : mode === 'racing3d' ? '#f97316' : '#10b981',
+              collectibleColor: '#fbbf24',
+              obstacleColor: '#ef4444',
+              collectibleCount: 8,
+              obstacleCount: 4,
+              timeLimitSeconds: 70,
+              objectiveLabel:
+                mode === 'space'
+                  ? 'Pilot your starship, scan 8 planetary beacons, and dodge asteroids!'
+                  : mode === 'racing3d'
+                    ? 'Race the 3D circuit, hit 8 boost checkpoints, and beat rival cars!'
+                    : mode === 'survival'
+                      ? 'Explore the island, gather 8 survival resources, and evade beasts!'
+                      : 'Collect all 8 crystals before time runs out!',
             },
           };
         } else if (mechanic === 'race') {

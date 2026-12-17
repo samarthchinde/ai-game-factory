@@ -410,8 +410,8 @@ export async function runGates(
   if (hasProcedural3dOnly) {
     visualScore = Math.min(visualScore, assets.length > 0 ? 74 : 45);
   }
-  if (mechanic === 'race') {
-    // Race mechanic draws original procedural Canvas sprites/cars/tracks (no emojis)
+  if (mechanic === 'race' || mechanic === 'platformer' || mechanic === 'tower-defense') {
+    // Original procedural Canvas sprites/tracks/towers/characters (no emojis)
     visualScore = Math.max(visualScore, gateScore('browser_smoke', 0.3) >= 1 ? 82 : 68);
   }
 
@@ -493,7 +493,7 @@ export async function runGates(
   if (hasProcedural3dOnly) {
     repairHints.push('3D scene uses procedural GLB/mesh primitives (not neural AI meshes); visualScore capped.');
   }
-  if (!hasSvgOrAiAssets && mechanic !== 'race') {
+  if (!hasSvgOrAiAssets && mechanic !== 'race' && mechanic !== 'platformer' && mechanic !== 'tower-defense') {
     repairHints.push('Art & UI agent did not attach inline SVG/image assets (fallback procedural rendering only).');
   }
 

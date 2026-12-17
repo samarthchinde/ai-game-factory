@@ -17,7 +17,14 @@ export interface AudioAnimationOutput {
 }
 
 function genreForMechanic(mechanic: MechanicType, tone: string): { preset: AudioPreset; genre: MusicGenre } {
-  if (mechanic === 'dodge' || mechanic === 'race' || mechanic === 'stack' || mechanic === 'prototype3d') {
+  if (
+    mechanic === 'dodge' ||
+    mechanic === 'race' ||
+    mechanic === 'stack' ||
+    mechanic === 'platformer' ||
+    mechanic === 'tower-defense' ||
+    mechanic === 'prototype3d'
+  ) {
     return { preset: 'arcade', genre: 'arcade' };
   }
   if (mechanic === 'match' || mechanic === 'guess') {

@@ -1,4 +1,14 @@
-export type MechanicType = 'quiz' | 'guess' | 'match' | 'dodge' | 'race' | 'stack' | 'draw' | 'prototype3d';
+export type MechanicType =
+  | 'quiz'
+  | 'guess'
+  | 'match'
+  | 'dodge'
+  | 'race'
+  | 'stack'
+  | 'draw'
+  | 'platformer'
+  | 'tower-defense'
+  | 'prototype3d';
 
 export type GameType = '2d' | '3d-prototype';
 
@@ -209,6 +219,32 @@ export interface DrawContent {
   prompts: DrawPrompt[];
 }
 
+export interface PlatformerParams {
+  playerColor: string;
+  enemyColor: string;
+  platformColor: string;
+  gravity: number;
+  jumpForce: number;
+  moveSpeed: number;
+  lives: number;
+  levels: number;
+  coinsPerLevel: number;
+  enemiesPerLevel: number;
+}
+
+export interface TowerDefenseParams {
+  pathColor: string;
+  towerColor: string;
+  enemyColor: string;
+  startingGold: number;
+  lives: number;
+  waves: number;
+  enemiesPerWave: number;
+  towerCost: number;
+}
+
+export type Prototype3DMode = 'collector' | 'survival' | 'racing3d' | 'space';
+
 export interface Prototype3DParams {
   arenaSize: number;
   playerColor: string;
@@ -217,7 +253,11 @@ export interface Prototype3DParams {
   collectibleCount: number;
   obstacleCount: number;
   timeLimitSeconds: number;
-  biome?: 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island';
+  biome?: 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island' | 'deep_space' | 'race_circuit';
+  mode?: Prototype3DMode;
+  objectiveLabel?: string;
+  collectibleName?: string;
+  enemyName?: string;
 }
 
 export type MechanicSection =
@@ -228,6 +268,8 @@ export type MechanicSection =
   | { type: 'race'; params: RaceParams }
   | { type: 'stack'; params: StackParams }
   | { type: 'draw'; params: DrawParams }
+  | { type: 'platformer'; params: PlatformerParams }
+  | { type: 'tower-defense'; params: TowerDefenseParams }
   | { type: 'prototype3d'; params: Prototype3DParams };
 
 export interface GdlBaseSpec {
@@ -280,6 +322,16 @@ export interface DrawSpec extends GdlBaseSpec {
   content: DrawContent;
 }
 
+export interface PlatformerSpec extends GdlBaseSpec {
+  mechanic: { type: 'platformer'; params: PlatformerParams };
+  content?: Record<string, never>;
+}
+
+export interface TowerDefenseSpec extends GdlBaseSpec {
+  mechanic: { type: 'tower-defense'; params: TowerDefenseParams };
+  content?: Record<string, never>;
+}
+
 export interface Prototype3DSpec extends GdlBaseSpec {
   mechanic: { type: 'prototype3d'; params: Prototype3DParams };
   content?: Record<string, never>;
@@ -293,6 +345,8 @@ export type GdlSpec =
   | RaceSpec
   | StackSpec
   | DrawSpec
+  | PlatformerSpec
+  | TowerDefenseSpec
   | Prototype3DSpec;
 
 export interface ValidationIssue {

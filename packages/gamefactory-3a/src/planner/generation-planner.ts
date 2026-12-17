@@ -1,12 +1,22 @@
 import type { Prototype3DSpec } from '@ai-game-factory/gdl';
 import type { Planned3DAssetTask } from '../types/index.js';
 
-export type ThemeBiome = 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island';
+export type ThemeBiome = 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island' | 'deep_space' | 'race_circuit';
 
 export function detectThemeBiome(spec: Prototype3DSpec, prompt = ''): ThemeBiome {
+  if (spec.mechanic.params.biome) return spec.mechanic.params.biome;
+  if (spec.mechanic.params.mode === 'space') return 'deep_space';
+  if (spec.mechanic.params.mode === 'racing3d') return 'race_circuit';
+
   const art = spec.theme.artStyle ?? 'casual';
   const text = `${prompt} ${typeof spec.identity.title === 'string' ? spec.identity.title : Object.values(spec.identity.title).join(' ')}`.toLowerCase();
 
+  if (text.includes('space') || text.includes('planet') || text.includes('spaceship') || text.includes('galaxy') || text.includes('starship')) {
+    return 'deep_space';
+  }
+  if (text.includes('race') || text.includes('racing') || text.includes('drift') || text.includes('circuit') || text.includes('grand prix')) {
+    return 'race_circuit';
+  }
   if (
     art === 'fantasy' ||
     text.includes('fantasy') ||
@@ -21,7 +31,6 @@ export function detectThemeBiome(spec: Prototype3DSpec, prompt = ''): ThemeBiome
     art === 'futuristic' ||
     art === 'pixel' ||
     text.includes('cyber') ||
-    text.includes('space') ||
     text.includes('sci-fi') ||
     text.includes('neon') ||
     text.includes('robot')
@@ -46,7 +55,48 @@ export class GenerationPlanner {
     const accentCol = hexToRgba(spec.theme.palette.accent, [0.98, 0.75, 0.14, 1]);
 
     const heroSpec: Record<string, unknown> =
-      biome === 'futuristic_cyber'
+      biome === 'deep_space'
+        ? {
+            subject: 'star_explorer_ship',
+            units: 'metres',
+            forward: '+z',
+            height_metres: 1.2,
+            materials: {
+              hull: { baseColor: primaryCol, metallic: 0.7, roughness: 0.25 },
+              cockpit: { baseColor: accentCol, metallic: 0.2, roughness: 0.1 },
+              thruster: { baseColor: [0.22, 0.74, 0.97, 1], metallic: 0.3, roughness: 0.2 },
+            },
+            parts: [
+              { id: 'fuselage', kind: 'box', size: [0.7, 0.42, 1.9], at: [0, 0.5, 0], material: 'hull', chamfer: 0.1 },
+              { id: 'wing_l', kind: 'box', size: [1.1, 0.08, 0.7], at: [-0.8, 0.45, -0.1], material: 'hull' },
+              { id: 'wing_r', kind: 'box', size: [1.1, 0.08, 0.7], at: [0.8, 0.45, -0.1], material: 'hull' },
+              { id: 'canopy', kind: 'sphere', size: [0.46, 0.32, 0.68], at: [0, 0.72, 0.2], material: 'cockpit' },
+              { id: 'engine_l', kind: 'cylinder', size: [0.24, 0.45, 0.24], at: [-0.28, 0.48, -1.0], rotation: [90, 0, 0], material: 'thruster' },
+              { id: 'engine_r', kind: 'cylinder', size: [0.24, 0.45, 0.24], at: [0.28, 0.48, -1.0], rotation: [90, 0, 0], material: 'thruster' },
+            ],
+          }
+        : biome === 'race_circuit'
+          ? {
+              subject: 'turbo_gt_racer',
+              units: 'metres',
+              forward: '+z',
+              height_metres: 1.0,
+              materials: {
+                chassis: { baseColor: primaryCol, metallic: 0.7, roughness: 0.22 },
+                spoiler: { baseColor: accentCol, metallic: 0.4, roughness: 0.3 },
+                tire: { baseColor: [0.1, 0.12, 0.15, 1], metallic: 0.1, roughness: 0.85 },
+              },
+              parts: [
+                { id: 'body', kind: 'box', size: [1.15, 0.42, 2.2], at: [0, 0.36, 0], material: 'chassis', chamfer: 0.08 },
+                { id: 'cabin', kind: 'box', size: [0.78, 0.34, 0.9], at: [0, 0.7, -0.05], material: 'spoiler', chamfer: 0.06 },
+                { id: 'wing', kind: 'box', size: [1.22, 0.12, 0.34], at: [0, 0.84, -0.95], material: 'spoiler' },
+                { id: 'wheel_fl', kind: 'cylinder', size: [0.36, 0.24, 0.36], at: [-0.62, 0.22, 0.68], rotation: [0, 0, 90], material: 'tire' },
+                { id: 'wheel_fr', kind: 'cylinder', size: [0.36, 0.24, 0.36], at: [0.62, 0.22, 0.68], rotation: [0, 0, 90], material: 'tire' },
+                { id: 'wheel_rl', kind: 'cylinder', size: [0.36, 0.24, 0.36], at: [-0.62, 0.22, -0.68], rotation: [0, 0, 90], material: 'tire' },
+                { id: 'wheel_rr', kind: 'cylinder', size: [0.36, 0.24, 0.36], at: [0.62, 0.22, -0.68], rotation: [0, 0, 90], material: 'tire' },
+              ],
+            }
+          : biome === 'futuristic_cyber'
         ? {
             subject: 'cyber_scout_bot',
             units: 'metres',

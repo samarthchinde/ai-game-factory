@@ -124,7 +124,14 @@ function assembleSpecObject(input: {
       timeBonus: 20,
       streakBonus: 25,
     },
-    input: plan.mechanic === 'dodge' || plan.mechanic === 'race' || plan.mechanic === 'draw' || plan.mechanic === 'prototype3d' ? ['move', 'action', 'tap'] : ['tap'],
+    input:
+      plan.mechanic === 'dodge' ||
+      plan.mechanic === 'race' ||
+      plan.mechanic === 'platformer' ||
+      plan.mechanic === 'draw' ||
+      plan.mechanic === 'prototype3d'
+        ? ['move', 'action', 'tap']
+        : ['tap'],
     theme: {
       palette: themePart.palette,
       fontFamily: themePart.fontFamily,
@@ -148,7 +155,14 @@ function assembleSpecObject(input: {
     assets: [...themePart.assets, ...audioPart.assets],
   };
 
-  if (plan.mechanic !== 'dodge' && plan.mechanic !== 'race' && plan.mechanic !== 'stack' && plan.mechanic !== 'prototype3d') {
+  if (
+    plan.mechanic !== 'dodge' &&
+    plan.mechanic !== 'race' &&
+    plan.mechanic !== 'stack' &&
+    plan.mechanic !== 'platformer' &&
+    plan.mechanic !== 'tower-defense' &&
+    plan.mechanic !== 'prototype3d'
+  ) {
     spec.content = content;
   }
 
@@ -168,11 +182,18 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     if (!tpl) {
       throw new Error(`Template "${input.templateId}" not found`);
     }
-    cb.onStepStart('moderate_prompt', 1);
-    cb.onStepComplete('moderate_prompt', 1, { skipped: true, reason: 'template' });
+    const skip = (name: string, reason: string) => {
+      if (cb.onStepSkip) cb.onStepSkip(name, reason);
+      else cb.onStepComplete(name, 1, { skipped: true, reason });
+    };
+    skip('moderate_prompt', 'Pre-validated starter template');
 
     cb.onStepStart('director', 1);
     cb.onStepComplete('director', 1, { templateId: tpl.id, mechanic: tpl.mechanic });
+    skip('content', 'Loaded from starter template');
+    skip('theme', 'Loaded from starter template');
+    skip('translate', 'Loaded from starter template');
+    skip('assemble', 'Loaded from starter template');
 
     cb.onStepStart('save_version', 1);
     const saved = cb.saveVersion({ spec: tpl.spec, source: 'template' });
@@ -198,7 +219,13 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     cb.onStepStart('qa_gates', 1);
     const qaReport = await runGates(buildDir, tpl.spec, { browser: input.qaBrowser });
     cb.saveQaReport({ buildId: build.id, passed: qaReport.passed, report: qaReport });
-    cb.onStepComplete('qa_gates', 1, { passed: qaReport.passed });
+    if (qaReport.passed) {
+      cb.onStepComplete('qa_gates', 1, { passed: true, qualityScore: qaReport.qualityScore });
+    } else {
+      cb.onStepWarn('qa_gates', 1, { passed: false, qualityScore: qaReport.qualityScore });
+    }
+    skip('review', 'Starter template — AI review skipped');
+    skip('distribution_copy', 'Starter template — listing skipped');
 
     cb.onStepStart('done', 1);
     cb.updateProject({ status: 'ready_for_review' });
@@ -222,11 +249,12 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   // 2. director
   checkCancelled(cb);
   cb.onStepStart('director', 1);
-  const forcedGameType = input.options?.gameType ?? '2d';
+  const requestedGameType = input.options?.gameType ?? 'auto';
   const forcedArtStyle = input.options?.artStyle ?? 'casual';
   const forcedDifficulty = input.options?.difficulty ?? 'medium';
   const planPrompt = buildPlanPrompt(prompt, {
-    mechanic: forcedGameType === '3d-prototype' ? 'auto' : input.options?.mechanic,
+    mechanic: requestedGameType === '3d-prototype' ? 'prototype3d' : input.options?.mechanic,
+    gameType: requestedGameType,
     locales: input.options?.locales,
     audience: input.options?.audience,
   });
@@ -239,16 +267,37 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     validate: (v: unknown) => {
       if (!v || typeof v !== 'object') return { ok: false, issues: ['Expected object'] };
       const obj = v as Record<string, unknown>;
-      const validMechs: MechanicType[] = ['quiz', 'guess', 'match', 'dodge', 'race', 'stack', 'draw', 'prototype3d'];
+      const validMechs: MechanicType[] = [
+        'quiz',
+        'guess',
+        'match',
+        'dodge',
+        'race',
+        'stack',
+        'draw',
+        'platformer',
+        'tower-defense',
+        'prototype3d',
+      ];
       const issues: string[] = [];
       if (typeof obj.title !== 'string' || !obj.title.trim()) issues.push('title must be non-empty string');
       if (typeof obj.mechanic !== 'string' || !validMechs.includes(obj.mechanic as MechanicType)) {
-        issues.push('mechanic must be one of quiz, guess, match, dodge, race, stack, draw, prototype3d');
+        issues.push('mechanic must be one of quiz, guess, match, dodge, race, stack, draw, platformer, tower-defense, prototype3d');
       }
       if (issues.length > 0) return { ok: false, issues };
 
+      const llmGameType = obj.gameType === '3d-prototype' ? '3d-prototype' : '2d';
+      const resolvedGameType =
+        requestedGameType === '3d-prototype'
+          ? '3d-prototype'
+          : requestedGameType === '2d'
+            ? '2d'
+            : obj.mechanic === 'prototype3d'
+              ? '3d-prototype'
+              : llmGameType;
+
       const forcedMech: MechanicType =
-        forcedGameType === '3d-prototype'
+        resolvedGameType === '3d-prototype'
           ? 'prototype3d'
           : input.options?.mechanic && input.options.mechanic !== 'auto'
             ? input.options.mechanic
@@ -270,7 +319,7 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
         data: {
           title: safeTitle,
           mechanic: forcedMech,
-          gameType: forcedMech === 'prototype3d' ? '3d-prototype' : forcedGameType,
+          gameType: forcedMech === 'prototype3d' ? '3d-prototype' : resolvedGameType,
           audience: typeof obj.audience === 'string' ? obj.audience : 'all ages',
           locales: forcedLocales,
           difficulty: forcedDifficulty,
@@ -421,10 +470,11 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   checkCancelled(cb);
   const extraLocales = plan.locales.slice(1);
   const translations: Record<string, Record<string, unknown>> = {};
-  cb.onStepStart('translate', 1);
   if (extraLocales.length === 0) {
-    cb.onStepComplete('translate', 1, { skipped: true });
+    if (cb.onStepSkip) cb.onStepSkip('translate', 'Single locale only — translation not required');
+    else cb.onStepComplete('translate', 1, { skipped: true, reason: 'Single locale only' });
   } else {
+    cb.onStepStart('translate', 1);
     let translateAttempts = 0;
     for (const loc of extraLocales) {
       const trRes = await router.callJSON<Record<string, unknown>>({
@@ -533,7 +583,15 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   cb.onStepStart('qa_gates', 1);
   const qaReport = await runGates(buildDir, assembledSpec, { browser: input.qaBrowser });
   cb.saveQaReport({ buildId: build.id, passed: qaReport.passed, report: qaReport });
-  cb.onStepComplete('qa_gates', 1, { passed: qaReport.passed });
+  if (qaReport.passed) {
+    cb.onStepComplete('qa_gates', 1, { passed: true, qualityScore: qaReport.qualityScore });
+  } else {
+    cb.onStepWarn('qa_gates', 1, {
+      passed: false,
+      qualityScore: qaReport.qualityScore,
+      warning: qaReport.repairHints[0] ?? 'QA gates did not pass',
+    });
+  }
 
   // 10. review (non-critical: warn & continue on failure)
   checkCancelled(cb);

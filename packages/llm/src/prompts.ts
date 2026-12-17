@@ -8,26 +8,31 @@ export interface PromptPair {
 
 export function buildPlanPrompt(
   userPrompt: string,
-  options?: { mechanic?: MechanicType | 'auto'; locales?: string[]; audience?: string },
+  options?: { mechanic?: MechanicType | 'auto'; gameType?: '2d' | '3d-prototype' | 'auto'; locales?: string[]; audience?: string },
 ): PromptPair {
   const mechanicHint =
     options?.mechanic && options.mechanic !== 'auto'
       ? `Required mechanic: "${options.mechanic}".`
-      : 'Choose the best mechanic from: quiz, guess, match, dodge, stack, draw.';
+      : 'Choose the best mechanic from: quiz, guess, match, dodge, race, stack, draw, platformer, tower-defense, prototype3d.';
+  const gameTypeHint =
+    options?.gameType && options.gameType !== 'auto'
+      ? `Required gameType: "${options.gameType}".`
+      : 'Choose gameType "3d-prototype" (with mechanic "prototype3d") if the prompt asks for 3D, open-world, space flight, or 3D racing; otherwise choose "2d".';
   const localeHint = options?.locales?.length
     ? `Locales: ${JSON.stringify(options.locales)}.`
     : 'Locales: ["en"].';
 
   return {
     system:
-      'You are the Game Director for Parivestra AI Game Factory. Return ONLY a compact JSON object matching the schema. No markdown, no commentary.',
+      'You are the Game Director for Parivestra AI Game Factory. Return ONLY a compact JSON object matching the schema. No markdown, no commentary. Tailor title, mechanic, gameType, themeDirection, coreLoop, and controls uniquely to the user idea.',
     user: [
       `Idea: "${userPrompt}"`,
       mechanicHint,
+      gameTypeHint,
       localeHint,
       options?.audience ? `Audience: ${options.audience}` : '',
-      'Schema: { "title": string, "mechanic": "quiz"|"guess"|"match"|"dodge"|"stack"|"draw", "audience": string, "locales": string[], "difficulty": "easy"|"medium"|"hard", "themeDirection": string, "itemCount": number (5..15), "tone": string, "coreLoop": string, "controls": string, "progression": string, "replayability": string }',
-      'Example: {"title":"Indian Cities Quiz","mechanic":"quiz","audience":"students","locales":["en"],"difficulty":"medium","themeDirection":"warm heritage","itemCount":5,"tone":"playful","coreLoop":"Answer timed trivia rounds to build streaks","controls":"Tap or click option buttons","progression":"Increasing question speed and streak bonuses","replayability":"Beat personal best score and replay"}',
+      'Mechanic guide: platformer (jump/run/fight enemies), tower-defense (defend path with towers vs waves), race (2D drift/lap racing), dodge (avoid falling hazards), quiz/guess/match/stack/draw, prototype3d (any 3D survival/racing/space/exploration game).',
+      'Schema: { "title": string, "gameType": "2d"|"3d-prototype", "mechanic": "quiz"|"guess"|"match"|"dodge"|"race"|"stack"|"draw"|"platformer"|"tower-defense"|"prototype3d", "audience": string, "locales": string[], "difficulty": "easy"|"medium"|"hard", "themeDirection": string, "itemCount": number (5..15), "tone": string, "coreLoop": string, "controls": string, "progression": string, "replayability": string }',
     ]
       .filter(Boolean)
       .join('\n'),
@@ -49,16 +54,20 @@ export function buildContentPrompt(
     race: '{"params":{"laps":2,"opponents":3,"maxSpeed":340,"acceleration":220,"handling":270,"driftBoost":95,"nitroPower":140,"lives":3,"trackCount":3,"tracks":[{"name":"Neon Expressway","roadColor":"#1e293b","curbColor":"#06b6d4","sceneryColor":"#0f172a","curveIntensity":0.35}]}}',
     stack: '{"params":{"blockColors":["#f97316","#f59e0b","#10b981"],"startWidth":180,"speed":180,"speedRamp":10,"perfectTolerancePx":6,"targetLevel":12}}',
     draw: '{"params":{"secondsPerPrompt":45,"brushColors":["#0f172a","#ef4444","#3b82f6"],"brushSizes":[4,10,18]},"content":{"prompts":[{"word":"Rocket","hint":"Spacecraft"}]}}',
-    prototype3d: '{"params":{"arenaSize":24,"playerColor":"#38bdf8","collectibleColor":"#fbbf24","obstacleColor":"#ef4444","collectibleCount":8,"obstacleCount":4,"timeLimitSeconds":60}}',
+    platformer: '{"params":{"playerColor":"#38bdf8","enemyColor":"#ef4444","platformColor":"#334155","gravity":760,"jumpForce":390,"moveSpeed":220,"lives":3,"levels":3,"coinsPerLevel":8,"enemiesPerLevel":3}}',
+    'tower-defense': '{"params":{"pathColor":"#475569","towerColor":"#06b6d4","enemyColor":"#ef4444","startingGold":140,"lives":10,"waves":4,"enemiesPerWave":7,"towerCost":50}}',
+    prototype3d: '{"params":{"mode":"survival","biome":"cartoon_island","arenaSize":32,"playerColor":"#38bdf8","collectibleColor":"#fbbf24","obstacleColor":"#ef4444","collectibleCount":8,"obstacleCount":5,"timeLimitSeconds":75,"objectiveLabel":"Gather 8 island relics and survive hostile creatures!","collectibleName":"relics","enemyName":"island beasts"}}',
   };
 
   return {
     system:
-      'You are a specialist Game Content Designer. Return ONLY valid JSON with "params" and (for quiz/guess/match/draw) "content". Keep options <= 60 chars and prompts <= 200 chars.',
+      'You are a specialist Game Content Designer. Return ONLY valid JSON with "params" and (for quiz/guess/match/draw) "content". Tailor colors, counts, mode, and items uniquely to the user idea — never copy unrelated example text.',
     user: [
       `Game: "${title}" (${mechanic})`,
       `Idea: "${idea}"`,
-      `Target item count: ${itemCount} (at least 5 for quiz/guess/draw, 4+ pairs for match).`,
+      mechanic === 'prototype3d'
+        ? 'Allowed mode: "collector"|"survival"|"racing3d"|"space". Allowed biome: "fantasy_forest"|"futuristic_cyber"|"cartoon_island"|"deep_space"|"race_circuit".'
+        : `Target item count: ${itemCount} (at least 5 for quiz/guess/draw, 4+ pairs for match).`,
       `Example for ${mechanic}: ${examples[mechanic]}`,
     ].join('\n'),
     maxTokens: 2400,

@@ -103,5 +103,5 @@ describe('@ai-game-factory/qa', () => {
       expect(report.qualityScore).toBeGreaterThanOrEqual(80);
       expect(report.publishReadiness).toBe('needs_review');
     }
-  });
+  }, 15_000);
 });

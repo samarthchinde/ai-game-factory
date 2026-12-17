@@ -22,7 +22,7 @@ export interface StepUpdate {
 export interface GenerationOptions {
   title?: string;
   mechanic?: MechanicType | 'auto';
-  gameType?: GameType;
+  gameType?: GameType | 'auto';
   artStyle?: ArtStyle;
   difficulty?: 'easy' | 'medium' | 'hard';
   locales?: string[];
@@ -53,6 +53,7 @@ export interface PipelineCallbacks {
   onStepStart(name: string, attempts?: number): void;
   onStepComplete(name: string, attempts: number, detail?: Record<string, unknown>): void;
   onStepWarn(name: string, attempts: number, detail?: Record<string, unknown>): void;
+  onStepSkip?(name: string, reason: string): void;
   onStepFail(name: string, attempts: number, detail?: Record<string, unknown>): void;
   isCancelled(): boolean;
   saveVersion(input: {

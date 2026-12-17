@@ -16,25 +16,6 @@ export async function runGameplayPolishAgent(input: {
   difficulty: 'easy' | 'medium' | 'hard';
   router: LLMRouter;
 }): Promise<GameplayPolishOutput> {
-  if (input.mechanic === 'prototype3d') {
-    const counts =
-      input.difficulty === 'hard'
-        ? { collectibleCount: 12, obstacleCount: 7, timeLimitSeconds: 45 }
-        : input.difficulty === 'easy'
-          ? { collectibleCount: 6, obstacleCount: 2, timeLimitSeconds: 75 }
-          : { collectibleCount: 8, obstacleCount: 4, timeLimitSeconds: 60 };
-    return {
-      params: {
-        arenaSize: 24,
-        playerColor: '#38bdf8',
-        collectibleColor: '#fbbf24',
-        obstacleColor: '#ef4444',
-        ...counts,
-      },
-      attempts: 1,
-    };
-  }
-
   const contentPrompt = buildContentPrompt(
     input.mechanic,
     input.title,

@@ -1,6 +1,6 @@
 export interface GameConfigPanelProps {
-  gameType: '2d' | '3d-prototype';
-  onGameTypeChange: (next: '2d' | '3d-prototype') => void;
+  gameType: 'auto' | '2d' | '3d-prototype';
+  onGameTypeChange: (next: 'auto' | '2d' | '3d-prototype') => void;
   mechanic: string;
   onMechanicChange: (next: string) => void;
   artStyle: string;
@@ -60,6 +60,13 @@ export function GameConfigPanel(props: GameConfigPanelProps) {
           <div className="segmented" role="group" aria-label="Game type">
             <button
               type="button"
+              className={`segmented-btn${props.gameType === 'auto' ? ' active' : ''}`}
+              onClick={() => props.onGameTypeChange('auto')}
+            >
+              Auto (AI)
+            </button>
+            <button
+              type="button"
               className={`segmented-btn${props.gameType === '2d' ? ' active' : ''}`}
               onClick={() => props.onGameTypeChange('2d')}
             >
@@ -70,7 +77,7 @@ export function GameConfigPanel(props: GameConfigPanelProps) {
               className={`segmented-btn${props.gameType === '3d-prototype' ? ' active' : ''}`}
               onClick={() => props.onGameTypeChange('3d-prototype')}
             >
-              3D Prototype
+              3D Three.js
             </button>
           </div>
         </div>
@@ -91,6 +98,9 @@ export function GameConfigPanel(props: GameConfigPanelProps) {
             <option value="guess">Guess — Progressive clues</option>
             <option value="match">Match — Memory / pairs</option>
             <option value="dodge">Dodge — Arcade reflex</option>
+            <option value="race">Arcade Racing — Drift & laps</option>
+            <option value="platformer">Platformer — Jump & combat</option>
+            <option value="tower-defense">Tower Defense — Waves & towers</option>
             <option value="stack">Stack — Tower timing</option>
             <option value="draw">Draw — Solo sketch</option>
             <option value="prototype3d">3D Prototype — Three.js</option>

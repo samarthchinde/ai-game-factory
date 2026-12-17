@@ -218,7 +218,7 @@ export async function createProject(payload: {
   options?: {
     title?: string;
     mechanic?: string;
-    gameType?: '2d' | '3d-prototype';
+    gameType?: 'auto' | '2d' | '3d-prototype';
     artStyle?: string;
     difficulty?: 'easy' | 'medium' | 'hard';
     locales?: string[];

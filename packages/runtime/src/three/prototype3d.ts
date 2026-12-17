@@ -7,10 +7,12 @@ import { resolveLocalizedText } from '../core/i18n.js';
 import { GameStorage } from '../core/storage.js';
 import { setGlobalTestHooks } from '../scenes/session.js';
 
-type Biome = 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island';
+type Biome = 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island' | 'deep_space' | 'race_circuit';
 
 function inferBiome(spec: Prototype3DSpec): Biome {
   if (spec.mechanic.params.biome) return spec.mechanic.params.biome;
+  if (spec.mechanic.params.mode === 'space') return 'deep_space';
+  if (spec.mechanic.params.mode === 'racing3d') return 'race_circuit';
   const art = spec.theme.artStyle ?? 'casual';
   if (art === 'fantasy') return 'fantasy_forest';
   if (art === 'futuristic' || art === 'pixel') return 'futuristic_cyber';
@@ -93,9 +95,11 @@ export function startPrototype3D(opts: {
   });
 
   const params = spec.mechanic.params;
+  const mode = params.mode ?? 'collector';
   const half = params.arenaSize / 2;
   const biome = inferBiome(spec);
   const titleText = resolveLocalizedText(spec.identity.title, spec.identity.locales[0] ?? 'en');
+  const collectibleLabel = params.collectibleName ?? (mode === 'space' ? 'beacons' : mode === 'racing3d' ? 'checkpoints' : mode === 'survival' ? 'resources' : 'crystals');
 
   hostEl.innerHTML = '';
   const wrapper = document.createElement('div');
@@ -129,11 +133,15 @@ export function startPrototype3D(opts: {
   wrapper.appendChild(overlay);
 
   const biomeColors =
-    biome === 'fantasy_forest'
-      ? { skyTop: '#0f2922', skyBottom: '#2d5a47', fog: 0x16382d, groundBase: '#1b4332', groundAlt: '#2d6a4f' }
-      : biome === 'futuristic_cyber'
-        ? { skyTop: '#020617', skyBottom: '#0f172a', fog: 0x070d1f, groundBase: '#0f172a', groundAlt: '#1e293b' }
-        : { skyTop: '#0284c7', skyBottom: '#bae6fd', fog: 0x38bdf8, groundBase: '#3f6212', groundAlt: '#65a30d' };
+    biome === 'deep_space'
+      ? { skyTop: '#020617', skyBottom: '#0f172a', fog: 0x020617, groundBase: '#050914', groundAlt: '#0f172a' }
+      : biome === 'race_circuit'
+        ? { skyTop: '#090d16', skyBottom: '#1e1b4b', fog: 0x0f172a, groundBase: '#1e293b', groundAlt: '#334155' }
+        : biome === 'fantasy_forest'
+          ? { skyTop: '#0f2922', skyBottom: '#2d5a47', fog: 0x16382d, groundBase: '#1b4332', groundAlt: '#2d6a4f' }
+          : biome === 'futuristic_cyber'
+            ? { skyTop: '#020617', skyBottom: '#0f172a', fog: 0x070d1f, groundBase: '#0f172a', groundAlt: '#1e293b' }
+            : { skyTop: '#0284c7', skyBottom: '#bae6fd', fog: 0x38bdf8, groundBase: '#3f6212', groundAlt: '#65a30d' };
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(biomeColors.fog);
@@ -188,6 +196,39 @@ export function startPrototype3D(opts: {
   const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
   rimLight.position.set(-12, 10, -14);
   scene.add(rimLight);
+
+  // Mode-specific 3D environment landmarks: starfield for space, oval circuit for racing3d
+  if (mode === 'space') {
+    const starGeo = new THREE.BufferGeometry();
+    const starVerts: number[] = [];
+    for (let i = 0; i < 320; i++) {
+      starVerts.push((Math.sin(i * 19.7) * 0.5) * 140, Math.abs(Math.cos(i * 7.1)) * 60 + 4, (Math.cos(i * 13.3) * 0.5) * 140);
+    }
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
+    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe0f2fe, size: 0.45 })));
+    // Distant planet
+    const planet = new THREE.Mesh(
+      new THREE.SphereGeometry(5.5, 24, 24),
+      new THREE.MeshStandardMaterial({ color: params.collectibleColor, roughness: 0.6 }),
+    );
+    planet.position.set(18, 12, -26);
+    scene.add(planet);
+  } else if (mode === 'racing3d') {
+    const trackRing = new THREE.Mesh(
+      new THREE.RingGeometry(half * 0.42, half * 0.85, 48),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8, side: THREE.DoubleSide }),
+    );
+    trackRing.rotation.x = -Math.PI / 2;
+    trackRing.position.y = 0.03;
+    scene.add(trackRing);
+    const curbOuter = new THREE.Mesh(
+      new THREE.RingGeometry(half * 0.85, half * 0.9, 48),
+      new THREE.MeshStandardMaterial({ color: params.collectibleColor, emissive: params.collectibleColor, emissiveIntensity: 0.25, side: THREE.DoubleSide }),
+    );
+    curbOuter.rotation.x = -Math.PI / 2;
+    curbOuter.position.y = 0.04;
+    scene.add(curbOuter);
+  }
 
   // Procedural textured ground (stone/moss/cyber tiles instead of bare grid)
   const groundCanvas = document.createElement('canvas');
@@ -397,7 +438,7 @@ export function startPrototype3D(opts: {
     overlay.innerHTML = `
       <span style="padding:4px 10px;border-radius:999px;background:rgba(245,158,11,0.18);border:1px solid rgba(245,158,11,0.45);color:#fbbf24;font-size:11px;font-weight:700">${biome.replace('_', ' ').toUpperCase()} · ${badge}</span>
       <h2 style="margin:0;font-size:22px">${spec.theme.emoji.icon} ${titleText}</h2>
-      <p style="margin:0;opacity:0.82;max-width:300px;font-size:13.5px">WASD / Arrows to move · Space to jump · Drag or Q/E to rotate camera. Collect all ${params.collectibleCount} crystals!</p>
+      <p style="margin:0;opacity:0.82;max-width:300px;font-size:13.5px">${params.objectiveLabel ?? `WASD / Arrows to move · Space to jump · Drag or Q/E to rotate camera. Collect ${params.collectibleCount} ${collectibleLabel}!`}</p>
       <button id="gf-3d-start" style="padding:12px 26px;border:none;border-radius:8px;background:${spec.theme.palette.primary};color:#fff;font-weight:700;font-size:15px;cursor:pointer">Start 3D Game</button>
     `;
     overlay.querySelector('#gf-3d-start')?.addEventListener('click', startPlay);
@@ -515,10 +556,23 @@ export function startPrototype3D(opts: {
         }
       }
 
-      // Enemy patrol + collision
+      // Enemy patrol (or active chase in survival mode) + collision
       for (const e of enemies) {
-        e.mesh.position.x = e.originX + Math.sin(now * 0.0018 + e.phase) * 2.2;
-        e.mesh.rotation.y += 1.2 * dt;
+        const distToPlayer = Math.hypot(e.mesh.position.x - playerGroup.position.x, e.mesh.position.z - playerGroup.position.z);
+        if (mode === 'survival' && distToPlayer < 9.5 && distToPlayer > 0.4) {
+          const chaseSpeed = 3.2;
+          e.mesh.position.x += ((playerGroup.position.x - e.mesh.position.x) / distToPlayer) * chaseSpeed * dt;
+          e.mesh.position.z += ((playerGroup.position.z - e.mesh.position.z) / distToPlayer) * chaseSpeed * dt;
+        } else if (mode === 'racing3d') {
+          const ang = now * 0.0009 + e.phase;
+          const r = half * 0.62;
+          e.mesh.position.x = Math.cos(ang) * r;
+          e.mesh.position.z = Math.sin(ang) * r;
+          e.mesh.rotation.y = -ang;
+        } else {
+          e.mesh.position.x = e.originX + Math.sin(now * 0.0018 + e.phase) * 2.2;
+          e.mesh.rotation.y += 1.2 * dt;
+        }
         if (
           invulnTimer <= 0 &&
           Math.hypot(e.mesh.position.x - playerGroup.position.x, e.mesh.position.z - playerGroup.position.z) < 1.35 &&
@@ -575,7 +629,7 @@ export function startPrototype3D(opts: {
     setGlobalTestHooks({
       getState: () => ({
         screen,
-        mode: 'prototype3d',
+        mode,
         biome,
         score,
         lives,

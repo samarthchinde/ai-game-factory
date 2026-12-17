@@ -153,7 +153,7 @@ export class SqlitePipelineRepository {
 
     if (existing) {
       const finishedAt =
-        status === 'completed' || status === 'failed' || status === 'warn' ? now : null;
+        status === 'completed' || status === 'failed' || status === 'warn' || status === 'skipped' ? now : null;
       this.db
         .prepare(
           `UPDATE job_steps SET status = ?, attempts = ?, finished_at = ?, detail_json = COALESCE(?, detail_json)
@@ -174,7 +174,7 @@ export class SqlitePipelineRepository {
 
     const id = crypto.randomUUID();
     const finishedAt =
-      status === 'completed' || status === 'failed' || status === 'warn' ? now : null;
+      status === 'completed' || status === 'failed' || status === 'warn' || status === 'skipped' ? now : null;
     this.db
       .prepare(
         `INSERT INTO job_steps (id, job_id, name, status, attempts, started_at, finished_at, detail_json)

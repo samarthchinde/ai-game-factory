@@ -262,7 +262,16 @@ export async function runBrowserSmokeGate(
         else if (mechanic === 'race') await runRaceBot(hook);
         else if (mechanic === 'stack') await runStackBot(hook);
         else if (mechanic === 'draw') await runDrawBot(hook);
-        else if (mechanic === 'prototype3d') {
+        else if (mechanic === 'platformer') {
+          await hook.act('move', 1);
+          await hook.act('jump', true);
+          await new Promise((r) => setTimeout(r, 150));
+          await hook.solve();
+        } else if (mechanic === 'tower-defense') {
+          await hook.act('build', 2);
+          await new Promise((r) => setTimeout(r, 150));
+          await hook.solve();
+        } else if (mechanic === 'prototype3d') {
           await new Promise((r) => setTimeout(r, 300));
           await hook.solve();
         }
