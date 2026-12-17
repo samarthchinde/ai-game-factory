@@ -1,5 +1,10 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { JobItem, JobStepItem } from '../api.js';
+import { Button } from './ui/Button.js';
+import { CheckIcon, ChevronDownIcon, RefreshIcon } from './ui/icons.js';
+import { ProgressBar } from './ui/Primitives.js';
+import { StatusPill } from './ui/StatusPill.js';
 
 const PIPELINE_STAGES: Array<{ key: string; label: string }> = [
   { key: 'moderate_prompt', label: '1. Prompt Moderation' },
@@ -35,7 +40,11 @@ function summarizeDetail(
   try {
     const d = JSON.parse(detailJson) as Record<string, unknown>;
     if (d.skipped === true) {
-      return { text: typeof d.reason === 'string' ? `Skipped (${d.reason})` : 'Skipped', isSkipped: true, errorText: null };
+      return {
+        text: typeof d.reason === 'string' ? `Skipped (${d.reason})` : 'Skipped',
+        isSkipped: true,
+        errorText: null,
+      };
     }
     if (status === 'failed' || typeof d.error === 'string') {
       const cat = typeof d.category === 'string' ? `[${d.category}] ` : '';
@@ -46,9 +55,7 @@ function summarizeDetail(
       };
     }
     const parts: string[] = [];
-    if (typeof d.agentName === 'string') {
-      parts.push(`[${d.agentName}]`);
-    }
+    if (typeof d.agentName === 'string') parts.push(`[${d.agentName}]`);
     if (typeof d.title === 'string' && typeof d.mechanic === 'string') {
       parts.push(`Plan: "${d.title}" (${d.mechanic})`);
     } else if (typeof d.mechanic === 'string') {
@@ -95,8 +102,9 @@ export function PipelineMonitor({
 }: PipelineMonitorProps) {
   const stepMap = new Map(steps.map((s) => [s.name, s]));
   const isActive = job?.status === 'queued' || job?.status === 'running';
+  const isCompleted = job?.status === 'completed';
+  const [expanded, setExpanded] = useState<boolean>(!isCompleted);
 
-  // Support both 12-stage generate jobs and shorter revise jobs
   const stages =
     job?.kind === 'revise'
       ? [
@@ -112,90 +120,110 @@ export function PipelineMonitor({
     return st === 'completed' || st === 'warn';
   }).length;
   const pct = stages.length > 0 ? Math.round((completedCount / stages.length) * 100) : 0;
+  const totalDuration = job ? formatDuration(job.createdAt, job.finishedAt) : '—';
+
+  const showGrid = !isCompleted || expanded;
 
   return (
-    <div className="panel" style={{ marginTop: '14px', background: 'var(--bg-elevated)' }}>
-      <div className="panel-header" style={{ marginBottom: 8 }}>
-        <div>
-          <strong style={{ fontSize: '13.5px', letterSpacing: '0.02em' }}>
-            PRODUCTION PIPELINE ({completedCount}/{stages.length} stages)
-          </strong>{' '}
-          {job && <span className={`badge status-${job.status}`}>{job.status.toUpperCase()}</span>}
-          {sseStatus === 'connected' && <span className="muted small-text"> · Live SSE</span>}
+    <div className="panel panel-elevated">
+      <div className="row-between" style={{ marginBottom: 10 }}>
+        <div className="row-wrap">
+          <strong className="small-text">
+            Production Pipeline ({completedCount}/{stages.length})
+          </strong>
+          {job && <StatusPill status={job.status} />}
+          {isCompleted && totalDuration !== '—' && (
+            <span className="caption-text muted">Completed in {totalDuration}</span>
+          )}
+          {sseStatus === 'connected' && <span className="caption-text text-ok">· Live SSE</span>}
           {sseStatus === 'reconnecting' && (
-            <span className="text-err small-text"> · Reconnecting to SSE...</span>
+            <span className="caption-text text-warn">· Reconnecting to SSE...</span>
           )}
           {sseStatus === 'disconnected' && isActive && (
-            <span className="text-err small-text"> · Backend stream disconnected</span>
+            <span className="caption-text text-err">· Stream disconnected (polling)</span>
           )}
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+
+        <div className="row-wrap">
           {isActive && (
-            <button type="button" className="chip-btn" onClick={onCancel}>
+            <Button variant="danger" size="sm" onClick={onCancel}>
               Cancel Job
-            </button>
+            </Button>
           )}
           {job?.status === 'failed' && (
             <>
-              <button type="button" className="btn" onClick={onRetry}>
+              <Button size="sm" leftIcon={<RefreshIcon size={13} />} onClick={onRetry}>
                 Retry
-              </button>
-              <Link to="/" className="btn btn-secondary">
+              </Button>
+              <Link to="/create#templates" className="btn btn-secondary btn-sm">
                 Use a template instead
               </Link>
             </>
           )}
+          {isCompleted && (
+            <button
+              type="button"
+              className="chip-btn"
+              onClick={() => setExpanded((e) => !e)}
+              aria-expanded={showGrid}
+            >
+              <span>{showGrid ? 'Hide stages' : 'Show stages'}</span>
+              <ChevronDownIcon
+                size={14}
+                style={{ transform: showGrid ? 'rotate(180deg)' : 'none' }}
+              />
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="pipeline-progress-track" aria-label={`Pipeline progress ${pct}%`}>
-        <div className="pipeline-progress-fill" style={{ width: `${pct}%` }} />
-      </div>
+      <ProgressBar
+        value={pct}
+        tone={job?.status === 'failed' ? 'err' : isCompleted ? 'ok' : 'accent'}
+        label={`Pipeline progress ${pct}%`}
+      />
 
-      {job?.status === 'completed' && (
-        <p className="badge status-completed" role="status" style={{ marginBottom: 12 }}>
-          Game generated, compiled, and passed automated QA. Play it in the preview below!
-        </p>
+      {isCompleted && (
+        <div className="banner banner-ok" role="status" style={{ marginTop: 12 }}>
+          <span className="row-wrap">
+            <CheckIcon size={15} />
+            <span>Game generated, compiled, and passed automated QA. Play it in the preview below!</span>
+          </span>
+        </div>
       )}
 
       {job?.error && (
-        <p className="error-banner" role="alert" style={{ marginBottom: 12 }}>
+        <p className="error-banner" role="alert" style={{ marginTop: 12 }}>
           {job.error}
         </p>
       )}
 
-      <div className="pipeline-steps">
-        {stages.map((stage) => {
-          const rec = stepMap.get(stage.key);
-          const parsed = summarizeDetail(rec?.status ?? 'pending', rec?.detailJson ?? null);
-          const rawStatus = rec?.status ?? 'pending';
-          const displayStatus = parsed.isSkipped
-            ? 'SKIPPED'
-            : rawStatus === 'warn'
-              ? 'WARN'
-              : rawStatus.toUpperCase();
-          const cssStatus = parsed.isSkipped ? 'skipped' : rawStatus;
+      {showGrid && (
+        <div className="pipeline-steps-grid">
+          {stages.map((stage) => {
+            const rec = stepMap.get(stage.key);
+            const parsed = summarizeDetail(rec?.status ?? 'pending', rec?.detailJson ?? null);
+            const rawStatus = rec?.status ?? 'pending';
+            const cssStatus = parsed.isSkipped ? 'skipped' : rawStatus;
 
-          return (
-            <div key={stage.key} className={`pipeline-step-row step-${cssStatus}`}>
-              <div style={{ minWidth: 0 }}>
-                <strong style={{ display: 'block', fontSize: '12.5px' }}>{stage.label}</strong>
-                {parsed.text && <span className="muted small-text">{parsed.text}</span>}
-                {parsed.errorText && (
-                  <span className="text-err small-text">{parsed.errorText}</span>
-                )}
-              </div>
-              <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                <span className={`badge status-${cssStatus}`}>{displayStatus}</span>
-                <div className="muted small-text" style={{ marginTop: 3 }}>
-                  {rec ? `${formatDuration(rec.startedAt, rec.finishedAt)} · att ${rec.attempts}` : '—'}
+            return (
+              <div key={stage.key} className={`pipeline-step-card step-${cssStatus}`}>
+                <div className="row-between">
+                  <strong className="caption-text">{stage.label}</strong>
+                  <StatusPill status={cssStatus} dot={false} />
                 </div>
+                {parsed.text && <span className="caption-text muted">{parsed.text}</span>}
+                {parsed.errorText && (
+                  <span className="caption-text text-err">{parsed.errorText}</span>
+                )}
+                <span className="caption-text subtle">
+                  {rec ? `${formatDuration(rec.startedAt, rec.finishedAt)} · att ${rec.attempts}` : 'Waiting'}
+                </span>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
-
