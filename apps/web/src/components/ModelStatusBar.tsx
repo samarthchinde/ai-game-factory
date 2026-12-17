@@ -1,12 +1,31 @@
-import { useCallback, useEffect, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { Link } from 'react-router-dom';
 import { fetchDoctor, type DoctorResponse } from '../api.js';
+import { Button, CopyButton } from './ui/Button.js';
+import { CpuIcon, RefreshIcon } from './ui/icons.js';
 
-type ModelCheckState =
+export type ModelCheckState =
   | { status: 'checking'; info: DoctorResponse | null; error: string | null }
   | { status: 'connected'; info: DoctorResponse; lastOkAt: string }
   | { status: 'disconnected'; info: DoctorResponse | null; reason: string; lastOkAt: string | null };
 
-export function ModelStatusBar() {
+interface ModelStatusContextValue {
+  state: ModelCheckState;
+  refresh: () => Promise<void>;
+}
+
+const ModelStatusContext = createContext<ModelStatusContextValue | null>(null);
+
+function useModelStatusInternal(): ModelStatusContextValue {
   const [state, setState] = useState<ModelCheckState>({
     status: 'checking',
     info: null,
@@ -51,50 +70,131 @@ export function ModelStatusBar() {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
+  return useMemo(() => ({ state, refresh }), [state, refresh]);
+}
+
+export function ModelStatusProvider({ children }: { children: ReactNode }) {
+  const value = useModelStatusInternal();
+  return <ModelStatusContext.Provider value={value}>{children}</ModelStatusContext.Provider>;
+}
+
+export function useModelStatus(): ModelStatusContextValue {
+  const ctx = useContext(ModelStatusContext);
+  if (!ctx) {
+    throw new Error('useModelStatus must be used inside ModelStatusProvider');
+  }
+  return ctx;
+}
+
+export function ModelStatusBar() {
+  const ctx = useContext(ModelStatusContext);
+  const fallback = useModelStatusInternal();
+  const { state, refresh } = ctx ?? fallback;
+
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
   const info = state.info;
+  const providerName = info?.providerLabel ?? 'LLM';
   const statusLabel =
     state.status === 'connected'
       ? 'Connected'
       : state.status === 'checking'
         ? 'Checking...'
-        : 'Disconnected';
+        : 'Offline';
 
   return (
-    <div className="model-status-bar" role="region" aria-label="Model connectivity status">
-      <div className="model-status-inner">
-        <div className="model-status-meta">
-          <span className="model-status-title">MODEL STATUS</span>
-          <span>
-            <strong>Provider:</strong> {info?.providerLabel ?? 'Checking...'}
-          </span>
-          <span>
-            <strong>Model:</strong> <code>{info?.mainModel ?? '...'}</code>
-          </span>
-          <span>
-            <strong>Endpoint:</strong> <code>{info?.endpoint ?? '...'}</code>
-          </span>
-          <span className={`badge model-badge-${state.status}`}>
-            Status: {statusLabel}
-          </span>
-          {state.status === 'connected' && (
-            <span className="muted small-text">
-              Last check: {new Date(state.lastOkAt).toLocaleTimeString()}
+    <div className="model-pill-anchor" ref={wrapRef}>
+      <button
+        type="button"
+        className={`model-pill-btn state-${state.status}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label="Model connectivity status"
+      >
+        <span className="status-dot" aria-hidden="true" />
+        <CpuIcon size={14} />
+        <span>{providerName}</span>
+        <span className="model-pill-sub">· {statusLabel}</span>
+      </button>
+
+      {open && (
+        <div className="model-popover" role="dialog" aria-label="Model connection details">
+          <div className="row-between">
+            <strong className="small-text">Local AI Model Status</strong>
+            <span className={`badge ${state.status === 'connected' ? 'tone-ok' : state.status === 'disconnected' ? 'tone-warn' : ''}`}>
+              Status: {state.status === 'connected' ? 'Connected' : state.status === 'checking' ? 'Checking...' : 'Disconnected'}
             </span>
-          )}
+          </div>
+
+          <dl className="model-kv-grid">
+            <dt className="model-kv-key">Provider</dt>
+            <dd className="model-kv-val">{info?.providerLabel ?? 'Checking...'}</dd>
+            <dt className="model-kv-key">Model</dt>
+            <dd className="model-kv-val">
+              <code>{info?.mainModel ?? '...'}</code>
+            </dd>
+            <dt className="model-kv-key">Endpoint</dt>
+            <dd className="model-kv-val row-wrap">
+              <code>{info?.endpoint ?? '...'}</code>
+              {info?.endpoint && <CopyButton text={info.endpoint} label="Copy" />}
+            </dd>
+            {state.status === 'connected' && (
+              <>
+                <dt className="model-kv-key">Last check</dt>
+                <dd className="model-kv-val muted">{new Date(state.lastOkAt).toLocaleTimeString()}</dd>
+              </>
+            )}
+          </dl>
+
           {state.status === 'disconnected' && (
-            <span className="text-err small-text">Reason: {state.reason}</span>
+            <div className="model-fix-box">
+              <strong className="text-warn" style={{ display: 'block', marginBottom: 4 }}>
+                {state.reason}
+              </strong>
+              <span>
+                Templates work offline without an LLM. To enable prompt generation, update{' '}
+                <code>LLM_MAIN_KEY</code> / <code>LLM_MAIN_URL</code> in <code>.env</code> or set{' '}
+                <code>LLM_PROVIDER=mock</code> and restart the server.
+              </span>
+            </div>
           )}
+
+          <div className="row-between">
+            <Link to="/settings" className="chip-btn" onClick={() => setOpen(false)}>
+              Diagnostics
+            </Link>
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={<RefreshIcon size={13} />}
+              loading={state.status === 'checking'}
+              onClick={() => void refresh()}
+            >
+              Refresh
+            </Button>
+          </div>
         </div>
-        <button
-          type="button"
-          className="chip-btn"
-          onClick={() => void refresh()}
-          disabled={state.status === 'checking'}
-        >
-          {state.status === 'checking' ? 'Checking...' : 'Refresh'}
-        </button>
-      </div>
+      )}
     </div>
   );
 }
-
