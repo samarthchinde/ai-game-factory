@@ -1,5 +1,19 @@
 # Progress Log
 
+## feat/16-ui-product-polish (Done)
+- **What is done:**
+  - **Modular CSS Design System (`apps/web/src/styles/`):** Split monolithic CSS into `tokens.css`, `base.css`, `layout.css`, `components.css`, and `pages.css` with Dark/Light/System theme switching, Comfortable/Compact density, Reduced Motion support, WCAG AA contrast, and zero external CDN dependencies. Added SVG favicon (`public/favicon.svg`) and `site.webmanifest`.
+  - **Shared UI Primitives (`apps/web/src/components/ui/`):** Built typed `Button`, `IconButton`, `CopyButton`, `StatusPill` (human-readable status mapping), `Modal`, `ConfirmDialog`, roving-tabindex `Tabs`, `ToastProvider`/`useToast`, `Skeleton`, `EmptyState`, `ProgressBar`, `Switch`, `SegmentedControl`, `Kbd`, `ScoreRing`, and inline SVG icon + `MechanicArt` library.
+  - **Upgraded App Shell (`StudioLayout`, `Sidebar`, `TopBar`, `ModelStatusBar`, `CommandPalette`, `ShortcutsModal`, `ErrorBoundary`, `NotFoundPage`):** Replaced the tall Model Status banner with a compact TopBar status pill + clickable diagnostic popover; added `Ctrl/Cmd+K` Command Palette, global keyboard shortcuts (`N`, `G+P`, `G+H`, `G+S`, `?`), sidebar recent projects list & workspace menu, footer, ErrorBoundary, and 404 route.
+  - **Public Landing Page (`/`) & Upgraded Create Studio (`/create`):** Built a full product landing page (`LandingPage`) with hero, 4-step workflow, capabilities grid, live starter templates showcase, 8-platform strip, FAQ accordion, and CTAs; upgraded `/create` with non-clipping two-column grid, character meter, `Ctrl/Cmd+Enter` submit, "Inspire me", collapsible config groups with mechanic cards and visual art palette swatches, illustrated template cards with preview modal & filters, and dismissible offline-LLM banner.
+  - **Projects Library (`/projects`) & Modular Project Studio (`/projects/:id`):** Upgraded `ProjectCard` & `ProjectsPage` with mechanic artwork covers, human-readable status pills, relative timestamps, status filter chips, persisted Grid/List view, and Load More pagination. Refactored the 1,085-line `ProjectDetailPage` into `useJobStream`, `PreviewPanel` (Phone/Desktop device frames + fullscreen modal), auto-collapsing `PipelineMonitor`, circular-gauge `QualitySummary`, visual `AssetPreview` cards, and 7 modular tab components (`RefineTab`, `SpecTab` with line-numbered code gutter, `TestsTab` with screenshot lightbox, `ReviewTab` with Approve confirmation, `VersionsTab` with diff modal & Restore confirmation, `PublishTab` with readiness checklist, `StatsTab` with area chart & include-preview toggle).
+  - **Settings (`/settings`):** Left sub-navigation (`General`, `AI Models`, `Image Generation`, `Quality & Browser QA`, `Appearance`, `Keyboard Shortcuts`, `About`), diagnostic cards with copyable endpoints & fix guides, and persisted appearance preferences.
+- **How to test:**
+  - `npm run typecheck && npm run lint && npm test && npm run build` (10 test files, 77 tests pass, including new unit tests for `StatusPill`, `ToastProvider`, `Tabs` keyboard navigation, `CommandPalette`, and `LandingPage` CTA navigation).
+  - Live browser verification on `/` (Landing), `/create`, `/projects`, `/settings`, Command Palette, Model Status popover, and Dark/Light theme toggle.
+- **Known gaps:**
+  - Live Unsloth endpoint (`localhost:8888/v1`) returned 401 during verification; starter templates and full Creator Studio UI verified against running Fastify API (`:8787`) and Vite (`:5174`).
+
 ## feat/premium-studio-ui (Done)
 - **What is done:**
   - **Studio Design System (`apps/web/index.html`, `apps/web/src/styles.css`):** Deep charcoal (`#090b0f`), dark graphite (`#11141a` / `#171b23`), warm electric amber/orange (`#f59e0b` / `#ea580c`) design tokens with Dark (default) and Light theme switching persisted in `localStorage`.
