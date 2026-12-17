@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import { fetchHealth, type HealthResponse } from './api.js';
-import { ModelStatusBar } from './components/ModelStatusBar.js';
+import { StudioLayout } from './components/StudioLayout.js';
 import { CreatePage } from './pages/CreatePage.js';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.js';
 import { ProjectsPage } from './pages/ProjectsPage.js';
@@ -41,52 +41,14 @@ export function App() {
     };
   }, []);
 
-  const badgeLabel =
-    server.status === 'ok'
-      ? 'Server: OK'
-      : server.status === 'unreachable'
-        ? 'Server: unreachable'
-        : 'Server: checking...';
-
   return (
-    <div className="app-shell">
-      <header className="site-header">
-        <div className="header-inner">
-          <NavLink to="/" className="brand">
-            AI Game Factory
-          </NavLink>
-          <nav className="nav-links" aria-label="Main navigation">
-            <NavLink to="/" end className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-              Create
-            </NavLink>
-            <NavLink
-              to="/projects"
-              className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-            >
-              Projects
-            </NavLink>
-            <NavLink
-              to="/settings"
-              className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-            >
-              Settings
-            </NavLink>
-          </nav>
-          <span className={`status-badge ${server.status}`} role="status">
-            {badgeLabel}
-          </span>
-        </div>
-      </header>
-      <ModelStatusBar />
-
-      <main className="main-content">
-        <Routes>
-          <Route path="/" element={<CreatePage />} />
-          <Route path="/projects" element={<ProjectsPage />} />
-          <Route path="/projects/:id" element={<ProjectDetailPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-        </Routes>
-      </main>
-    </div>
+    <StudioLayout serverStatus={server.status}>
+      <Routes>
+        <Route path="/" element={<CreatePage />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/projects/:id" element={<ProjectDetailPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+      </Routes>
+    </StudioLayout>
   );
 }

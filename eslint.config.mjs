@@ -10,6 +10,7 @@ export default tseslint.config(
       '**/build/**',
       '**/data/**',
       '**/exports/**',
+      '**/vendor/**',
       '**/*.d.ts',
     ],
   },

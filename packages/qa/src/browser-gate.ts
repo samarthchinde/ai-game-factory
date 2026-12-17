@@ -218,7 +218,7 @@ export async function runBrowserSmokeGate(
 
       if (opts.screenshotsDir && viewport.width === 390) {
         fs.mkdirSync(opts.screenshotsDir, { recursive: true });
-        await new Promise((r) => setTimeout(r, 250));
+        await new Promise((r) => setTimeout(r, mechanic === 'prototype3d' ? 500 : 250));
         const menuShot = path.join(opts.screenshotsDir, 'menu.png');
         await page.screenshot({ path: menuShot });
         screenshots.push(menuShot);
@@ -260,6 +260,10 @@ export async function runBrowserSmokeGate(
         else if (mechanic === 'dodge') await runDodgeBot(hook);
         else if (mechanic === 'stack') await runStackBot(hook);
         else if (mechanic === 'draw') await runDrawBot(hook);
+        else if (mechanic === 'prototype3d') {
+          await new Promise((r) => setTimeout(r, 300));
+          await hook.solve();
+        }
 
         if (opts.screenshotsDir) {
           await new Promise((r) => setTimeout(r, 250));

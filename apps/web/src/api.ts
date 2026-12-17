@@ -126,6 +126,20 @@ export interface DoctorResponse {
     fallbackActive: boolean;
     error?: string;
   };
+  gameFactory3A?: {
+    ok: boolean;
+    pythonVersion: string;
+    vendorPresent: boolean;
+    codeAssetReady: boolean;
+    capabilities: Array<{
+      id: string;
+      name: string;
+      status: string;
+      provider: string;
+      hardwareNote: string;
+    }>;
+    error?: string;
+  };
 }
 
 export function getApiBaseUrl(): string {
