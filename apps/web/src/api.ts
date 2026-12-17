@@ -182,8 +182,26 @@ export async function fetchTemplates(): Promise<{ templates: TemplateSummary[] }
   return apiRequest<{ templates: TemplateSummary[] }>('/api/templates');
 }
 
-export async function fetchProjects(): Promise<{ items: ProjectItem[]; total: number }> {
-  return apiRequest<{ items: ProjectItem[]; total: number }>('/api/projects?limit=50&offset=0');
+export async function fetchProjects(
+  limit = 50,
+  offset = 0,
+): Promise<{ items: ProjectItem[]; total: number; limit: number; offset: number }> {
+  return apiRequest<{ items: ProjectItem[]; total: number; limit: number; offset: number }>(
+    `/api/projects?limit=${limit}&offset=${offset}`,
+  );
+}
+
+export async function fetchProjectVersion(
+  id: string,
+  versionNumber: number,
+): Promise<{
+  version: VersionItem;
+  build: { id: string; hash: string; sizeBytes: number } | null;
+  qa: QAReportRecord | null;
+  reviews: ReviewItem[];
+  playUrl: string;
+}> {
+  return apiRequest(`/api/projects/${encodeURIComponent(id)}/versions/${versionNumber}`);
 }
 
 export async function fetchProjectDetail(id: string): Promise<ProjectDetailResponse> {
@@ -340,9 +358,30 @@ export interface ProjectStatsResponse {
   insights: string[];
 }
 
-export async function fetchProjectStats(projectId: string): Promise<ProjectStatsResponse> {
+export async function fetchProjectStats(
+  projectId: string,
+  includePreview = false,
+): Promise<ProjectStatsResponse> {
+  const qs = includePreview ? '?includePreview=true' : '';
   return apiRequest<ProjectStatsResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/stats`,
+    `/api/projects/${encodeURIComponent(projectId)}/stats${qs}`,
+  );
+}
+
+export interface PublishReadinessCheck {
+  name: string;
+  status: 'pass' | 'warn' | 'fail';
+  detail: string;
+}
+
+export interface PublishReadinessResponse {
+  ready: boolean;
+  checks: PublishReadinessCheck[];
+}
+
+export async function fetchProjectReadiness(projectId: string): Promise<PublishReadinessResponse> {
+  return apiRequest<PublishReadinessResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/readiness`,
   );
 }
 
