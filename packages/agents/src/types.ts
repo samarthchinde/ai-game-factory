@@ -43,6 +43,10 @@ export interface DirectorPlan {
   themeDirection: string;
   itemCount: number;
   tone: string;
+  coreLoop?: string;
+  controls?: string;
+  progression?: string;
+  replayability?: string;
 }
 
 export interface PipelineCallbacks {

@@ -14,6 +14,8 @@ export const EXPORT_TARGETS = [
   'discord',
   'crazygames',
   'poki',
+  'gamedistribution',
+  'gamesnacks',
   'youtube-playables',
 ] as const;
 
@@ -142,6 +144,26 @@ export function listTargetMetadata(): TargetMetadata[] {
       description: 'Submission kit for Poki review (note: check exclusivity terms before publishing elsewhere).',
       deploySteps: [
         'Review SUBMISSION_CHECKLIST.md and Poki exclusivity terms.',
+        'VERIFY in the platform\'s current developer docs before submitting.',
+      ],
+    },
+    {
+      id: 'gamedistribution',
+      name: 'GameDistribution Submission Kit',
+      status: 'needs platform review - not auto-published',
+      description: 'Submission kit with HTML5 ZIP, SDK integration checklist, and metadata for GameDistribution.',
+      deploySteps: [
+        'Review SUBMISSION_CHECKLIST.md and GameDistribution SDK lifecycle hooks.',
+        'VERIFY in the platform\'s current developer docs before submitting.',
+      ],
+    },
+    {
+      id: 'gamesnacks',
+      name: 'GameSnacks Submission Kit',
+      status: 'needs platform review - not auto-published',
+      description: 'Lightweight HTML5 submission kit (<5 MB target) for Google GameSnacks review.',
+      deploySteps: [
+        'Verify bundle size is under GameSnacks limits and review SUBMISSION_CHECKLIST.md.',
         'VERIFY in the platform\'s current developer docs before submitting.',
       ],
     },
@@ -314,6 +336,8 @@ export async function exportGame(input: ExportGameInput): Promise<ExportGameResu
   } else if (
     input.target === 'crazygames' ||
     input.target === 'poki' ||
+    input.target === 'gamedistribution' ||
+    input.target === 'gamesnacks' ||
     input.target === 'youtube-playables'
   ) {
     zip.file(

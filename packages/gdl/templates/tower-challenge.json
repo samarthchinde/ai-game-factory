@@ -1,0 +1,51 @@
+{
+  "id": "tower-challenge",
+  "name": "Sky Fortress Tower",
+  "description": "Precision timing tower builder: land consecutive perfect drops to reach the citadel!",
+  "mechanic": "stack",
+  "spec": {
+    "gdlVersion": "1.0",
+    "identity": {
+      "id": "sky-fortress-tower",
+      "title": { "en": "Sky Fortress Tower" },
+      "description": { "en": "Time every block drop to construct a soaring fantasy citadel!" },
+      "locales": ["en"],
+      "ageRating": "all"
+    },
+    "mechanic": {
+      "type": "stack",
+      "params": {
+        "blockColors": ["#9333ea", "#a855f7", "#f59e0b", "#ec4899"],
+        "startWidth": 190,
+        "speed": 175,
+        "speedRamp": 12,
+        "perfectTolerancePx": 10,
+        "targetLevel": 12
+      }
+    },
+    "scoring": {
+      "pointsPerCorrect": 100,
+      "timeBonus": 20,
+      "streakBonus": 35
+    },
+    "input": ["tap", "action"],
+    "theme": {
+      "palette": {
+        "primary": "#9333ea",
+        "accent": "#f59e0b",
+        "background": "#1a1033",
+        "text": "#faf5ff"
+      },
+      "fontFamily": "Georgia, serif",
+      "emoji": { "icon": "🏰" },
+      "artStyle": "fantasy",
+      "backgroundStyle": "particles"
+    },
+    "audio": { "preset": "playful", "sfxVolume": 0.75, "music": { "enabled": true, "genre": "upbeat", "volume": 0.3 } },
+    "strings": {},
+    "social": { "scorecard": true, "shareText": "I built a 12-story Sky Fortress!" },
+    "monetisation": { "adMoments": [] },
+    "distribution": { "targets": ["portal", "web", "itch.io", "poki"] }
+  }
+}
+

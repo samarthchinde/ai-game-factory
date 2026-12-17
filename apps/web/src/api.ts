@@ -52,6 +52,14 @@ export interface QAReportRecord {
     technicalScore?: number;
     visualScore?: number;
     gameplayScore?: number;
+    progressionScore?: number;
+    platformReadinessScore?: number;
+    rubric24of30?: {
+      total: number;
+      max: number;
+      minDimension: number;
+      passed24of30: boolean;
+    };
     publishReadiness?: string;
     repairHints?: string[];
     screenshots?: string[];

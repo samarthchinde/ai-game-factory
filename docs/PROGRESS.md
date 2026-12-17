@@ -1,5 +1,18 @@
 # Progress Log
 
+## feat/game-quality-upgrade (Done)
+- **What is done:**
+  - **Game Director Concept Card (`packages/llm`, `packages/agents`):** Extended `buildPlanPrompt` and `DirectorPlan` with structured `coreLoop`, `controls`, `progression`, and `replayability` persisted on the `director` step.
+  - **Genre-Specific Game Kits (`packages/gdl`):** Added `arcade-racing.json` (`Neon Highway Turbo`), `survival-action.json` (`Meteor Swarm Survival`), and `tower-challenge.json` (`Sky Fortress Tower`) templates (11 total templates), all validated against GDL 1.0.
+  - **6-Dimension Gate 24/30 QA Rubric (`packages/qa`):** Added `progressionScore`, `platformReadinessScore`, and `rubric24of30` (`total / 30`, `minDimension`, `passed24of30`) enforcing `>= 24/30` with no dimension `< 3`.
+  - **Publishing Adapters (`packages/adapters`):** Added `gamedistribution` and `gamesnacks` submission-kit adapters (10 total export targets) with `SUBMISSION_CHECKLIST.md` and `platform.js` shims.
+  - **Measure & Learn KPI Engine (`apps/server`, `apps/web`):** Added `liveScore` (0–100) and `decision` (`scale` | `improve` | `stop` | `insufficient_data`) in `getProjectStats()`, plus `GET /api/analytics/insights` and `Gate X/30` display in `QualitySummary`.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run e2e && npm run doctor` (11 test files, 74 tests pass; all 10 ZIP targets exported).
+  - Live Unsloth (`unsloth/Qwen3.5-4B-GGUF`) + Playwright Chrome verified both 2D (`Neon Weave Racer`, `30/30` rubric, `gamedistribution` + `gamesnacks` ZIPs) and 3D (`Crystal Forest Explorer`, 4 `GameFactory-3A` GLBs, `100/100` QA).
+- **Known gaps:**
+  - Heavyweight local GPU asset models (`FLUX.2-klein-4B`, `TRELLIS.2`, `UniRig`, `ACE-Step`, `MOSS-SoundEffect`, `Qwen3-VL`) are not installed on this 6 GB VRAM machine; `code_asset` GLB, procedural SVG, and WebAudio fallbacks remain active.
+
 ## feat/gamefactory-3a-integration (Done)
 - **What is done:**
   - **Upstream `OpenDCAI/GameFactory-3A` Submodule (`vendor/gamefactory-3a`, Apache 2.0):** Pinned as a Git submodule and audited for Python/CUDA/VRAM requirements on Windows 11 + RTX 3050 (6 GB VRAM).

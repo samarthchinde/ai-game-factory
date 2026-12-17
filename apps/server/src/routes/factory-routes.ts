@@ -702,6 +702,29 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     return pipelineRepo.getProjectStats(id, includePreview);
   });
 
+  app.get('/api/analytics/insights', async () => {
+    const all = projects.list().slice(0, 50);
+    const summaries = all.map((p) => {
+      const stats = pipelineRepo.getProjectStats(p.id, false);
+      return {
+        projectId: p.id,
+        name: p.name,
+        status: p.status,
+        plays: stats.plays,
+        completionRate: stats.completionRate,
+        replayRate: stats.replayRate,
+        liveScore: stats.liveScore,
+        decision: stats.decision,
+      };
+    });
+    const scaleCandidates = summaries.filter((s) => s.decision === 'scale');
+    return {
+      totalProjects: all.length,
+      scaleCandidates,
+      summaries,
+    };
+  });
+
   app.get('/api/projects/:id/assets', async (req) => {
     const { id } = req.params as { id: string };
     const project = projects.getById(id);

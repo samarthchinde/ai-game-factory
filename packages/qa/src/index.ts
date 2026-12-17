@@ -22,12 +22,30 @@ export interface QAGateResult {
 
 export type PublishReadiness = 'ready' | 'needs_review' | 'blocked';
 
+export interface QARubric24Of30 {
+  total: number;
+  max: 30;
+  minDimension: number;
+  passed24of30: boolean;
+  dimensions: {
+    technical: number;
+    visual: number;
+    gameplay: number;
+    progression: number;
+    performance: number;
+    platformReadiness: number;
+  };
+}
+
 export interface QAReport {
   passed: boolean;
   qualityScore: number;
   technicalScore: number;
   visualScore: number;
   gameplayScore: number;
+  progressionScore: number;
+  platformReadinessScore: number;
+  rubric24of30: QARubric24Of30;
   publishReadiness: PublishReadiness;
   repairHints: string[];
   screenshots: string[];
@@ -337,6 +355,51 @@ export async function runGates(
       gateScore('browser_smoke', 0.35) * 60,
   );
 
+  // Progression score: scoring bonuses, difficulty ramp, multi-round/level depth
+  const scoring = typedSpec?.scoring;
+  const paramsObj = (typedSpec?.mechanic?.params ?? {}) as Record<string, unknown>;
+  const hasBonusProgression = Boolean(scoring && scoring.pointsPerCorrect > 0 && (scoring.timeBonus > 0 || scoring.streakBonus > 0));
+  const hasRampOrGoal =
+    typeof paramsObj.speedRamp === 'number' ||
+    typeof paramsObj.targetLevel === 'number' ||
+    typeof paramsObj.goalScore === 'number' ||
+    typeof paramsObj.timeLimitSeconds === 'number' ||
+    typeof paramsObj.secondsPerQuestion === 'number' ||
+    typeof paramsObj.pointsDecayPerClue === 'number';
+  const progressionScore = Math.round(
+    gateScore('spec_validation') * 40 + (hasBonusProgression ? 30 : 0) + (hasRampOrGoal ? 30 : 0),
+  );
+
+  // Performance & platform readiness (under 5 MB budget, clean assets, browser pass)
+  const under5Mb = sizeBytes > 0 && sizeBytes <= 5 * 1024 * 1024;
+  const performanceScore = Math.round((under5Mb ? 60 : 20) + gateScore('browser_smoke', 0.6) * 40);
+  const platformReadinessScore = Math.round(
+    gateScore('bundle_integrity') * 40 +
+      gateScore('content_safety') * 20 +
+      gateScore('asset_availability') * 20 +
+      gateScore('browser_smoke', 0.5) * 20,
+  );
+
+  const toFive = (s: number): number => Math.max(1, Math.min(5, Math.round(s / 20)));
+  const dimensions = {
+    technical: toFive(technicalScore),
+    visual: toFive(Math.max(0, Math.min(100, visualScore))),
+    gameplay: toFive(gameplayScore),
+    progression: toFive(progressionScore),
+    performance: toFive(performanceScore),
+    platformReadiness: toFive(platformReadinessScore),
+  };
+  const dimValues = Object.values(dimensions);
+  const total24 = dimValues.reduce((a, b) => a + b, 0);
+  const minDimension = Math.min(...dimValues);
+  const rubric24of30: QARubric24Of30 = {
+    total: total24,
+    max: 30,
+    minDimension,
+    passed24of30: total24 >= 24 && minDimension >= 3,
+    dimensions,
+  };
+
   const repairHints: string[] = [];
   for (const g of gates) {
     if (g.status === 'fail' || g.status === 'warn') {
@@ -362,6 +425,9 @@ export async function runGates(
     technicalScore: Math.max(0, Math.min(100, technicalScore)),
     visualScore: Math.max(0, Math.min(100, visualScore)),
     gameplayScore: Math.max(0, Math.min(100, gameplayScore)),
+    progressionScore: Math.max(0, Math.min(100, progressionScore)),
+    platformReadinessScore: Math.max(0, Math.min(100, platformReadinessScore)),
+    rubric24of30,
     publishReadiness,
     repairHints,
     screenshots: browserRes.screenshots ?? [],

@@ -24,10 +24,16 @@ export function QualitySummary({ qa }: QualitySummaryProps) {
           {typeof report.qualityScore === 'number' && (
             <strong>Quality {report.qualityScore}/100</strong>
           )}
+          {report.rubric24of30 && (
+            <span className={`badge ${report.rubric24of30.passed24of30 ? 'status-approved' : 'status-warn'}`}>
+              Gate {report.rubric24of30.total}/{report.rubric24of30.max} (min {report.rubric24of30.minDimension}/5)
+            </span>
+          )}
           {typeof report.technicalScore === 'number' && (
             <span className="muted small-text">
-              Technical {report.technicalScore} · Visual {report.visualScore ?? 0} · Gameplay{' '}
+              Tech {report.technicalScore} · Visual {report.visualScore ?? 0} · Gameplay{' '}
               {report.gameplayScore ?? 0}
+              {typeof report.progressionScore === 'number' ? ` · Prog ${report.progressionScore}` : ''}
             </span>
           )}
         </div>

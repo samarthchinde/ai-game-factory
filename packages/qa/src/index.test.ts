@@ -31,6 +31,9 @@ describe('@ai-game-factory/qa', () => {
 
     const report = await runGates(outDir, tpl.spec, { browser: false });
     expect(report.passed).toBe(true);
+    expect(report.rubric24of30.total).toBeGreaterThanOrEqual(24);
+    expect(report.rubric24of30.minDimension).toBeGreaterThanOrEqual(3);
+    expect(report.rubric24of30.passed24of30).toBe(true);
     expect(report.gates.find((g) => g.id === 'spec_validation')?.status).toBe('pass');
     expect(report.gates.find((g) => g.id === 'semantic_checks')?.status).toBe('pass');
     expect(report.gates.find((g) => g.id === 'bundle_integrity')?.status).toBe('pass');

@@ -572,6 +572,23 @@ export class SqlitePipelineRepository {
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([date, counts]) => ({ date, ...counts }));
 
+    const liveScore =
+      plays === 0
+        ? 0
+        : Math.round(
+            Math.min(1, completionRate) * 45 +
+              Math.min(1, replayRate * 2) * 35 +
+              Math.min(1, averageSessionDurationSeconds / 120) * 20,
+          );
+    const decision: 'scale' | 'improve' | 'stop' | 'insufficient_data' =
+      plays < 5
+        ? 'insufficient_data'
+        : liveScore >= 70
+          ? 'scale'
+          : liveScore >= 40
+            ? 'improve'
+            : 'stop';
+
     return {
       plays,
       completions,
@@ -580,6 +597,8 @@ export class SqlitePipelineRepository {
       pauseRate,
       averageSessionDurationSeconds,
       averageScore,
+      liveScore,
+      decision,
       byPlatform,
       byLocale,
       byDevice,

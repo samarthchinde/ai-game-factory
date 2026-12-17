@@ -20,7 +20,7 @@ function cloneSpec(id: string): GdlSpec {
 describe('@ai-game-factory/gdl', () => {
   it('validates all starter templates and valid fixtures for all 6 mechanics', () => {
     const templates = loadTemplates();
-    expect(templates.length).toBe(8);
+    expect(templates.length).toBe(11);
 
     const mechanics = new Set(templates.map((t) => t.mechanic));
     expect(mechanics).toEqual(new Set(['quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d']));

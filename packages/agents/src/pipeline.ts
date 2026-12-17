@@ -278,6 +278,10 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
           themeDirection: typeof obj.themeDirection === 'string' ? obj.themeDirection : 'vibrant arcade',
           itemCount: typeof obj.itemCount === 'number' ? Math.max(5, Math.min(15, Math.round(obj.itemCount))) : 5,
           tone: typeof obj.tone === 'string' ? obj.tone : 'playful',
+          coreLoop: typeof obj.coreLoop === 'string' ? obj.coreLoop : 'Play rounds, score points, and beat your best run',
+          controls: typeof obj.controls === 'string' ? obj.controls : 'Tap, click, or use keyboard arrows/WASD',
+          progression: typeof obj.progression === 'string' ? obj.progression : 'Gradual speed & difficulty ramp with streak bonuses',
+          replayability: typeof obj.replayability === 'string' ? obj.replayability : 'High-score chase and instant replay',
         },
       };
     },
@@ -290,6 +294,10 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     mechanic: plan.mechanic,
     gameType: plan.gameType,
     locales: plan.locales,
+    coreLoop: plan.coreLoop,
+    controls: plan.controls,
+    progression: plan.progression,
+    replayability: plan.replayability,
   });
 
   // 3. content (Agent 3: Gameplay Polish Agent)

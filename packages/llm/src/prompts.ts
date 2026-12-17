@@ -26,8 +26,8 @@ export function buildPlanPrompt(
       mechanicHint,
       localeHint,
       options?.audience ? `Audience: ${options.audience}` : '',
-      'Schema: { "title": string, "mechanic": "quiz"|"guess"|"match"|"dodge"|"stack"|"draw", "audience": string, "locales": string[], "difficulty": "easy"|"medium"|"hard", "themeDirection": string, "itemCount": number (5..15), "tone": string }',
-      'Example: {"title":"Indian Cities Quiz","mechanic":"quiz","audience":"students","locales":["en"],"difficulty":"medium","themeDirection":"warm heritage","itemCount":5,"tone":"playful"}',
+      'Schema: { "title": string, "mechanic": "quiz"|"guess"|"match"|"dodge"|"stack"|"draw", "audience": string, "locales": string[], "difficulty": "easy"|"medium"|"hard", "themeDirection": string, "itemCount": number (5..15), "tone": string, "coreLoop": string, "controls": string, "progression": string, "replayability": string }',
+      'Example: {"title":"Indian Cities Quiz","mechanic":"quiz","audience":"students","locales":["en"],"difficulty":"medium","themeDirection":"warm heritage","itemCount":5,"tone":"playful","coreLoop":"Answer timed trivia rounds to build streaks","controls":"Tap or click option buttons","progression":"Increasing question speed and streak bonuses","replayability":"Beat personal best score and replay"}',
     ]
       .filter(Boolean)
       .join('\n'),

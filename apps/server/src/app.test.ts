@@ -274,7 +274,7 @@ describe('apps/server', () => {
       // GET /api/templates, /api/mechanics, /api/doctor
       const tplRes = await app.inject({ method: 'GET', url: '/api/templates' });
       expect(tplRes.statusCode).toBe(200);
-      expect((tplRes.json() as { templates: unknown[] }).templates.length).toBe(8);
+      expect((tplRes.json() as { templates: unknown[] }).templates.length).toBe(11);
 
       const mechRes = await app.inject({ method: 'GET', url: '/api/mechanics' });
       expect(mechRes.statusCode).toBe(200);
