@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@ai-game-factory/compiler": "*",
+    "@ai-game-factory/gamefactory-3a": "*",
     "@ai-game-factory/gdl": "*",
     "@ai-game-factory/llm": "*",
     "@ai-game-factory/qa": "*"

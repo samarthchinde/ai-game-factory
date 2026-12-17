@@ -1,0 +1,3 @@
+[submodule "vendor/gamefactory-3a"]
+	path = vendor/gamefactory-3a
+	url = https://github.com/OpenDCAI/GameFactory-3A

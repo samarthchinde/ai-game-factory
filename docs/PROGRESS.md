@@ -1,5 +1,17 @@
 # Progress Log
 
+## feat/gamefactory-3a-integration (Done)
+- **What is done:**
+  - **Upstream `OpenDCAI/GameFactory-3A` Submodule (`vendor/gamefactory-3a`, Apache 2.0):** Pinned as a Git submodule and audited for Python/CUDA/VRAM requirements on Windows 11 + RTX 3050 (6 GB VRAM).
+  - **Integration Package (`packages/gamefactory-3a`):** Created `@ai-game-factory/gamefactory-3a` with `GameFactory3AAdapter`, `CapabilityRegistry`, `GenerationPlanner` (theme-aware `fantasy_forest`, `futuristic_cyber`, `cartoon_island`), `validateGlbFile`, and a controlled `spawn(..., { shell: false })` Python worker (`python/worker.py`) invoking upstream `operators/gen_3d_object/funcs/code_asset.py` (`build_code_asset`) and `models/common/glb_writer.py`.
+  - **GDL, Compiler & Three.js Runtime (`packages/gdl`, `packages/compiler`, `packages/runtime`):** Added `format: 'glb'` and `biome` schema support; compiled `data:model/gltf-binary;base64,...` assets to `assets/3d/*.glb` in `manifest.json`; upgraded `startPrototype3D` to load real GLB meshes via `GLTFLoader` with third-person follow camera, drag/Q/E yaw, WASD/touch D-pad, jumping, patrolling enemies, particle bursts, and WebAudio SFX/music.
+  - **Pipeline, Server, QA & UI (`packages/agents`, `packages/qa`, `apps/server`, `apps/web`):** Wired 3D GLB generation into the `prototype3d` pipeline (leaving 2D Phaser games untouched), added `prototype3d` Playwright smoke-test execution, exposed `gameFactory3A` capabilities in `GET /api/doctor` and Settings, and surfaced `glbCount` / `themeBiome` in `PipelineMonitor`.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run e2e && npm run doctor` (11 test files, 74 tests pass).
+  - Live Unsloth (`unsloth/Qwen3.5-4B-GGUF`) + `GameFactory-3A` + Playwright 3D proof game (`Crystal Forest Explorer`): generated 4 validated GLBs (`hero-3d.glb`, `collectible-3d.glb`, `enemy-3d.glb`, `env-prop-3d.glb`), scored `100/100` across Technical/Visual/Gameplay QA, passed mobile + desktop Playwright checks, and exported `itch.io` ZIP.
+- **Known gaps:**
+  - Heavyweight GPU pipelines (`TRELLIS.2`, `HunyuanWorld-Mirror`/`WorldPlay`, `Puppeteer`/`MoMask`, `Qwen3-TTS`/`Woosh-DFlow`) require >=16 GB VRAM or PyTorch CUDA + Blender `bpy` and are reported honestly as `requires_hardware` / `requires_installation` on this 6 GB RTX 3050.
+
 ## feat/premium-studio-ui (Done)
 - **What is done:**
   - **Studio Design System (`apps/web/index.html`, `apps/web/src/styles.css`):** Deep charcoal (`#090b0f`), dark graphite (`#11141a` / `#171b23`), warm electric amber/orange (`#f59e0b` / `#ea580c`) design tokens with Dark (default) and Light theme switching persisted in `localStorage`.

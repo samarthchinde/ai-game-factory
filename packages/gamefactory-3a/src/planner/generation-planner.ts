@@ -1,0 +1,163 @@
+import type { Prototype3DSpec } from '@ai-game-factory/gdl';
+import type { Planned3DAssetTask } from '../types/index.js';
+
+export type ThemeBiome = 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island';
+
+export function detectThemeBiome(spec: Prototype3DSpec, prompt = ''): ThemeBiome {
+  const art = spec.theme.artStyle ?? 'casual';
+  const text = `${prompt} ${typeof spec.identity.title === 'string' ? spec.identity.title : Object.values(spec.identity.title).join(' ')}`.toLowerCase();
+
+  if (
+    art === 'fantasy' ||
+    text.includes('fantasy') ||
+    text.includes('forest') ||
+    text.includes('crystal') ||
+    text.includes('magic') ||
+    text.includes('dungeon')
+  ) {
+    return 'fantasy_forest';
+  }
+  if (
+    art === 'futuristic' ||
+    art === 'pixel' ||
+    text.includes('cyber') ||
+    text.includes('space') ||
+    text.includes('sci-fi') ||
+    text.includes('neon') ||
+    text.includes('robot')
+  ) {
+    return 'futuristic_cyber';
+  }
+  return 'cartoon_island';
+}
+
+function hexToRgba(hex: string | undefined, fallback: [number, number, number, number]): [number, number, number, number] {
+  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return fallback;
+  const r = Number.parseInt(hex.slice(1, 3), 16) / 255;
+  const g = Number.parseInt(hex.slice(3, 5), 16) / 255;
+  const b = Number.parseInt(hex.slice(5, 7), 16) / 255;
+  return [Number(r.toFixed(3)), Number(g.toFixed(3)), Number(b.toFixed(3)), 1];
+}
+
+export class GenerationPlanner {
+  plan(spec: Prototype3DSpec, prompt = ''): { biome: ThemeBiome; tasks: Planned3DAssetTask[] } {
+    const biome = detectThemeBiome(spec, prompt);
+    const primaryCol = hexToRgba(spec.theme.palette.primary, [0.22, 0.74, 0.97, 1]);
+    const accentCol = hexToRgba(spec.theme.palette.accent, [0.98, 0.75, 0.14, 1]);
+
+    const heroSpec: Record<string, unknown> =
+      biome === 'futuristic_cyber'
+        ? {
+            subject: 'cyber_scout_bot',
+            units: 'metres',
+            forward: '+z',
+            height_metres: 1.8,
+            materials: {
+              chassis: { baseColorFactor: primaryCol, metallic: 0.75, roughness: 0.25 },
+              visor: { baseColorFactor: accentCol, metallic: 0.2, roughness: 0.1, emissiveFactor: [0.35, 0.25, 0.05] },
+              trim: { baseColorFactor: [0.15, 0.18, 0.24, 1], metallic: 0.6, roughness: 0.4 },
+            },
+            parts: [
+              { id: 'boots', kind: 'box', size: [0.5, 0.45, 0.34], at: [0, 0.225, 0], material: 'trim' },
+              { id: 'torso', kind: 'box', size: [0.58, 0.72, 0.38], at: [0, 0.81, 0], material: 'chassis', chamfer: 0.08 },
+              { id: 'head', kind: 'box', size: [0.44, 0.42, 0.4], at: [0, 1.38, 0], material: 'chassis', chamfer: 0.1 },
+              { id: 'visor', kind: 'box', size: [0.36, 0.14, 0.12], at: [0, 1.4, 0.2], material: 'visor' },
+              { id: 'antenna', kind: 'cylinder', size: [0.05, 0.24, 0.05], at: [0, 1.71, 0], material: 'visor' },
+            ],
+          }
+        : {
+            subject: biome === 'fantasy_forest' ? 'forest_ranger' : 'island_explorer',
+            units: 'metres',
+            forward: '+z',
+            height_metres: 1.8,
+            materials: {
+              tunic: { baseColorFactor: primaryCol, metallic: 0.1, roughness: 0.65 },
+              cloak: { baseColorFactor: biome === 'fantasy_forest' ? [0.12, 0.42, 0.28, 1] : [0.92, 0.45, 0.16, 1], metallic: 0.05, roughness: 0.8 },
+              crest: { baseColorFactor: accentCol, metallic: 0.4, roughness: 0.3 },
+            },
+            parts: [
+              { id: 'legs', kind: 'cylinder', size: [0.34, 0.55, 0.28], at: [0, 0.275, 0], material: 'cloak' },
+              { id: 'torso', kind: 'box', size: [0.52, 0.68, 0.34], at: [0, 0.89, 0], material: 'tunic', chamfer: 0.08 },
+              { id: 'cape', kind: 'box', size: [0.46, 0.62, 0.1], at: [0, 0.84, -0.2], material: 'cloak' },
+              { id: 'head', kind: 'sphere', size: [0.42, 0.42, 0.42], at: [0, 1.44, 0], material: 'tunic' },
+              { id: 'crest', kind: 'cone', size: [0.28, 0.26, 0.32], at: [0, 1.69, 0.04], material: 'crest' },
+            ],
+          };
+
+    const collectibleSpec: Record<string, unknown> = {
+      subject: biome === 'futuristic_cyber' ? 'energy_core' : 'mana_crystal',
+      units: 'metres',
+      forward: '+z',
+      height_metres: 0.9,
+      materials: {
+        gem: { baseColorFactor: accentCol, metallic: 0.25, roughness: 0.15, emissiveFactor: [0.3, 0.24, 0.05] },
+        ring: { baseColorFactor: [0.9, 0.95, 1.0, 1], metallic: 0.85, roughness: 0.2 },
+      },
+      parts: [
+        { id: 'bottom_spire', kind: 'cone', size: [0.46, 0.42, 0.46], at: [0, 0.21, 0], rotation: [180, 0, 0], material: 'gem' },
+        { id: 'top_spire', kind: 'cone', size: [0.46, 0.48, 0.46], at: [0, 0.66, 0], material: 'gem' },
+        { id: 'collar', kind: 'torus', size: [0.56, 0.12, 0.56], at: [0, 0.42, 0], rotation: [90, 0, 0], material: 'ring' },
+      ],
+    };
+
+    const enemySpec: Record<string, unknown> = {
+      subject: biome === 'futuristic_cyber' ? 'security_drone' : 'shadow_golem',
+      units: 'metres',
+      forward: '+z',
+      height_metres: 1.5,
+      materials: {
+        body: { baseColorFactor: [0.85, 0.18, 0.22, 1], metallic: 0.4, roughness: 0.45 },
+        core: { baseColorFactor: [0.14, 0.12, 0.18, 1], metallic: 0.6, roughness: 0.35 },
+      },
+      parts: [
+        { id: 'base', kind: 'cylinder', size: [0.64, 0.5, 0.64], at: [0, 0.25, 0], material: 'core' },
+        { id: 'chest', kind: 'box', size: [0.86, 0.68, 0.62], at: [0, 0.84, 0], material: 'body', chamfer: 0.1 },
+        { id: 'horn_crown', kind: 'cone', size: [0.55, 0.36, 0.55], at: [0, 1.36, 0], material: 'body' },
+      ],
+    };
+
+    const propSpec: Record<string, unknown> =
+      biome === 'futuristic_cyber'
+        ? {
+            subject: 'neon_pylon',
+            units: 'metres',
+            forward: '+z',
+            height_metres: 2.6,
+            materials: {
+              metal: { baseColorFactor: [0.2, 0.24, 0.32, 1], metallic: 0.8, roughness: 0.3 },
+              beacon: { baseColorFactor: primaryCol, metallic: 0.1, roughness: 0.2, emissiveFactor: [0.2, 0.35, 0.4] },
+            },
+            parts: [
+              { id: 'plinth', kind: 'box', size: [0.9, 0.4, 0.9], at: [0, 0.2, 0], material: 'metal' },
+              { id: 'column', kind: 'cylinder', size: [0.42, 1.8, 0.42], at: [0, 1.3, 0], material: 'metal' },
+              { id: 'beacon', kind: 'sphere', size: [0.52, 0.46, 0.52], at: [0, 2.38, 0], material: 'beacon' },
+            ],
+          }
+        : {
+            subject: biome === 'fantasy_forest' ? 'pine_tree' : 'tropical_totem',
+            units: 'metres',
+            forward: '+z',
+            height_metres: 2.8,
+            materials: {
+              bark: { baseColorFactor: [0.42, 0.26, 0.14, 1], metallic: 0.0, roughness: 0.85 },
+              foliage: { baseColorFactor: [0.14, 0.52, 0.24, 1], metallic: 0.0, roughness: 0.7 },
+            },
+            parts: [
+              { id: 'trunk', kind: 'cylinder', size: [0.42, 1.1, 0.42], at: [0, 0.55, 0], material: 'bark' },
+              { id: 'canopy_low', kind: 'cone', size: [1.5, 1.1, 1.5], at: [0, 1.55, 0], material: 'foliage' },
+              { id: 'canopy_top', kind: 'cone', size: [1.05, 0.95, 1.05], at: [0, 2.32, 0], material: 'foliage' },
+            ],
+          };
+
+    return {
+      biome,
+      tasks: [
+        { id: 'hero-3d', role: 'hero', subject: String(heroSpec.subject), spec: heroSpec },
+        { id: 'collectible-3d', role: 'collectible', subject: String(collectibleSpec.subject), spec: collectibleSpec },
+        { id: 'enemy-3d', role: 'enemy', subject: String(enemySpec.subject), spec: enemySpec },
+        { id: 'env-prop-3d', role: 'environment_prop', subject: String(propSpec.subject), spec: propSpec },
+      ],
+    };
+  }
+}
+

@@ -11,6 +11,7 @@ import {
 } from '@ai-game-factory/adapters';
 import { extractFallbackTitle, getImageProviderStatus } from '@ai-game-factory/agents';
 import { compile } from '@ai-game-factory/compiler';
+import { GameFactory3AAdapter } from '@ai-game-factory/gamefactory-3a';
 import {
   getTemplateById,
   loadTemplates,
@@ -496,6 +497,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     }
 
     const imageProvider = await getImageProviderStatus();
+    const gameFactory3A = await new GameFactory3AAdapter().probeCapabilities();
 
     const rawUrl = config.llm.main.url ?? '';
     let endpoint = 'mock';
@@ -532,6 +534,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       playwrightInstalled,
       qaBrowser: config.qaBrowser,
       imageProvider,
+      gameFactory3A,
     };
   });
 
