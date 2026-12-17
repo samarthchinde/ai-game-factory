@@ -9,7 +9,7 @@
   - **Settings & Diagnostics (`SettingsPage`, `SettingsSection`):** Organized into General, AI Model Configuration, Image Generation (with FLUX/procedural fallback status), and Environment Diagnostics.
 - **How to test:**
   - `npm run build && npm run typecheck && npm run lint && npm test && npm run e2e` (10 test files, 72 tests pass + MockProvider E2E).
-  - Playwright browser verification across `1920x1080`, `1440x900`, `1366x768`, and `390x844` on `/`, `/projects`, `/projects/:id`, and `/settings`.
+  - Playwright browser verification in both **Light** (`#F3F4F6` / `#FFFFFF` / `#172033` / `#D97706`) and **Dark** (`#090b0f` / `#11151c` / `#f59e0b`) modes across `1920x1080`, `1440x900`, `1366x768`, and `390x844` on `/`, `/projects`, `/projects/:id`, and `/settings`, with `0` horizontal overflow.
 - **Known gaps:**
   - Live Unsloth/FLUX services were offline during this UI pass; `MockProvider` + full server APIs were verified end-to-end.
 

@@ -1,15 +1,5 @@
 import type { TemplateSummary } from '../api.js';
 
-const MECHANIC_PALETTES: Record<string, string> = {
-  quiz: 'linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(17, 20, 26, 0.96))',
-  guess: 'linear-gradient(135deg, rgba(59, 130, 246, 0.26), rgba(17, 20, 26, 0.96))',
-  match: 'linear-gradient(135deg, rgba(16, 185, 129, 0.26), rgba(17, 20, 26, 0.96))',
-  dodge: 'linear-gradient(135deg, rgba(239, 68, 68, 0.26), rgba(17, 20, 26, 0.96))',
-  stack: 'linear-gradient(135deg, rgba(234, 88, 12, 0.28), rgba(17, 20, 26, 0.96))',
-  draw: 'linear-gradient(135deg, rgba(236, 72, 153, 0.24), rgba(17, 20, 26, 0.96))',
-  prototype3d: 'linear-gradient(135deg, rgba(6, 182, 212, 0.28), rgba(17, 20, 26, 0.96))',
-};
-
 export interface TemplateGalleryProps {
   templates: TemplateSummary[];
   loading: boolean;
@@ -42,14 +32,7 @@ export function TemplateGallery({
         <div className="template-grid">
           {templates.map((tpl) => (
             <div key={tpl.id} className="template-card">
-              <div
-                className="template-thumb"
-                style={{
-                  background:
-                    MECHANIC_PALETTES[tpl.mechanic] ??
-                    'linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(17, 20, 26, 0.96))',
-                }}
-              >
+              <div className={`template-thumb thumb-${tpl.mechanic}`}>
                 <span className="badge">{tpl.mechanic}</span>
                 <span className="muted small-text">{tpl.locales.join(', ')}</span>
               </div>
