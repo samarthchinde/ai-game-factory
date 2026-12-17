@@ -1,5 +1,18 @@
 # Progress Log
 
+## feat/premium-studio-ui (Done)
+- **What is done:**
+  - **Studio Design System (`apps/web/index.html`, `apps/web/src/styles.css`):** Deep charcoal (`#090b0f`), dark graphite (`#11141a` / `#171b23`), warm electric amber/orange (`#f59e0b` / `#ea580c`) design tokens with Dark (default) and Light theme switching persisted in `localStorage`.
+  - **Studio Application Shell (`StudioLayout`, `Sidebar`, `TopBar`, `ModelStatusBar`):** Collapsible left sidebar with studio brand mark and mobile drawer, sticky top bar with workspace breadcrumbs, server status pill, theme switcher, and persistent LLM connectivity bar.
+  - **Create Game Studio (`CreatePage`, `PromptWorkspace`, `GameConfigPanel`, `TemplateGallery`):** Hero prompt editor ("What are we creating today?"), segmented controls (`2D Phaser` / `3D Prototype`, `Easy` / `Medium` / `Hard`, `English` / `Hindi` / `Both`), custom toggle switches, and visual starter template cards.
+  - **Projects Library & Project Studio (`ProjectsPage`, `ProjectCard`, `ProjectDetailPage`, `PipelineMonitor`, `QualitySummary`, `AssetPreview`):** Search/filter/sort + Grid/List game library; split-pane Project Studio with prominent Live Preview, real-time 12-stage production progress bar, 3-axis QA summary, and asset/commercial-rights previews.
+  - **Settings & Diagnostics (`SettingsPage`, `SettingsSection`):** Organized into General, AI Model Configuration, Image Generation (with FLUX/procedural fallback status), and Environment Diagnostics.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run e2e` (10 test files, 72 tests pass + MockProvider E2E).
+  - Playwright browser verification across `1920x1080`, `1440x900`, `1366x768`, and `390x844` on `/`, `/projects`, `/projects/:id`, and `/settings`.
+- **Known gaps:**
+  - Live Unsloth/FLUX services were offline during this UI pass; `MockProvider` + full server APIs were verified end-to-end.
+
 ## feat/15-professional-game-quality (Done)
 - **What is done:**
   - **Asset Pipeline & Validation (`packages/agents`, `packages/gdl`, `packages/compiler`):** Added `asset-validator.ts` (`validateAssetEntry`, `validateAssetBatch` checking SVG/PNG/WebP headers, dimensions, and spritesheet frame config), expanded `procedural-svg.ts` to 6 assets including a 2-frame `hero-spritesheet`, upgraded `flux-provider.ts` to support FLUX across all 5 visual asset slots (`backdrop`, `hero-sprite`, `collectible-sprite`, `obstacle-sprite`, `ui-badge`) with per-slot validation & procedural fallback, and updated `compiler` to write `.svg`, `.png`, and `.webp` static assets.
