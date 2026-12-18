@@ -214,7 +214,7 @@ export function generatePlatformerLevel(input: {
     const prev = platforms[platforms.length - 1]!;
     const minReachY = prev.y - maxStepH;
     const clampedY = Math.round(
-      Math.max(105, Math.min(groundY - 68, Math.max(minReachY, groundY - targetOffsetFromGround))),
+      Math.max(105, Math.min(groundY - 46, Math.max(minReachY, groundY - targetOffsetFromGround))),
     );
 
     const idealX = Math.round(50 + i * xStep + (rng() - 0.35) * 18);

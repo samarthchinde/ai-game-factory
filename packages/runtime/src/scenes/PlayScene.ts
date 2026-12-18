@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { getUiString } from '../core/i18n.js';
-import { renderStyledBackground } from '../core/visuals.js';
+import { drawBeveledButton, drawStyledPanel, hexToInt, renderStyledBackground } from '../core/visuals.js';
 import { createMechanic } from '../mechanics/registry.js';
 import type { MechanicInstance } from '../mechanics/types.js';
 import { setGlobalTestHooks, type RuntimeSession } from './session.js';
@@ -67,6 +67,7 @@ export class PlayScene extends Phaser.Scene {
       platform: session.platform,
       onFinish: (result) => {
         session.lastScore = result.score;
+        session.lastCompleted = result.completed;
         session.bestScore = session.storage.setBestScore(result.score);
         void session.platform.submitScore(result.score);
         session.events.emit('game_finished', {
@@ -91,48 +92,69 @@ export class PlayScene extends Phaser.Scene {
       .setDepth(51);
     pauseBtn.on('pointerdown', () => this.togglePause(session));
 
-    // Pause overlay
+    // Pause overlay (Resume, Restart, Main Menu)
     this.pauseOverlay = this.add.container(0, 0).setDepth(100).setVisible(false);
-    const dim = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.72).setInteractive();
+    const dim = this.add.rectangle(width / 2, height / 2, width, height, 0x020617, 0.78).setInteractive();
+    const modalW = Math.min(300, width - 32);
+    const modalH = 264;
+    const panel = drawStyledPanel(this, width / 2, height / 2, modalW, modalH, {
+      fill: 0x0f172a,
+      border: hexToInt(palette.primary, 0xf97316),
+      radius: 16,
+      depth: 101,
+    });
     const title = this.add
-      .text(width / 2, 220, getUiString('paused', session.locale, spec.strings), {
+      .text(width / 2, height / 2 - 96, getUiString('paused', session.locale, spec.strings), {
         fontFamily: font,
-        fontSize: '26px',
+        fontSize: '24px',
         fontStyle: 'bold',
-        color: '#ffffff',
+        color: '#f8fafc',
       })
       .setOrigin(0.5);
 
-    const primaryInt = Phaser.Display.Color.HexStringToColor(palette.primary).color;
-    const resumeBtn = this.add
-      .rectangle(width / 2, 300, 200, 52, primaryInt)
-      .setInteractive({ useHandCursor: true });
-    const resumeTxt = this.add
-      .text(width / 2, 300, getUiString('resume', session.locale, spec.strings), {
-        fontFamily: font,
-        fontSize: '16px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
-      .setOrigin(0.5);
-    resumeBtn.on('pointerdown', () => this.setPaused(false, session));
+    const primaryInt = hexToInt(palette.primary, 0xf97316);
+    const accentInt = hexToInt(palette.accent, 0xfacc15);
 
-    const menuBtn = this.add
-      .rectangle(width / 2, 370, 200, 50, 0x334155)
-      .setInteractive({ useHandCursor: true });
-    const menuTxt = this.add
-      .text(width / 2, 370, getUiString('menu', session.locale, spec.strings), {
-        fontFamily: font,
-        fontSize: '16px',
-        color: '#ffffff',
-      })
-      .setOrigin(0.5);
-    menuBtn.on('pointerdown', () => {
-      this.setPaused(false, session);
-      this.scene.start('MenuScene');
+    const resumeBtn = drawBeveledButton(this, width / 2, height / 2 - 36, 208, 46, getUiString('resume', session.locale, spec.strings), {
+      fill: primaryInt,
+      border: accentInt,
+      fontFamily: font,
+      fontSize: '15px',
+      onClick: () => this.setPaused(false, session),
     });
 
-    this.pauseOverlay.add([dim, title, resumeBtn, resumeTxt, menuBtn, menuTxt]);
+    const restartBtn = drawBeveledButton(this, width / 2, height / 2 + 22, 208, 46, getUiString('restart', session.locale, spec.strings), {
+      fill: 0x1e293b,
+      border: 0x64748b,
+      textColor: '#f8fafc',
+      fontFamily: font,
+      fontSize: '15px',
+      onClick: () => {
+        this.setPaused(false, session);
+        this.scene.restart();
+      },
+    });
+
+    const menuBtn = drawBeveledButton(this, width / 2, height / 2 + 80, 208, 46, getUiString('menu', session.locale, spec.strings), {
+      fill: 0x1e293b,
+      border: 0x64748b,
+      textColor: '#f8fafc',
+      fontFamily: font,
+      fontSize: '15px',
+      onClick: () => {
+        this.setPaused(false, session);
+        this.scene.start('MenuScene');
+      },
+    });
+
+    this.pauseOverlay.add([
+      dim,
+      panel,
+      title,
+      resumeBtn.container,
+      restartBtn.container,
+      menuBtn.container,
+    ]);
 
     if (session.testMode) {
       const mHooks = mechanic.getTestHooks();
@@ -140,6 +162,9 @@ export class PlayScene extends Phaser.Scene {
         getState: () => ({
           screen: 'play',
           paused: this.pausedState,
+          canvasWidth: width,
+          canvasHeight: height,
+          pauseButton: { x: width - 28, y: 28 },
           ...mHooks.getState(),
         }),
         act: (name, arg) => {
@@ -147,6 +172,12 @@ export class PlayScene extends Phaser.Scene {
             this.setPaused(true, session);
           } else if (name === 'resume') {
             this.setPaused(false, session);
+          } else if (name === 'restart') {
+            this.setPaused(false, session);
+            this.scene.restart();
+          } else if (name === 'menu') {
+            this.setPaused(false, session);
+            this.scene.start('MenuScene');
           } else {
             mHooks.act(name, arg);
           }
@@ -172,6 +203,9 @@ export class PlayScene extends Phaser.Scene {
   private setPaused(paused: boolean, session: RuntimeSession): void {
     if (this.pausedState === paused) return;
     this.pausedState = paused;
+    this.time.paused = paused;
+    if (paused) this.tweens.pauseAll();
+    else this.tweens.resumeAll();
     this.pauseOverlay?.setVisible(paused);
     if (paused) {
       session.audio.stopMusic();

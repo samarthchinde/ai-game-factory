@@ -43,6 +43,8 @@ export class BootScene extends Phaser.Scene {
       }
     }
     void session.platform.init();
+    session.audio.setSfxVolume(session.storage.getSfxVolume(session.audio.getSfxVolume()));
+    session.audio.setMusicVolume(session.storage.getMusicVolume(session.audio.getMusicVolume()));
     this.cameras.main.setBackgroundColor(session.spec.theme.palette.background);
     this.scene.start('MenuScene');
   }

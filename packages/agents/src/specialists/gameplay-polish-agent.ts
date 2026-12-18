@@ -135,6 +135,11 @@ export async function runGameplayPolishAgent(input: {
     const lives = typeof tunedParams.lives === 'number' ? tunedParams.lives : 3;
     const enemies = typeof tunedParams.enemiesPerLevel === 'number' ? tunedParams.enemiesPerLevel : 2;
     const spikes = typeof tunedParams.spikesPerLevel === 'number' ? tunedParams.spikesPerLevel : 2;
+    const grav = typeof tunedParams.gravity === 'number' ? tunedParams.gravity : 900;
+    const minJump = Math.ceil(Math.sqrt(2 * grav * 96));
+    if (typeof tunedParams.jumpForce !== 'number' || tunedParams.jumpForce < minJump) {
+      tunedParams.jumpForce = Math.min(720, minJump);
+    }
     if (input.difficulty === 'easy') {
       tunedParams.lives = Math.max(4, lives);
       tunedParams.enemiesPerLevel = Math.min(2, enemies);

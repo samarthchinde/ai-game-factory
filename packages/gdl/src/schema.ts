@@ -165,6 +165,26 @@ export const gdlJsonSchema = {
         },
       },
     },
+    ui: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        subtitle: { type: 'string', maxLength: 140 },
+        controlsHint: { type: 'string', maxLength: 220 },
+        hud: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            showScore: { type: 'boolean' },
+            showLives: { type: 'boolean' },
+            showLevel: { type: 'boolean' },
+            showTimer: { type: 'boolean' },
+            showCollectibles: { type: 'boolean' },
+            objectiveText: { type: 'string', maxLength: 180 },
+          },
+        },
+      },
+    },
     distribution: {
       type: 'object',
       required: ['targets'],

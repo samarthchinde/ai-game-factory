@@ -315,6 +315,21 @@ export type MechanicSection =
   | { type: 'tower-defense'; params: TowerDefenseParams }
   | { type: 'prototype3d'; params: Prototype3DParams };
 
+export interface UiHudConfig {
+  showScore?: boolean;
+  showLives?: boolean;
+  showLevel?: boolean;
+  showTimer?: boolean;
+  showCollectibles?: boolean;
+  objectiveText?: string;
+}
+
+export interface UiConfig {
+  subtitle?: string;
+  controlsHint?: string;
+  hud?: UiHudConfig;
+}
+
 export interface GdlBaseSpec {
   gdlVersion: '1.0';
   gameType?: GameType;
@@ -323,6 +338,7 @@ export interface GdlBaseSpec {
   input: InputMode[];
   theme: ThemeSection;
   audio: AudioSection;
+  ui?: UiConfig;
   strings: Record<string, Record<string, string>>;
   social: SocialSection;
   monetisation: MonetisationSection;

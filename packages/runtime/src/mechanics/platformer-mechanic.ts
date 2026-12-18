@@ -10,6 +10,7 @@ import {
   stepPlatformer,
   type PlatformerState,
 } from '../core/platformer-logic.js';
+import { formatHudText, resolveUiConfig } from '../core/ui-config.js';
 import {
   burstParticles,
   hexToInt,
@@ -148,9 +149,10 @@ export function createPlatformerMechanic(): MechanicInstance {
         keyJ = scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.J);
       }
 
+      const uiCfg = resolveUiConfig(spec);
       sceneRef = scene;
       updateHandler = (time: number, delta: number) => {
-        if (state.finished) return;
+        if (state.finished || scene.time.paused) return;
         const dt = Math.min(0.05, delta / 1000);
         const left = Boolean(cursors?.left?.isDown || keyA?.isDown || touch.move === -1 || testInput.move === -1);
         const right = Boolean(cursors?.right?.isDown || keyD?.isDown || touch.move === 1 || testInput.move === 1);
@@ -288,7 +290,17 @@ export function createPlatformerMechanic(): MechanicInstance {
           gfx.fillRect(state.playerX - 6, state.playerY - 4, 12, 6);
         }
 
-        hudText.setText(`LVL ${state.level}/${state.params.levels} · ♥ ${state.lives} · SCORE ${state.score}`);
+        const collectedCoins = state.coins.filter((c) => c.collected).length;
+        hudText.setText(
+          formatHudText(uiCfg.hud, {
+            level: state.level,
+            maxLevels: state.params.levels,
+            lives: state.lives,
+            coinsCollected: collectedCoins,
+            coinsTotal: state.coins.length,
+            score: state.score,
+          }),
+        );
         if (ev.finished) {
           ctxRef.audio.play(ev.won ? 'win' : 'lose');
           ctxRef.onFinish({ score: state.score, completed: ev.won });

@@ -18,5 +18,6 @@ export * from './core/scoring.js';
 export * from './core/stack-logic.js';
 export * from './core/storage.js';
 export * from './core/tower-defense-logic.js';
+export * from './core/ui-config.js';
 export * from './mechanics/registry.js';
 export * from './mechanics/types.js';

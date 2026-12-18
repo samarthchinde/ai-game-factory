@@ -145,6 +145,23 @@ function assembleSpecObject(input: {
       sfxVolume: audioPart.sfxVolume,
       music: audioPart.music,
     },
+    ui: {
+      subtitle: `${plan.mechanic.toUpperCase()} · ${plan.artStyle.toUpperCase()}`,
+      controlsHint: (
+        plan.controls ||
+        (plan.mechanic === 'platformer'
+          ? `Arrow Keys / A,D to Move · Space to Jump${contentPart.params.combatEnabled ? ' · F / ATK to Attack' : ''}`
+          : 'Arrow Keys / Touch to Play')
+      ).slice(0, 220),
+      hud: {
+        showScore: true,
+        showLives: plan.mechanic === 'platformer' || plan.mechanic === 'dodge' || plan.mechanic === 'race' || plan.mechanic === 'tower-defense',
+        showLevel: plan.mechanic === 'platformer' || plan.mechanic === 'race' || plan.mechanic === 'quiz' || plan.mechanic === 'guess' || plan.mechanic === 'stack',
+        showTimer: plan.mechanic === 'quiz' || plan.mechanic === 'match' || plan.mechanic === 'draw',
+        showCollectibles: plan.mechanic === 'platformer',
+        objectiveText: (plan.coreLoop || 'Complete the objective and set a high score!').slice(0, 180),
+      },
+    },
     strings: {},
     social: {
       scorecard: true,
