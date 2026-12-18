@@ -60,7 +60,7 @@ export class GenerationPlanner {
             subject: 'star_explorer_ship',
             units: 'metres',
             forward: '+z',
-            height_metres: 1.2,
+            height_metres: 0.6,
             materials: {
               hull: { baseColor: primaryCol, metallic: 0.7, roughness: 0.25 },
               cockpit: { baseColor: accentCol, metallic: 0.2, roughness: 0.1 },
@@ -179,7 +179,23 @@ export class GenerationPlanner {
     };
 
     const propSpec: Record<string, unknown> =
-      biome === 'futuristic_cyber'
+      biome === 'deep_space'
+        ? {
+            subject: 'space_relay_beacon',
+            units: 'metres',
+            forward: '+z',
+            height_metres: 2.2,
+            materials: {
+              metal: { baseColor: [0.24, 0.28, 0.36, 1], metallic: 0.8, roughness: 0.28 },
+              beacon: { baseColor: accentCol, metallic: 0.15, roughness: 0.2 },
+            },
+            parts: [
+              { id: 'base', kind: 'cylinder', size: [0.7, 0.4, 0.7], at: [0, 0.2, 0], material: 'metal' },
+              { id: 'mast', kind: 'cylinder', size: [0.22, 1.4, 0.22], at: [0, 1.1, 0], material: 'metal' },
+              { id: 'dish', kind: 'cone', size: [0.9, 0.4, 0.9], at: [0, 1.95, 0], material: 'beacon' },
+            ],
+          }
+        : biome === 'futuristic_cyber' || biome === 'race_circuit'
         ? {
             subject: 'neon_pylon',
             units: 'metres',

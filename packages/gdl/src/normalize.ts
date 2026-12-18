@@ -514,6 +514,18 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
       if (typeof params.timeLimitSeconds === 'number') {
         params.timeLimitSeconds = clamp(params.timeLimitSeconds, 15, 300);
       }
+      if (typeof params.playerColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(params.playerColor)) {
+        params.playerColor = '#38bdf8';
+        repairs.push('Defaulted missing mechanic.params.playerColor');
+      }
+      if (typeof params.collectibleColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(params.collectibleColor)) {
+        params.collectibleColor = '#fbbf24';
+        repairs.push('Defaulted missing mechanic.params.collectibleColor');
+      }
+      if (typeof params.obstacleColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(params.obstacleColor)) {
+        params.obstacleColor = '#ef4444';
+        repairs.push('Defaulted missing mechanic.params.obstacleColor');
+      }
       if (typeof params.mode === 'string') {
         const m = params.mode.toLowerCase();
         if (m.includes('space') || m.includes('flight') || m.includes('explor')) params.mode = 'space';

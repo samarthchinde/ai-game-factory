@@ -303,7 +303,7 @@ export async function runGates(
       ? typedSpec.identity.description
       : Object.values(typedSpec?.identity?.description ?? {}).join(' ');
   const combinedText = `${titleStr} ${descStr}`;
-  const isRacingTheme = /\b(racing|racer|grand prix|speedway|highway|drift|kart|circuit)\b/i.test(combinedText);
+  const isRacingTheme = /\b(racing|racer|grand prix|speedway|kart|rally|motorsport)\b/i.test(combinedText);
   const mechanic = typedSpec?.mechanic?.type ?? 'quiz';
   const paramsObj = (typedSpec?.mechanic?.params ?? {}) as Record<string, unknown>;
 
