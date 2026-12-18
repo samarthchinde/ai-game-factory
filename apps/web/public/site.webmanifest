@@ -1,0 +1,16 @@
+{
+  "name": "Parivestra AI Game Factory",
+  "short_name": "Game Factory",
+  "description": "Local-first AI Game Creation Studio powered by GDL 1.0, Phaser 3, and Three.js.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090b0f",
+  "theme_color": "#090b0f",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
