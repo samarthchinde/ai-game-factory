@@ -9,6 +9,7 @@ export * from './core/i18n.js';
 export * from './core/input.js';
 export * from './core/match-logic.js';
 export * from './core/platform.js';
+export * from './core/platformer-level-gen.js';
 export * from './core/platformer-logic.js';
 export * from './core/quiz-logic.js';
 export * from './core/race-logic.js';

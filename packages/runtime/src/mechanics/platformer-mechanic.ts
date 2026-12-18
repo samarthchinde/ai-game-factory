@@ -69,15 +69,33 @@ export function createPlatformerMechanic(): MechanicInstance {
       const platformTexHeight = hasPlatformTex
         ? (scene.textures.get('gf_asset_platform').getSourceImage()?.height ?? 32)
         : 32;
-      const platformTileSprites: Phaser.GameObjects.TileSprite[] = hasPlatformTex
-        ? state.platforms.map((p) => {
-            const scale = Math.max(0.12, p.h / Math.max(16, platformTexHeight));
-            return scene.add
-              .tileSprite(p.x + p.w / 2, p.y + p.h / 2, p.w, p.h, 'gf_asset_platform')
-              .setTileScale(scale, scale)
-              .setDepth(5);
-          })
-        : [];
+      let platformTileSprites: Phaser.GameObjects.TileSprite[] = [];
+      let coinSprites: Phaser.GameObjects.Image[] = [];
+      let enemySprites: Phaser.GameObjects.Image[] = [];
+
+      const rebuildLevelSprites = () => {
+        for (const s of platformTileSprites) s.destroy();
+        for (const s of coinSprites) s.destroy();
+        for (const s of enemySprites) s.destroy();
+
+        platformTileSprites = hasPlatformTex
+          ? state.platforms.map((p) => {
+              const scale = Math.max(0.12, p.h / Math.max(16, platformTexHeight));
+              return scene.add
+                .tileSprite(p.x + p.w / 2, p.y + p.h / 2, p.w, p.h, 'gf_asset_platform')
+                .setTileScale(scale, scale)
+                .setDepth(5);
+            })
+          : [];
+        coinSprites = hasCoinTex
+          ? state.coins.map((c) => scene.add.image(c.x, c.y, 'gf_asset_collectible').setDisplaySize(20, 20).setDepth(6))
+          : [];
+        enemySprites = hasEnemyTex
+          ? state.enemies.map((e) => scene.add.image(e.x, e.y, 'gf_asset_enemy').setDisplaySize(28, 28).setDepth(6))
+          : [];
+      };
+
+      rebuildLevelSprites();
 
       const playerSprite = hasPlayerTex
         ? scene.add.sprite(state.playerX, state.playerY, 'gf_asset_player').setDisplaySize(30, 36).setDepth(7)
@@ -85,13 +103,6 @@ export function createPlatformerMechanic(): MechanicInstance {
       if (playerSprite && scene.anims.exists('player_idle')) {
         playerSprite.play('player_idle');
       }
-
-      const coinSprites = hasCoinTex
-        ? state.coins.map((c) => scene.add.image(c.x, c.y, 'gf_asset_collectible').setDisplaySize(20, 20).setDepth(6))
-        : [];
-      const enemySprites = hasEnemyTex
-        ? state.enemies.map((e) => scene.add.image(e.x, e.y, 'gf_asset_enemy').setDisplaySize(28, 28).setDepth(6))
-        : [];
 
       scene.add.rectangle(width / 2, 24, width - 20, 38, 0x020617, 0.84).setStrokeStyle(1.5, hexToInt(spec.theme.palette.primary)).setDepth(20);
       hudText = scene.add.text(20, 15, '', { fontFamily: spec.theme.fontFamily, fontSize: '14px', fontStyle: 'bold', color: '#f8fafc' }).setDepth(21);
@@ -127,6 +138,9 @@ export function createPlatformerMechanic(): MechanicInstance {
         const move: -1 | 0 | 1 = left && !right ? -1 : right && !left ? 1 : 0;
 
         const ev = stepPlatformer(state, { move, jump }, dt, width, height);
+        if (ev.levelCleared) {
+          rebuildLevelSprites();
+        }
         if (ev.collectedCoin || ev.stompedEnemy || ev.levelCleared) ctxRef.audio.play('correct');
         if (ev.hurt) {
           ctxRef.audio.play('wrong');
@@ -157,6 +171,20 @@ export function createPlatformerMechanic(): MechanicInstance {
         for (const s of state.spikes) {
           gfx.fillStyle(0xf43f5e, 1);
           gfx.fillTriangle(s.x - 10, s.y + 8, s.x + 10, s.y + 8, s.x, s.y - 10);
+        }
+        // Checkpoint flag
+        if (state.checkpointX !== undefined && state.checkpointY !== undefined) {
+          gfx.fillStyle(0xe2e8f0, 1);
+          gfx.fillRect(state.checkpointX - 2, state.checkpointY - 22, 4, 26);
+          gfx.fillStyle(state.checkpointReached ? 0x22c55e : 0xf59e0b, 1);
+          gfx.fillTriangle(
+            state.checkpointX + 2,
+            state.checkpointY - 22,
+            state.checkpointX + 20,
+            state.checkpointY - 15,
+            state.checkpointX + 2,
+            state.checkpointY - 8,
+          );
         }
         // Goal portal
         gfx.fillStyle(accCol, 0.9);

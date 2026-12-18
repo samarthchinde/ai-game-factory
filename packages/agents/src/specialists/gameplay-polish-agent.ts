@@ -115,6 +115,28 @@ export async function runGameplayPolishAgent(input: {
     const ma = tunedParams.maxAttempts;
     if (input.difficulty === 'easy') tunedParams.maxAttempts = Math.max(4, ma);
     if (input.difficulty === 'hard') tunedParams.maxAttempts = Math.min(2, ma);
+  } else if (input.mechanic === 'platformer') {
+    tunedParams.difficulty = input.difficulty;
+    if (typeof tunedParams.seed !== 'number') {
+      const h = Array.from(input.title).reduce((acc, ch) => (acc * 33 + ch.charCodeAt(0)) >>> 0, 5381);
+      tunedParams.seed = h % 1_000_000;
+    }
+    if (tunedParams.checkpoints === undefined) {
+      tunedParams.checkpoints = true;
+    }
+    const lives = typeof tunedParams.lives === 'number' ? tunedParams.lives : 3;
+    const enemies = typeof tunedParams.enemiesPerLevel === 'number' ? tunedParams.enemiesPerLevel : 2;
+    const spikes = typeof tunedParams.spikesPerLevel === 'number' ? tunedParams.spikesPerLevel : 2;
+    if (input.difficulty === 'easy') {
+      tunedParams.lives = Math.max(4, lives);
+      tunedParams.enemiesPerLevel = Math.min(2, enemies);
+      tunedParams.spikesPerLevel = Math.min(1, spikes);
+    } else if (input.difficulty === 'hard') {
+      tunedParams.lives = Math.min(3, lives);
+      tunedParams.enemiesPerLevel = Math.max(3, enemies);
+      tunedParams.spikesPerLevel = Math.max(3, spikes);
+      tunedParams.movingPlatforms = true;
+    }
   }
 
   return {

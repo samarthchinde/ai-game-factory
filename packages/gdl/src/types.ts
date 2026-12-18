@@ -268,6 +268,9 @@ export interface PlatformerParams {
   enemiesPerLevel: number;
   spikesPerLevel?: number;
   movingPlatforms?: boolean;
+  difficulty?: 'easy' | 'medium' | 'hard';
+  seed?: number;
+  checkpoints?: boolean;
 }
 
 export interface TowerDefenseParams {

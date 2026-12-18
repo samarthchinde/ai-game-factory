@@ -293,11 +293,14 @@ describe('@ai-game-factory/runtime pure core', () => {
 
     // Spike obstacle damage
     expect(pState.spikes.length).toBe(2);
+    const livesBeforeSpike = pState.lives;
+    pState.invulnTimer = 0;
+    pState.vy = 0;
     pState.playerX = pState.spikes[0]!.x;
     pState.playerY = pState.spikes[0]!.y;
     const spikeEv = stepPlatformer(pState, { move: 0, jump: false }, 0.016);
     expect(spikeEv.hurt).toBe(true);
-    expect(pState.lives).toBe(2);
+    expect(pState.lives).toBe(livesBeforeSpike - 1);
   });
 
   it('applies Tiled .tmj tile layers, collisions, and object spawns to platformer state', () => {

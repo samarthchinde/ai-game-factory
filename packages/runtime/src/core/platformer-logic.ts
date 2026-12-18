@@ -1,4 +1,5 @@
 import type { PlatformerParams } from '@ai-game-factory/gdl';
+import { generateValidatedPlatformerLevel } from './platformer-level-gen.js';
 
 export interface PlatformRect {
   x: number;
@@ -49,6 +50,9 @@ export interface PlatformerState {
   spikes: PlatformSpike[];
   coins: PlatformCoin[];
   enemies: PlatformEnemy[];
+  checkpointX?: number;
+  checkpointY?: number;
+  checkpointReached?: boolean;
   goalX: number;
   goalY: number;
   finished: boolean;
@@ -192,63 +196,18 @@ export function applyTiledMapToPlatformerState(
 }
 
 export function createPlatformerState(params: PlatformerParams, level = 1, width = 800, height = 450): PlatformerState {
-  const groundY = height - 42;
-  const movingEnabled = params.movingPlatforms !== false;
-  const platforms: PlatformRect[] = [
-    { x: 0, y: groundY, w: width, h: 42 },
-    { x: width * 0.16, y: groundY - 95, w: 130, h: 18 },
-    {
-      x: width * 0.42,
-      y: groundY - 165,
-      w: 140,
-      h: 18,
-      ...(movingEnabled ? { vx: 55 + level * 12, minX: width * 0.3, maxX: width * 0.56 } : {}),
-    },
-    { x: width * 0.68, y: groundY - 110, w: 130, h: 18 },
-    { x: width * 0.82, y: groundY - 210, w: 110, h: 18 },
-  ];
-
-  const spikeCount = params.spikesPerLevel ?? 2;
-  const spikes: PlatformSpike[] = [];
-  for (let i = 0; i < spikeCount; i++) {
-    spikes.push({
-      id: i + 1,
-      x: 210 + i * 150,
-      y: groundY - 8,
-    });
-  }
-
-  const coins: PlatformCoin[] = [];
-  for (let i = 0; i < params.coinsPerLevel; i++) {
-    const plat = platforms[(i % (platforms.length - 1)) + 1]!;
-    coins.push({
-      id: i + 1,
-      x: plat.x + 24 + ((i * 29) % Math.max(24, plat.w - 48)),
-      y: plat.y - 24,
-      collected: false,
-    });
-  }
-
-  const enemies: PlatformEnemy[] = [];
-  for (let i = 0; i < params.enemiesPerLevel; i++) {
-    const minX = 160 + i * 160;
-    const maxX = Math.min(width - 60, minX + 140);
-    enemies.push({
-      id: i + 1,
-      x: (minX + maxX) / 2,
-      y: groundY - 18,
-      vx: (70 + level * 18) * (i % 2 === 0 ? 1 : -1),
-      minX,
-      maxX,
-      alive: true,
-    });
-  }
+  const { level: generated } = generateValidatedPlatformerLevel({
+    params,
+    level,
+    width,
+    height,
+  });
 
   return {
     params,
     level,
-    playerX: 48,
-    playerY: groundY - 24,
+    playerX: generated.playerStartX,
+    playerY: generated.playerStartY,
     vx: 0,
     vy: 0,
     grounded: true,
@@ -256,12 +215,15 @@ export function createPlatformerState(params: PlatformerParams, level = 1, width
     lives: params.lives,
     invulnTimer: 0,
     score: 0,
-    platforms,
-    spikes,
-    coins,
-    enemies,
-    goalX: width * 0.88,
-    goalY: groundY - 245,
+    platforms: generated.platforms,
+    spikes: generated.spikes,
+    coins: generated.coins,
+    enemies: generated.enemies,
+    checkpointX: generated.checkpointX,
+    checkpointY: generated.checkpointY,
+    checkpointReached: false,
+    goalX: generated.goalX,
+    goalY: generated.goalY,
     finished: false,
     won: false,
   };
@@ -316,10 +278,24 @@ export function stepPlatformer(
     }
   }
 
+  if (
+    state.checkpointX !== undefined &&
+    state.checkpointY !== undefined &&
+    !state.checkpointReached &&
+    Math.hypot(state.checkpointX - state.playerX, state.checkpointY - state.playerY) < 34
+  ) {
+    state.checkpointReached = true;
+  }
+
   if (state.playerY > height + 40) {
     state.lives = Math.max(0, state.lives - 1);
-    state.playerX = 48;
-    state.playerY = height - 80;
+    if (state.checkpointReached && state.checkpointX !== undefined && state.checkpointY !== undefined) {
+      state.playerX = state.checkpointX;
+      state.playerY = state.checkpointY - 12;
+    } else {
+      state.playerX = 48;
+      state.playerY = height - 80;
+    }
     state.vy = 0;
     out.hurt = true;
   }
