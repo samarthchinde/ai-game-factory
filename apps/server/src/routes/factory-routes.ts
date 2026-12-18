@@ -327,6 +327,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     const compiled = await compile(spec, {
       outDir,
       versionId: nextVersion.id,
+      assetsDir: path.join(config.dataDir, 'assets'),
       analyticsUrl: `${config.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
     });
     const build = builds.create({
@@ -391,6 +392,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     const compiled = await compile(spec, {
       outDir,
       versionId: version.id,
+      assetsDir: path.join(config.dataDir, 'assets'),
       analyticsUrl: `${config.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
     });
     const build = builds.create({

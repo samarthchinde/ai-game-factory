@@ -1,4 +1,11 @@
-import type { ArtStyle, AssetFormat, AssetManifestEntry, AssetType, MechanicType } from '@ai-game-factory/gdl';
+import type {
+  ArtStyle,
+  AssetFormat,
+  AssetManifestEntry,
+  AssetType,
+  MechanicType,
+  SpriteSheetSpec,
+} from '@ai-game-factory/gdl';
 
 export type AssetAdapterId =
   | 'comfyui'
@@ -36,6 +43,7 @@ export interface AssetRequest {
   };
   width?: number;
   height?: number;
+  tags?: string[];
 }
 
 export interface AssetAdapterOutput {
@@ -50,6 +58,7 @@ export interface AssetAdapterOutput {
   commercialSafe: 'yes' | 'restricted' | 'unknown';
   width?: number;
   height?: number;
+  spriteSheet?: SpriteSheetSpec;
   metadata?: Record<string, unknown>;
 }
 

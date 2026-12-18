@@ -374,6 +374,7 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   // 4. theme (Agent 1: 2D Art & UI Polish Agent + Agent 2: Audio & Animation Agent)
   checkCancelled(cb);
   cb.onStepStart('theme', 1);
+  const dataDir = process.env.DATA_DIR ?? path.dirname(input.buildsDir);
   const [artOut, audioOut] = await Promise.all([
     runArtAndUIPolishAgent({
       jobId: input.jobId,
@@ -385,6 +386,7 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
       animationEnabled: input.options?.animationEnabled ?? true,
       visualPolishEnabled: input.options?.visualPolishEnabled ?? true,
       router,
+      dataDir,
     }),
     runAudioAndAnimationAgent({
       mechanic: plan.mechanic,
@@ -566,9 +568,11 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   checkCancelled(cb);
   cb.onStepStart('compile', 1);
   const buildDir = path.join(input.buildsDir, input.projectId, String(saved.number));
+  const assetsDir = path.resolve(dataDir, 'assets');
   const compiled = await compile(assembledSpec, {
     outDir: buildDir,
     versionId: saved.id,
+    assetsDir,
     analyticsUrl: `${input.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
   });
   const build = cb.saveBuild({
@@ -704,6 +708,7 @@ export async function runRevisePipeline(input: {
   const compiled = await compile(nextSpec, {
     outDir: buildDir,
     versionId: saved.id,
+    assetsDir: path.resolve(process.env.DATA_DIR ?? path.dirname(input.buildsDir), 'assets'),
     analyticsUrl: `${input.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
   });
   const build = cb.saveBuild({

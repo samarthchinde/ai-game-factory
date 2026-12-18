@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type {
   ArtStyle,
   AssetManifestEntry,
@@ -6,6 +7,12 @@ import type {
   WebSafeFontFamily,
 } from '@ai-game-factory/gdl';
 import { buildThemePrompt, type LLMRouter } from '@ai-game-factory/llm';
+import { ComfyUIAdapter } from '../assets/adapters/comfyui-adapter.js';
+import { KenneyCatalogAdapter } from '../assets/adapters/kenney-adapter.js';
+import { PixeloramaCatalogAdapter } from '../assets/adapters/pixelorama-adapter.js';
+import { TiledCatalogAdapter } from '../assets/adapters/tiled-adapter.js';
+import { AssetOrchestrator } from '../assets/asset-orchestrator.js';
+import type { AssetRequest } from '../assets/types.js';
 import { generateGameAssetsWithFallback } from '../providers/flux-provider.js';
 
 export interface ArtUIOutput {
@@ -78,6 +85,20 @@ const STYLE_DEFAULTS: Record<
   },
 };
 
+export function createDefault2DAssetOrchestrator(dataDir?: string): AssetOrchestrator {
+  const resolvedDataDir = dataDir ?? process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+  const orchestrator = new AssetOrchestrator({
+    dataDir: resolvedDataDir,
+    allowSimultaneousGpu: false,
+    includeProceduralFallback: true,
+  });
+  orchestrator.registerAdapter(new PixeloramaCatalogAdapter());
+  orchestrator.registerAdapter(new KenneyCatalogAdapter());
+  orchestrator.registerAdapter(new TiledCatalogAdapter());
+  orchestrator.registerAdapter(new ComfyUIAdapter());
+  return orchestrator;
+}
+
 export async function runArtAndUIPolishAgent(input: {
   jobId: string;
   title: string;
@@ -88,6 +109,8 @@ export async function runArtAndUIPolishAgent(input: {
   animationEnabled: boolean;
   visualPolishEnabled: boolean;
   router: LLMRouter;
+  dataDir?: string;
+  assetOrchestrator?: AssetOrchestrator;
 }): Promise<ArtUIOutput> {
   const stylePreset = STYLE_DEFAULTS[input.artStyle] ?? STYLE_DEFAULTS.casual;
   const themePrompt = buildThemePrompt(
@@ -116,14 +139,126 @@ export async function runArtAndUIPolishAgent(input: {
   });
 
   const palette = themeRes.data.palette;
-  const assetResult = await generateGameAssetsWithFallback({
-    title: input.title,
-    mechanic: input.mechanic,
-    artStyle: input.artStyle,
-    palette,
-    icon: themeRes.data.emoji.icon || '🎮',
-    visualPolishEnabled: input.visualPolishEnabled,
-  });
+  let assets: AssetManifestEntry[] = [];
+
+  if (input.mechanic !== 'prototype3d') {
+    try {
+      const orchestrator = input.assetOrchestrator ?? createDefault2DAssetOrchestrator(input.dataDir);
+      const requests: AssetRequest[] = [
+        {
+          id: 'backdrop',
+          name: `${input.title} Backdrop`,
+          type: 'background',
+          prompt: `${input.themeDirection}, ${input.tone}, ${input.mechanic} game background`,
+          artStyle: input.artStyle,
+          mechanic: input.mechanic,
+          palette,
+          width: 768,
+          height: 512,
+          tags: ['background', input.mechanic, input.artStyle],
+        },
+        {
+          id: 'player',
+          name: `${input.title} Player`,
+          type: 'sprite',
+          prompt: `${input.themeDirection}, ${input.mechanic} hero character sprite`,
+          artStyle: input.artStyle,
+          mechanic: input.mechanic,
+          palette,
+          width: 64,
+          height: 64,
+          tags: ['player', 'hero', 'character', input.mechanic],
+        },
+        {
+          id: 'platform',
+          name: `${input.title} Platform Tile`,
+          type: 'sprite',
+          prompt: `${input.themeDirection}, ground platform tile`,
+          artStyle: input.artStyle,
+          mechanic: input.mechanic,
+          palette,
+          width: 96,
+          height: 32,
+          tags: ['platform', 'tile', 'ground'],
+        },
+        {
+          id: 'collectible',
+          name: `${input.title} Collectible`,
+          type: 'sprite',
+          prompt: `${input.themeDirection}, collectible coin gem item`,
+          artStyle: input.artStyle,
+          mechanic: input.mechanic,
+          palette,
+          width: 48,
+          height: 48,
+          tags: ['collectible', 'coin', 'item'],
+        },
+        {
+          id: 'enemy',
+          name: `${input.title} Enemy`,
+          type: 'sprite',
+          prompt: `${input.themeDirection}, enemy hazard obstacle sprite`,
+          artStyle: input.artStyle,
+          mechanic: input.mechanic,
+          palette,
+          width: 64,
+          height: 64,
+          tags: ['enemy', 'obstacle', 'hazard'],
+        },
+        {
+          id: 'prop',
+          name: `${input.title} Prop`,
+          type: 'sprite',
+          prompt: `${input.themeDirection}, environmental prop decoration`,
+          artStyle: input.artStyle,
+          mechanic: input.mechanic,
+          palette,
+          width: 48,
+          height: 48,
+          tags: ['prop', 'decoration'],
+        },
+      ];
+
+      for (const req of requests) {
+        const resolved = await orchestrator.resolveAsset(req, ['pixelorama', 'kenney', 'comfyui', 'procedural']);
+        assets.push(resolved.entry);
+      }
+
+      if (input.mechanic === 'platformer') {
+        try {
+          const tilemapResolved = await orchestrator.resolveAsset(
+            {
+              id: 'level_tilemap',
+              name: `${input.title} Level Tilemap`,
+              type: 'tilemap',
+              prompt: `${input.themeDirection} platformer level`,
+              artStyle: input.artStyle,
+              mechanic: input.mechanic,
+              palette,
+            },
+            ['tiled'],
+          );
+          assets.push(tilemapResolved.entry);
+        } catch {
+          // Optional: only attached when a matching .tmj map is present
+        }
+      }
+    } catch {
+      assets = [];
+    }
+  }
+
+  if (assets.length === 0) {
+    const assetResult = await generateGameAssetsWithFallback({
+      title: input.title,
+      mechanic: input.mechanic,
+      artStyle: input.artStyle,
+      palette,
+      icon: themeRes.data.emoji.icon || '🎮',
+      visualPolishEnabled: input.visualPolishEnabled,
+    });
+    assets = assetResult.assets;
+  }
 
   return {
     palette,
@@ -135,7 +270,7 @@ export async function runArtAndUIPolishAgent(input: {
       enabled: input.animationEnabled,
       intensity: input.animationEnabled ? (input.artStyle === 'minimalist' ? 'subtle' : 'juicy') : 'subtle',
     },
-    assets: assetResult.assets,
+    assets,
     attempts: themeRes.attempts,
   };
 }

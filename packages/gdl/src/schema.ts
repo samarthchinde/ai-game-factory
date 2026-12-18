@@ -202,6 +202,20 @@ export const gdlJsonSchema = {
               frameWidth: { type: 'integer', minimum: 1 },
               frameHeight: { type: 'integer', minimum: 1 },
               frameCount: { type: 'integer', minimum: 1 },
+              animations: {
+                type: 'object',
+                additionalProperties: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['start', 'end', 'frameRate'],
+                  properties: {
+                    start: { type: 'integer', minimum: 0 },
+                    end: { type: 'integer', minimum: 0 },
+                    frameRate: { type: 'number', minimum: 1 },
+                    repeat: { type: 'integer' },
+                  },
+                },
+              },
             },
           },
           provider: { type: 'string', minLength: 1 },

@@ -1,4 +1,8 @@
 export const AGENTS_PACKAGE_NAME = '@ai-game-factory/agents';
+export * from './assets/adapters/comfyui-adapter.js';
+export * from './assets/adapters/kenney-adapter.js';
+export * from './assets/adapters/pixelorama-adapter.js';
+export * from './assets/adapters/tiled-adapter.js';
 export * from './assets/asset-orchestrator.js';
 export * from './assets/asset-storage.js';
 export * from './assets/gpu-scheduler.js';

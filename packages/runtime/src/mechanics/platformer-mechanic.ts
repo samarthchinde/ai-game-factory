@@ -29,6 +29,24 @@ export function createPlatformerMechanic(): MechanicInstance {
       state = createPlatformerState(spec.mechanic.params, 1, width, height);
 
       gfx = scene.add.graphics().setDepth(5);
+      const hasPlayerTex = scene.textures.exists('gf_asset_player');
+      const hasCoinTex = scene.textures.exists('gf_asset_collectible');
+      const hasEnemyTex = scene.textures.exists('gf_asset_enemy');
+
+      const playerSprite = hasPlayerTex
+        ? scene.add.sprite(state.playerX, state.playerY, 'gf_asset_player').setDisplaySize(30, 36).setDepth(7)
+        : null;
+      if (playerSprite && scene.anims.exists('player_idle')) {
+        playerSprite.play('player_idle');
+      }
+
+      const coinSprites = hasCoinTex
+        ? state.coins.map((c) => scene.add.image(c.x, c.y, 'gf_asset_collectible').setDisplaySize(20, 20).setDepth(6))
+        : [];
+      const enemySprites = hasEnemyTex
+        ? state.enemies.map((e) => scene.add.image(e.x, e.y, 'gf_asset_enemy').setDisplaySize(28, 28).setDepth(6))
+        : [];
+
       scene.add.rectangle(width / 2, 24, width - 20, 38, 0x020617, 0.84).setStrokeStyle(1.5, hexToInt(spec.theme.palette.primary)).setDepth(20);
       hudText = scene.add.text(20, 15, '', { fontFamily: spec.theme.fontFamily, fontSize: '14px', fontStyle: 'bold', color: '#f8fafc' }).setDepth(21);
 
@@ -93,22 +111,44 @@ export function createPlatformerMechanic(): MechanicInstance {
         gfx.lineStyle(3, 0xffffff, 0.8);
         gfx.strokeCircle(state.goalX, state.goalY, 20);
         // Coins
-        for (const c of state.coins) {
-          if (c.collected) continue;
-          gfx.fillStyle(accCol, 1);
-          gfx.fillCircle(c.x, c.y, 9);
+        for (let i = 0; i < state.coins.length; i++) {
+          const c = state.coins[i]!;
+          const cs = coinSprites[i];
+          if (cs) {
+            cs.setVisible(!c.collected);
+            cs.setPosition(c.x, c.y);
+          } else if (!c.collected) {
+            gfx.fillStyle(accCol, 1);
+            gfx.fillCircle(c.x, c.y, 9);
+          }
         }
         // Enemies
-        for (const e of state.enemies) {
-          if (!e.alive) continue;
-          gfx.fillStyle(eCol, 1);
-          gfx.fillRoundedRect(e.x - 14, e.y - 14, 28, 28, 6);
-          gfx.fillStyle(0xfef08a, 1);
-          gfx.fillRect(e.x - 8, e.y - 6, 5, 5);
-          gfx.fillRect(e.x + 3, e.y - 6, 5, 5);
+        for (let i = 0; i < state.enemies.length; i++) {
+          const e = state.enemies[i]!;
+          const es = enemySprites[i];
+          if (es) {
+            es.setVisible(e.alive);
+            es.setPosition(e.x, e.y);
+          } else if (e.alive) {
+            gfx.fillStyle(eCol, 1);
+            gfx.fillRoundedRect(e.x - 14, e.y - 14, 28, 28, 6);
+            gfx.fillStyle(0xfef08a, 1);
+            gfx.fillRect(e.x - 8, e.y - 6, 5, 5);
+            gfx.fillRect(e.x + 3, e.y - 6, 5, 5);
+          }
         }
         // Player character (robot/hero)
-        if (state.invulnTimer <= 0 || Math.floor(state.invulnTimer * 14) % 2 === 0) {
+        const playerVisible = state.invulnTimer <= 0 || Math.floor(state.invulnTimer * 14) % 2 === 0;
+        if (playerSprite) {
+          playerSprite.setVisible(playerVisible);
+          playerSprite.setPosition(state.playerX, state.playerY);
+          playerSprite.setFlipX(state.facing < 0);
+          if (move !== 0 && scene.anims.exists('player_run')) {
+            if (playerSprite.anims.currentAnim?.key !== 'player_run') playerSprite.play('player_run');
+          } else if (move === 0 && scene.anims.exists('player_idle')) {
+            if (playerSprite.anims.currentAnim?.key !== 'player_idle') playerSprite.play('player_idle');
+          }
+        } else if (playerVisible) {
           gfx.fillStyle(pCol, 1);
           gfx.fillRoundedRect(state.playerX - 13, state.playerY - 18, 26, 34, 6);
           gfx.fillStyle(0x0f172a, 1);

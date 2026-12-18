@@ -117,6 +117,7 @@ export class AssetOrchestrator {
           format: output.format,
           ...(output.width ? { width: output.width } : {}),
           ...(output.height ? { height: output.height } : {}),
+          ...(output.spriteSheet ? { spriteSheet: output.spriteSheet } : {}),
           status: isFallback ? 'fallback' : 'ready',
           provider: output.provider,
           modelId: output.modelId,

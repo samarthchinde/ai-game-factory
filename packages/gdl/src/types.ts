@@ -39,6 +39,20 @@ export type AssetFormat =
   | 'hdr'
   | 'exr';
 
+export interface SpriteAnimationDef {
+  start: number;
+  end: number;
+  frameRate: number;
+  repeat?: number;
+}
+
+export interface SpriteSheetSpec {
+  frameWidth: number;
+  frameHeight: number;
+  frameCount: number;
+  animations?: Record<string, SpriteAnimationDef>;
+}
+
 export interface AssetManifestEntry {
   id: string;
   name: string;
@@ -51,11 +65,7 @@ export interface AssetManifestEntry {
   width?: number;
   height?: number;
   status?: 'ready' | 'fallback' | 'failed';
-  spriteSheet?: {
-    frameWidth: number;
-    frameHeight: number;
-    frameCount: number;
-  };
+  spriteSheet?: SpriteSheetSpec;
   provider: string;
   modelId: string;
   modelVersion?: string;
