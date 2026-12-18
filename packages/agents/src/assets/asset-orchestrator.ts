@@ -110,7 +110,7 @@ export class AssetOrchestrator {
         const entry: AssetManifestEntry = {
           id: req.id,
           name: req.name,
-          type: req.type,
+          type: output.spriteSheet ? 'spritesheet' : req.type,
           path: relPath,
           storageKey: stored.storageKey,
           sha256: stored.sha256,

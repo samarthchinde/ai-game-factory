@@ -55,6 +55,142 @@ export interface PlatformerState {
   won: boolean;
 }
 
+export interface TiledRenderTile {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  gid: number;
+  collision: boolean;
+  layerName: string;
+}
+
+function isTiledCollisionLayer(layer: Record<string, unknown>): boolean {
+  const name = String(layer.name ?? '').toLowerCase();
+  if (
+    name.includes('collision') ||
+    name.includes('solid') ||
+    name.includes('ground') ||
+    name.includes('platform')
+  ) {
+    return true;
+  }
+  const props = Array.isArray(layer.properties) ? layer.properties : [];
+  return props.some((p) => {
+    if (!p || typeof p !== 'object') return false;
+    const rec = p as Record<string, unknown>;
+    return (rec.name === 'collision' || rec.name === 'collides' || rec.name === 'solid') && rec.value === true;
+  });
+}
+
+export function applyTiledMapToPlatformerState(
+  state: PlatformerState,
+  tmjData: Record<string, unknown>,
+  canvasWidth: number,
+  canvasHeight: number,
+): { applied: boolean; tiles: TiledRenderTile[] } {
+  const mapW = Number(tmjData.width ?? 0);
+  const mapH = Number(tmjData.height ?? 0);
+  const tileW = Number(tmjData.tilewidth ?? 0);
+  const tileH = Number(tmjData.tileheight ?? 0);
+  const layers = Array.isArray(tmjData.layers) ? tmjData.layers : [];
+  if (mapW <= 0 || mapH <= 0 || tileW <= 0 || tileH <= 0 || layers.length === 0) {
+    return { applied: false, tiles: [] };
+  }
+
+  const scaleX = canvasWidth / (mapW * tileW);
+  const scaleY = canvasHeight / (mapH * tileH);
+  const outW = tileW * scaleX;
+  const outH = tileH * scaleY;
+
+  const tiles: TiledRenderTile[] = [];
+  const tiledPlatforms: PlatformRect[] = [];
+  const tiledCoins: PlatformCoin[] = [];
+  const tiledEnemies: PlatformEnemy[] = [];
+  const tiledSpikes: PlatformSpike[] = [];
+
+  for (const rawLayer of layers) {
+    if (!rawLayer || typeof rawLayer !== 'object') continue;
+    const layer = rawLayer as Record<string, unknown>;
+    const layerName = String(layer.name ?? 'layer');
+    const type = String(layer.type ?? '');
+    const collision = isTiledCollisionLayer(layer);
+
+    if (type === 'tilelayer' && Array.isArray(layer.data)) {
+      const data = layer.data as unknown[];
+      for (let row = 0; row < mapH; row++) {
+        let runStartCol = -1;
+        for (let col = 0; col <= mapW; col++) {
+          const gid = col < mapW ? Number(data[row * mapW + col] ?? 0) : 0;
+          if (gid > 0) {
+            tiles.push({
+              x: col * outW,
+              y: row * outH,
+              w: outW,
+              h: outH,
+              gid,
+              collision,
+              layerName,
+            });
+            if (collision && runStartCol === -1) {
+              runStartCol = col;
+            }
+          } else if (collision && runStartCol !== -1) {
+            tiledPlatforms.push({
+              x: runStartCol * outW,
+              y: row * outH,
+              w: (col - runStartCol) * outW,
+              h: outH,
+            });
+            runStartCol = -1;
+          }
+        }
+      }
+    } else if (type === 'objectgroup' && Array.isArray(layer.objects)) {
+      for (const rawObj of layer.objects) {
+        if (!rawObj || typeof rawObj !== 'object') continue;
+        const obj = rawObj as Record<string, unknown>;
+        const name = String(obj.name ?? obj.type ?? '').toLowerCase();
+        const ox = Number(obj.x ?? 0) * scaleX;
+        const oy = Number(obj.y ?? 0) * scaleY;
+        const ow = Number(obj.width ?? 0) * scaleX;
+        const oh = Number(obj.height ?? 0) * scaleY;
+
+        if (name.includes('player') || name.includes('spawn')) {
+          state.playerX = ox;
+          state.playerY = oy;
+        } else if (name.includes('goal') || name.includes('exit') || name.includes('portal')) {
+          state.goalX = ox;
+          state.goalY = oy;
+        } else if (name.includes('coin') || name.includes('collectible')) {
+          tiledCoins.push({ id: tiledCoins.length + 1, x: ox, y: oy, collected: false });
+        } else if (name.includes('enemy')) {
+          tiledEnemies.push({
+            id: tiledEnemies.length + 1,
+            x: ox,
+            y: oy,
+            vx: 65 + state.level * 12,
+            minX: Math.max(20, ox - 70),
+            maxX: Math.min(canvasWidth - 20, ox + 70),
+            alive: true,
+          });
+        } else if (name.includes('spike') || name.includes('hazard')) {
+          tiledSpikes.push({ id: tiledSpikes.length + 1, x: ox, y: oy });
+        } else if (collision && ow > 0 && oh > 0) {
+          tiledPlatforms.push({ x: ox, y: oy, w: ow, h: oh });
+        }
+      }
+    }
+  }
+
+  if (tiledPlatforms.length > 0) state.platforms = tiledPlatforms;
+  if (tiledCoins.length > 0) state.coins = tiledCoins;
+  if (tiledEnemies.length > 0) state.enemies = tiledEnemies;
+  if (tiledSpikes.length > 0) state.spikes = tiledSpikes;
+
+  return { applied: tiles.length > 0 || tiledPlatforms.length > 0, tiles };
+}
+
 export function createPlatformerState(params: PlatformerParams, level = 1, width = 800, height = 450): PlatformerState {
   const groundY = height - 42;
   const movingEnabled = params.movingPlatforms !== false;

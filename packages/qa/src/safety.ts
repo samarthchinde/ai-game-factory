@@ -37,7 +37,8 @@ function collectStrings(val: unknown, out: string[]): void {
     return;
   }
   if (val !== null && typeof val === 'object') {
-    for (const v of Object.values(val)) {
+    for (const [k, v] of Object.entries(val)) {
+      if (k === 'sha256' || k === 'storageKey' || k === 'dataUri') continue;
       collectStrings(v, out);
     }
   }

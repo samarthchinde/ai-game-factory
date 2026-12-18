@@ -47,7 +47,7 @@ export function renderStyledBackground(scene: Phaser.Scene, spec: GdlSpec): void
   const style = spec.theme.backgroundStyle ?? 'gradient';
 
   if (scene.textures.exists('gf_asset_backdrop')) {
-    scene.add.image(width / 2, height / 2, 'gf_asset_backdrop').setDisplaySize(width, height).setAlpha(0.36).setDepth(-11);
+    scene.add.image(width / 2, height / 2, 'gf_asset_backdrop').setDisplaySize(width, height).setAlpha(0.68).setDepth(-11);
   }
 
   // Soft layered gradient bands + radial spotlight

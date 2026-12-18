@@ -1,6 +1,11 @@
 import type { PlatformerSpec } from '@ai-game-factory/gdl';
 import Phaser from 'phaser';
-import { createPlatformerState, stepPlatformer, type PlatformerState } from '../core/platformer-logic.js';
+import {
+  applyTiledMapToPlatformerState,
+  createPlatformerState,
+  stepPlatformer,
+  type PlatformerState,
+} from '../core/platformer-logic.js';
 import { hexToInt, shakeScreen } from '../core/visuals.js';
 import type { MechanicContext, MechanicInstance } from './types.js';
 
@@ -28,10 +33,46 @@ export function createPlatformerMechanic(): MechanicInstance {
       const { width, height } = scene.scale;
       state = createPlatformerState(spec.mechanic.params, 1, width, height);
 
+      const tmjCache = scene.cache.tilemap.exists('gf_asset_level_tilemap')
+        ? (scene.cache.tilemap.get('gf_asset_level_tilemap') as { data?: Record<string, unknown> } | undefined)
+        : undefined;
+      const tiledResult = tmjCache?.data
+        ? applyTiledMapToPlatformerState(state, tmjCache.data, width, height)
+        : { applied: false, tiles: [] };
+
       gfx = scene.add.graphics().setDepth(5);
       const hasPlayerTex = scene.textures.exists('gf_asset_player');
       const hasCoinTex = scene.textures.exists('gf_asset_collectible');
       const hasEnemyTex = scene.textures.exists('gf_asset_enemy');
+      const hasPlatformTex = scene.textures.exists('gf_asset_platform');
+      const hasPropTex = scene.textures.exists('gf_asset_prop');
+
+      // Render non-collision Tiled decorative tiles + environmental props
+      if (tiledResult.applied) {
+        for (const t of tiledResult.tiles) {
+          if (t.collision) continue;
+          const propSize = Math.max(24, Math.min(t.w, t.h));
+          if (hasPropTex) {
+            scene.add.image(t.x + t.w / 2, t.y + t.h / 2, 'gf_asset_prop').setDisplaySize(propSize, propSize).setAlpha(0.9).setDepth(3);
+          } else {
+            scene.add.rectangle(t.x + t.w / 2, t.y + t.h / 2, propSize, propSize, hexToInt(spec.theme.palette.accent), 0.25).setDepth(3);
+          }
+        }
+      } else if (hasPropTex) {
+        const groundY = height - 42;
+        const propXs = [width * 0.12, width * 0.52, width * 0.88];
+        for (const px of propXs) {
+          scene.add.image(px, groundY - 22, 'gf_asset_prop').setDisplaySize(44, 44).setAlpha(0.9).setDepth(4);
+        }
+      }
+
+      const platformTileSprites: Phaser.GameObjects.TileSprite[] = hasPlatformTex
+        ? state.platforms.map((p) =>
+            scene.add
+              .tileSprite(p.x + p.w / 2, p.y + p.h / 2, p.w, p.h, 'gf_asset_platform')
+              .setDepth(5),
+          )
+        : [];
 
       const playerSprite = hasPlayerTex
         ? scene.add.sprite(state.playerX, state.playerY, 'gf_asset_player').setDisplaySize(30, 36).setDepth(7)
@@ -94,11 +135,18 @@ export function createPlatformerMechanic(): MechanicInstance {
 
         gfx.clear();
         // Platforms
-        for (const p of state.platforms) {
-          gfx.fillStyle(platCol, 1);
-          gfx.fillRoundedRect(p.x, p.y, p.w, p.h, 5);
-          gfx.fillStyle(p.vx ? 0xfacc15 : pCol, 0.45);
-          gfx.fillRect(p.x, p.y, p.w, 4);
+        for (let i = 0; i < state.platforms.length; i++) {
+          const p = state.platforms[i]!;
+          const pt = platformTileSprites[i];
+          if (pt) {
+            pt.setPosition(p.x + p.w / 2, p.y + p.h / 2);
+            pt.setSize(p.w, p.h);
+          } else {
+            gfx.fillStyle(platCol, 1);
+            gfx.fillRoundedRect(p.x, p.y, p.w, p.h, 5);
+            gfx.fillStyle(p.vx ? 0xfacc15 : pCol, 0.45);
+            gfx.fillRect(p.x, p.y, p.w, 4);
+          }
         }
         // Spikes
         for (const s of state.spikes) {

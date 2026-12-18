@@ -12,7 +12,7 @@ export class BootScene extends Phaser.Scene {
     for (const asset of assets) {
       if (!asset.path) continue;
       const key = `gf_asset_${asset.id}`;
-      if (asset.type === 'spritesheet' && asset.spriteSheet) {
+      if (asset.spriteSheet) {
         this.load.spritesheet(key, asset.path, {
           frameWidth: asset.spriteSheet.frameWidth,
           frameHeight: asset.spriteSheet.frameHeight,
@@ -28,7 +28,7 @@ export class BootScene extends Phaser.Scene {
   create(): void {
     const session = this.registry.get('session') as RuntimeSession;
     for (const asset of session.spec.assets ?? []) {
-      if (asset.type !== 'spritesheet' || !asset.spriteSheet?.animations) continue;
+      if (!asset.spriteSheet?.animations) continue;
       const key = `gf_asset_${asset.id}`;
       if (!this.textures.exists(key)) continue;
       for (const [animName, def] of Object.entries(asset.spriteSheet.animations)) {

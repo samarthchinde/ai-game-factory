@@ -58,10 +58,15 @@ export class MenuScene extends Phaser.Scene {
       .setAlpha(0.9)
       .setDepth(2);
 
-    // Hero SVG sprite if available, else emoji icon with idle float animation
-    const heroTexKey = 'gf_asset_hero-sprite';
+    // Hero sprite if available, else emoji icon with idle float animation
+    const heroTexKey = this.textures.exists('gf_asset_player')
+      ? 'gf_asset_player'
+      : 'gf_asset_hero-sprite';
     if (this.textures.exists(heroTexKey)) {
-      const heroSprite = this.add.image(width / 2, 122, heroTexKey).setDisplaySize(68, 68).setDepth(2);
+      const heroSprite = this.add.sprite(width / 2, 122, heroTexKey).setDisplaySize(68, 68).setDepth(2);
+      if (heroTexKey === 'gf_asset_player' && this.anims.exists('player_idle')) {
+        heroSprite.play('player_idle');
+      }
       addIdleFloatTween(this, heroSprite, spec.theme.animations?.enabled !== false);
     } else {
       const iconObj = this.add
@@ -78,7 +83,7 @@ export class MenuScene extends Phaser.Scene {
         fontFamily: font,
         fontSize: '24px',
         fontStyle: 'bold',
-        color: palette.text,
+        color: '#f8fafc',
         align: 'center',
         wordWrap: { width: cardW - 32 },
       })
@@ -91,12 +96,12 @@ export class MenuScene extends Phaser.Scene {
       .text(width / 2, 246, desc, {
         fontFamily: font,
         fontSize: '14px',
-        color: palette.text,
+        color: '#cbd5e1',
         align: 'center',
         wordWrap: { width: cardW - 40 },
       })
       .setOrigin(0.5)
-      .setAlpha(0.85)
+      .setAlpha(0.95)
       .setDepth(2);
 
     // Best score if any
@@ -143,7 +148,7 @@ export class MenuScene extends Phaser.Scene {
     const soundBtn = drawBeveledButton(this, width / 2, compact ? 414 : 436, 200, 48, soundLabel(), {
       fill: 0x1e293b,
       border: 0x64748b,
-      textColor: palette.text,
+      textColor: '#f8fafc',
       fontFamily: font,
       fontSize: '14px',
       onClick: () => {
