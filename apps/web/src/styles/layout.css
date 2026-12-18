@@ -405,7 +405,9 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: min(380px, calc(100vw - 24px));
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -413,6 +415,16 @@
   padding: 16px;
   z-index: var(--z-popover);
   animation: fadeSlideIn var(--dur-fast) var(--ease-out);
+}
+
+.secret-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.secret-input-row .studio-input {
+  flex: 1;
 }
 
 .model-kv-grid {

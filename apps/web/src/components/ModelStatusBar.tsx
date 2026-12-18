@@ -10,8 +10,9 @@ import {
 } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchDoctor, type DoctorResponse } from '../api.js';
+import { LlmConnectionForm } from './LlmConnectionForm.js';
 import { Button, CopyButton } from './ui/Button.js';
-import { CpuIcon, RefreshIcon } from './ui/icons.js';
+import { CpuIcon, RefreshIcon, SettingsIcon } from './ui/icons.js';
 
 export type ModelCheckState =
   | { status: 'checking'; info: DoctorResponse | null; error: string | null }
@@ -21,6 +22,7 @@ export type ModelCheckState =
 interface ModelStatusContextValue {
   state: ModelCheckState;
   refresh: () => Promise<void>;
+  applyDoctor: (doc: DoctorResponse) => void;
 }
 
 const ModelStatusContext = createContext<ModelStatusContextValue | null>(null);
@@ -32,6 +34,23 @@ function useModelStatusInternal(): ModelStatusContextValue {
     error: null,
   });
 
+  const applyDoctor = useCallback((doc: DoctorResponse) => {
+    if (doc.llmReachable) {
+      setState({
+        status: 'connected',
+        info: doc,
+        lastOkAt: doc.checkedAt || new Date().toISOString(),
+      });
+    } else {
+      setState((prev) => ({
+        status: 'disconnected',
+        info: doc,
+        reason: doc.llmError || 'Unable to reach the local LLM endpoint.',
+        lastOkAt: prev.status === 'connected' ? prev.lastOkAt : null,
+      }));
+    }
+  }, []);
+
   const refresh = useCallback(async () => {
     setState((prev) => ({
       status: 'checking',
@@ -40,20 +59,7 @@ function useModelStatusInternal(): ModelStatusContextValue {
     }));
     try {
       const doc = await fetchDoctor();
-      if (doc.llmReachable) {
-        setState({
-          status: 'connected',
-          info: doc,
-          lastOkAt: doc.checkedAt || new Date().toISOString(),
-        });
-      } else {
-        setState((prev) => ({
-          status: 'disconnected',
-          info: doc,
-          reason: doc.llmError || 'Unable to reach the local LLM endpoint.',
-          lastOkAt: prev.status === 'connected' ? prev.lastOkAt : null,
-        }));
-      }
+      applyDoctor(doc);
     } catch (err) {
       setState((prev) => ({
         status: 'disconnected',
@@ -62,7 +68,7 @@ function useModelStatusInternal(): ModelStatusContextValue {
         lastOkAt: prev.status === 'connected' ? prev.lastOkAt : null,
       }));
     }
-  }, []);
+  }, [applyDoctor]);
 
   useEffect(() => {
     void refresh();
@@ -70,7 +76,7 @@ function useModelStatusInternal(): ModelStatusContextValue {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  return useMemo(() => ({ state, refresh }), [state, refresh]);
+  return useMemo(() => ({ state, refresh, applyDoctor }), [state, refresh, applyDoctor]);
 }
 
 export function ModelStatusProvider({ children }: { children: ReactNode }) {
@@ -89,9 +95,10 @@ export function useModelStatus(): ModelStatusContextValue {
 export function ModelStatusBar() {
   const ctx = useContext(ModelStatusContext);
   const fallback = useModelStatusInternal();
-  const { state, refresh } = ctx ?? fallback;
+  const { state, refresh, applyDoctor } = ctx ?? fallback;
 
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -126,7 +133,15 @@ export function ModelStatusBar() {
       <button
         type="button"
         className={`model-pill-btn state-${state.status}`}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen((v) => {
+            const next = !v;
+            if (next && state.status === 'disconnected') {
+              setEditing(true);
+            }
+            return next;
+          });
+        }}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label="Model connectivity status"
@@ -138,15 +153,28 @@ export function ModelStatusBar() {
       </button>
 
       {open && (
-        <div className="model-popover" role="dialog" aria-label="Model connection details">
+        <div className="model-popover stack-sm" role="dialog" aria-label="Model connection details">
           <div className="row-between">
             <strong className="small-text">Local AI Model Status</strong>
-            <span className={`badge ${state.status === 'connected' ? 'tone-ok' : state.status === 'disconnected' ? 'tone-warn' : ''}`}>
-              Status: {state.status === 'connected' ? 'Connected' : state.status === 'checking' ? 'Checking...' : 'Disconnected'}
+            <span
+              className={`badge ${
+                state.status === 'connected'
+                  ? 'tone-ok'
+                  : state.status === 'disconnected'
+                    ? 'tone-warn'
+                    : ''
+              }`}
+            >
+              Status:{' '}
+              {state.status === 'connected'
+                ? 'Connected'
+                : state.status === 'checking'
+                  ? 'Checking...'
+                  : 'Disconnected'}
             </span>
           </div>
 
-          <dl className="model-kv-grid">
+          <dl className="model-kv-grid" style={{ margin: 0 }}>
             <dt className="model-kv-key">Provider</dt>
             <dd className="model-kv-val">{info?.providerLabel ?? 'Checking...'}</dd>
             <dt className="model-kv-key">Model</dt>
@@ -158,41 +186,92 @@ export function ModelStatusBar() {
               <code>{info?.endpoint ?? '...'}</code>
               {info?.endpoint && <CopyButton text={info.endpoint} label="Copy" />}
             </dd>
+            <dt className="model-kv-key">API Key</dt>
+            <dd className="model-kv-val">
+              {info?.provider === 'mock'
+                ? 'Not required (Mock)'
+                : info?.hasMainKey
+                  ? 'Configured (hidden)'
+                  : 'Not set'}
+            </dd>
             {state.status === 'connected' && (
               <>
                 <dt className="model-kv-key">Last check</dt>
-                <dd className="model-kv-val muted">{new Date(state.lastOkAt).toLocaleTimeString()}</dd>
+                <dd className="model-kv-val muted">
+                  {new Date(state.lastOkAt).toLocaleTimeString()}
+                </dd>
               </>
             )}
           </dl>
 
           {state.status === 'disconnected' && (
-            <div className="model-fix-box">
+            <div className="model-fix-box" style={{ marginBottom: 0 }}>
               <strong className="text-warn" style={{ display: 'block', marginBottom: 4 }}>
                 {state.reason}
               </strong>
               <span>
-                Templates work offline without an LLM. To enable prompt generation, update{' '}
-                <code>LLM_MAIN_KEY</code> / <code>LLM_MAIN_URL</code> in <code>.env</code> or set{' '}
-                <code>LLM_PROVIDER=mock</code> and restart the server.
+                Enter your local endpoint &amp; API key below (or switch to Mock mode) to connect
+                immediately — no server restart required.
               </span>
             </div>
           )}
 
-          <div className="row-between">
-            <Link to="/settings" className="chip-btn" onClick={() => setOpen(false)}>
-              Diagnostics
-            </Link>
-            <Button
-              size="sm"
-              variant="secondary"
-              leftIcon={<RefreshIcon size={13} />}
-              loading={state.status === 'checking'}
-              onClick={() => void refresh()}
-            >
-              Refresh
-            </Button>
-          </div>
+          {editing ? (
+            <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12 }}>
+              <LlmConnectionForm
+                doctor={info}
+                compact
+                onSaved={(updated) => {
+                  applyDoctor(updated);
+                  if (updated.llmReachable) {
+                    setEditing(false);
+                  }
+                }}
+              />
+            </div>
+          ) : (
+            <div className="row-between">
+              <div className="row-wrap">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<SettingsIcon size={13} />}
+                  onClick={() => setEditing(true)}
+                >
+                  Configure Key
+                </Button>
+                <Link to="/settings" className="chip-btn" onClick={() => setOpen(false)}>
+                  Diagnostics
+                </Link>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<RefreshIcon size={13} />}
+                loading={state.status === 'checking'}
+                onClick={() => void refresh()}
+              >
+                Refresh
+              </Button>
+            </div>
+          )}
+
+          {editing && (
+            <div className="row-between" style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
+              <Link to="/settings" className="chip-btn" onClick={() => setOpen(false)}>
+                Full Settings
+              </Link>
+              <Button
+                size="sm"
+                variant="ghost"
+                loading={state.status === 'checking'}
+                leftIcon={<RefreshIcon size={13} />}
+                onClick={() => void refresh()}
+              >
+                Refresh
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>

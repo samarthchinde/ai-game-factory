@@ -107,6 +107,11 @@ export interface DoctorResponse {
   provider: string;
   providerLabel: string;
   endpoint: string;
+  mainUrl?: string;
+  reviewUrl?: string;
+  hasMainKey?: boolean;
+  hasReviewKey?: boolean;
+  overrideActive?: boolean;
   mainModel: string;
   reviewModel: string;
   reviewerIndependent: boolean;
@@ -125,6 +130,36 @@ export interface DoctorResponse {
     hardwareNote: string;
     fallbackActive: boolean;
     error?: string;
+  };
+}
+
+export interface LlmTestPayload {
+  provider: 'openai' | 'mock';
+  baseUrl?: string;
+  model: string;
+  apiKey?: string;
+  useSavedKey?: boolean;
+}
+
+export interface LlmTestResponse {
+  reachable: boolean;
+  availableModels: string[];
+  error: string | null;
+  latencyMs: number;
+}
+
+export interface LlmUpdatePayload {
+  provider: 'openai' | 'mock';
+  baseUrl?: string;
+  model: string;
+  apiKey?: string;
+  keepExistingKey?: boolean;
+  review?: {
+    enabled: boolean;
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string;
+    keepExistingKey?: boolean;
   };
 }
 
@@ -296,6 +331,26 @@ export async function rebuildVersion(
 
 export async function fetchDoctor(): Promise<DoctorResponse> {
   return apiRequest<DoctorResponse>('/api/doctor');
+}
+
+export async function testLlmConnection(payload: LlmTestPayload): Promise<LlmTestResponse> {
+  return apiRequest<LlmTestResponse>('/api/settings/llm/test', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function saveLlmSettings(payload: LlmUpdatePayload): Promise<DoctorResponse> {
+  return apiRequest<DoctorResponse>('/api/settings/llm', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function resetLlmSettings(): Promise<DoctorResponse> {
+  return apiRequest<DoctorResponse>('/api/settings/llm', {
+    method: 'DELETE',
+  });
 }
 
 export interface ExportTargetInfo {

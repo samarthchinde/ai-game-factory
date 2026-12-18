@@ -296,6 +296,80 @@ describe('apps/web UI', () => {
     });
   });
 
+  it('allows manually entering a local API key in ModelStatusBar and connecting immediately', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/doctor')) {
+        return new Response(
+          JSON.stringify({
+            provider: 'openai',
+            providerLabel: 'Unsloth',
+            endpoint: 'localhost:8888/v1',
+            mainUrl: 'http://localhost:8888/v1',
+            hasMainKey: false,
+            mainModel: 'unsloth/Qwen3.5-4B-GGUF',
+            reviewModel: 'unsloth/Qwen3.5-4B-GGUF',
+            reviewerIndependent: false,
+            llmReachable: false,
+            availableModels: [],
+            llmError: '401 Unauthorized',
+            checkedAt: '2026-12-18T05:00:00Z',
+            playwrightInstalled: false,
+            qaBrowser: 'off',
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/settings/llm') && init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body)) as { apiKey?: string; baseUrl?: string };
+        expect(body.apiKey).toBe('sk-unsloth-my-local-key');
+        expect(body.baseUrl).toBe('http://localhost:8888/v1');
+        return new Response(
+          JSON.stringify({
+            provider: 'openai',
+            providerLabel: 'Unsloth',
+            endpoint: 'localhost:8888/v1',
+            mainUrl: 'http://localhost:8888/v1',
+            hasMainKey: true,
+            overrideActive: true,
+            mainModel: 'unsloth/Qwen3.5-4B-GGUF',
+            reviewModel: 'unsloth/Qwen3.5-4B-GGUF',
+            reviewerIndependent: false,
+            llmReachable: true,
+            availableModels: ['unsloth/Qwen3.5-4B-GGUF'],
+            llmError: null,
+            checkedAt: '2026-12-18T05:01:00Z',
+            playwrightInstalled: false,
+            qaBrowser: 'off',
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <MemoryRouter>
+        <ModelStatusBar />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Offline/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Model connectivity status' }));
+
+    const keyInput = await screen.findByLabelText(/Local API Key/i);
+    fireEvent.change(keyInput, { target: { value: 'sk-unsloth-my-local-key' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save & Connect/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Status: Connected')).toBeInTheDocument();
+    });
+  });
+
   it('renders all 12 stages in PipelineMonitor with failed state', () => {
     render(
       <MemoryRouter>

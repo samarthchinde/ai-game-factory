@@ -7,6 +7,8 @@ import {
   type DoctorResponse,
   type HealthResponse,
 } from '../api.js';
+import { LlmConnectionForm } from '../components/LlmConnectionForm.js';
+import { useModelStatus } from '../components/ModelStatusBar.js';
 import { SettingsSection } from '../components/SettingsSection.js';
 import { Button, CopyButton } from '../components/ui/Button.js';
 import {
@@ -69,8 +71,14 @@ export function SettingsPage({
 }: SettingsPageProps) {
   useDocumentTitle('Settings & Diagnostics');
   const { notify } = useToast();
+  let applyGlobalDoctor: ((doc: DoctorResponse) => void) | null = null;
+  try {
+    applyGlobalDoctor = useModelStatus().applyDoctor;
+  } catch {
+    // Allow rendering SettingsPage standalone in unit tests
+  }
 
-  const [section, setSection] = useState<SectionKey>('general');
+  const [section, setSection] = useState<SectionKey>('models');
   const [doctor, setDoctor] = useState<DoctorResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -212,27 +220,26 @@ export function SettingsPage({
                   </div>
                 </div>
 
-                {!doctor.llmReachable && (
-                  <div className="banner banner-warn">
-                    <div className="stack-xs">
-                      <strong>How to fix LLM connectivity</strong>
-                      <span className="small-text muted">
-                        Error: {doctor.llmError || 'Connection failed'}
-                      </span>
-                      <ol className="small-text muted" style={{ margin: 0, paddingLeft: 18 }}>
-                        <li>Ensure Unsloth, Ollama, or llama.cpp is running locally.</li>
-                        <li>
-                          Verify <code>LLM_MAIN_URL</code> and <code>LLM_MAIN_KEY</code> in your
-                          root <code>.env</code> file.
-                        </li>
-                        <li>
-                          For offline development with zero GPU, set <code>LLM_PROVIDER=mock</code>{' '}
-                          and restart the server.
-                        </li>
-                      </ol>
+                <div className="panel panel-elevated">
+                  <div className="panel-header">
+                    <div>
+                      <h3 className="panel-title" style={{ fontSize: '15px' }}>
+                        Configure Local Endpoint &amp; API Key
+                      </h3>
+                      <p className="panel-subtitle">
+                        Connect to Unsloth, Ollama, llama.cpp, or offline Mock mode immediately —
+                        no manual .env edits or server restarts required.
+                      </p>
                     </div>
                   </div>
-                )}
+                  <LlmConnectionForm
+                    doctor={doctor}
+                    onSaved={(updated) => {
+                      setDoctor(updated);
+                      applyGlobalDoctor?.(updated);
+                    }}
+                  />
+                </div>
               </div>
             )}
           </SettingsSection>
