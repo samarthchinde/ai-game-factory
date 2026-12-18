@@ -102,9 +102,13 @@ export class JobRunner {
     private readonly versions: SqliteVersionRepository,
     private readonly builds: SqliteBuildRepository,
     private readonly pipelineRepo: SqlitePipelineRepository,
-    public readonly router: LLMRouter,
+    public router: LLMRouter,
   ) {
     this.pipelineRepo.markInterruptedJobs();
+  }
+
+  updateRouter(nextRouter: LLMRouter): void {
+    this.router = nextRouter;
   }
 
   enqueueGenerate(input: {
