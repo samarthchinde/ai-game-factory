@@ -219,7 +219,7 @@ export async function runGates(
   const brokenRefs: string[] = [];
   const invalidSheets: string[] = [];
   for (const a of assets) {
-    if (a.type !== 'audio' && a.dataUri && a.path) {
+    if (a.type !== 'audio' && (a.dataUri || a.storageKey) && a.path) {
       const target = path.join(buildDir, a.path);
       if (!fs.existsSync(target) || fs.statSync(target).size === 0) {
         brokenRefs.push(a.path);

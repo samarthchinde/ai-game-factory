@@ -56,7 +56,7 @@ describe('apps/server', () => {
     it('runs migrations idempotently and creates all required tables', () => {
       const db = createMemoryDb();
       const first = runMigrations(db);
-      expect(first).toEqual(['001_init.sql', '002_assets.sql']);
+      expect(first).toEqual(['001_init.sql', '002_assets.sql', '003_asset_metadata.sql']);
 
       const second = runMigrations(db);
       expect(second).toEqual([]);

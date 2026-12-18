@@ -1,4 +1,9 @@
 export const AGENTS_PACKAGE_NAME = '@ai-game-factory/agents';
+export * from './assets/asset-orchestrator.js';
+export * from './assets/asset-storage.js';
+export * from './assets/gpu-scheduler.js';
+export * from './assets/procedural-adapter.js';
+export * from './assets/types.js';
 export * from './pipeline.js';
 export * from './providers/asset-validator.js';
 export * from './providers/flux-provider.js';

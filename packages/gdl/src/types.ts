@@ -16,13 +16,38 @@ export type ArtStyle = 'cartoon' | 'pixel' | 'minimalist' | 'fantasy' | 'futuris
 export type BackgroundStyle = 'gradient' | 'starfield' | 'grid' | 'waves' | 'particles';
 export type MusicGenre = 'upbeat' | 'ambient' | 'arcade' | 'puzzle' | 'none';
 
+export type AssetType =
+  | 'sprite'
+  | 'background'
+  | 'audio'
+  | 'ui'
+  | 'spritesheet'
+  | 'tilemap'
+  | 'material'
+  | 'hdri'
+  | 'model3d';
+
+export type AssetFormat =
+  | 'svg'
+  | 'png'
+  | 'webp'
+  | 'webaudio'
+  | 'glb'
+  | 'gltf'
+  | 'json'
+  | 'tmj'
+  | 'hdr'
+  | 'exr';
+
 export interface AssetManifestEntry {
   id: string;
   name: string;
-  type: 'sprite' | 'background' | 'audio' | 'ui' | 'spritesheet';
+  type: AssetType;
   path?: string;
+  storageKey?: string;
+  sha256?: string;
   dataUri?: string;
-  format?: 'svg' | 'png' | 'webp' | 'webaudio' | 'glb';
+  format?: AssetFormat;
   width?: number;
   height?: number;
   status?: 'ready' | 'fallback' | 'failed';
@@ -36,6 +61,7 @@ export interface AssetManifestEntry {
   modelVersion?: string;
   source: string;
   licence: string;
+  attribution?: string;
   commercialSafe: 'yes' | 'restricted' | 'unknown';
   prompt?: string;
 }
