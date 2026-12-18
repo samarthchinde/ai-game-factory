@@ -79,8 +79,13 @@ export function createPlatformerMechanic(): MechanicInstance {
         for (const p of state.platforms) {
           gfx.fillStyle(platCol, 1);
           gfx.fillRoundedRect(p.x, p.y, p.w, p.h, 5);
-          gfx.fillStyle(pCol, 0.35);
+          gfx.fillStyle(p.vx ? 0xfacc15 : pCol, 0.45);
           gfx.fillRect(p.x, p.y, p.w, 4);
+        }
+        // Spikes
+        for (const s of state.spikes) {
+          gfx.fillStyle(0xf43f5e, 1);
+          gfx.fillTriangle(s.x - 10, s.y + 8, s.x + 10, s.y + 8, s.x, s.y - 10);
         }
         // Goal portal
         gfx.fillStyle(accCol, 0.9);

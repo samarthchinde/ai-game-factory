@@ -5,6 +5,15 @@ export interface PlatformRect {
   y: number;
   w: number;
   h: number;
+  vx?: number;
+  minX?: number;
+  maxX?: number;
+}
+
+export interface PlatformSpike {
+  id: number;
+  x: number;
+  y: number;
 }
 
 export interface PlatformCoin {
@@ -37,6 +46,7 @@ export interface PlatformerState {
   invulnTimer: number;
   score: number;
   platforms: PlatformRect[];
+  spikes: PlatformSpike[];
   coins: PlatformCoin[];
   enemies: PlatformEnemy[];
   goalX: number;
@@ -47,13 +57,30 @@ export interface PlatformerState {
 
 export function createPlatformerState(params: PlatformerParams, level = 1, width = 800, height = 450): PlatformerState {
   const groundY = height - 42;
+  const movingEnabled = params.movingPlatforms !== false;
   const platforms: PlatformRect[] = [
     { x: 0, y: groundY, w: width, h: 42 },
     { x: width * 0.16, y: groundY - 95, w: 130, h: 18 },
-    { x: width * 0.42, y: groundY - 165, w: 140, h: 18 },
+    {
+      x: width * 0.42,
+      y: groundY - 165,
+      w: 140,
+      h: 18,
+      ...(movingEnabled ? { vx: 55 + level * 12, minX: width * 0.3, maxX: width * 0.56 } : {}),
+    },
     { x: width * 0.68, y: groundY - 110, w: 130, h: 18 },
     { x: width * 0.82, y: groundY - 210, w: 110, h: 18 },
   ];
+
+  const spikeCount = params.spikesPerLevel ?? 2;
+  const spikes: PlatformSpike[] = [];
+  for (let i = 0; i < spikeCount; i++) {
+    spikes.push({
+      id: i + 1,
+      x: 210 + i * 150,
+      y: groundY - 8,
+    });
+  }
 
   const coins: PlatformCoin[] = [];
   for (let i = 0; i < params.coinsPerLevel; i++) {
@@ -94,6 +121,7 @@ export function createPlatformerState(params: PlatformerParams, level = 1, width
     invulnTimer: 0,
     score: 0,
     platforms,
+    spikes,
     coins,
     enemies,
     goalX: width * 0.88,
@@ -114,7 +142,20 @@ export function stepPlatformer(
   if (state.finished) return out;
 
   state.invulnTimer = Math.max(0, state.invulnTimer - dt);
-  state.vx = input.move * state.params.moveSpeed;
+
+  // Move moving platforms
+  let carriedVx = 0;
+  for (const p of state.platforms) {
+    if (p.vx && p.minX !== undefined && p.maxX !== undefined) {
+      p.x += p.vx * dt;
+      if (p.x <= p.minX || p.x >= p.maxX) p.vx *= -1;
+      if (state.grounded && state.playerX + 12 > p.x && state.playerX - 12 < p.x + p.w && Math.abs(state.playerY + 18 - p.y) <= 8) {
+        carriedVx = p.vx;
+      }
+    }
+  }
+
+  state.vx = input.move * state.params.moveSpeed + carriedVx;
   if (input.move !== 0) state.facing = input.move;
 
   if (input.jump && state.grounded) {
@@ -152,6 +193,16 @@ export function stepPlatformer(
       c.collected = true;
       state.score += 50;
       out.collectedCoin = true;
+    }
+  }
+
+  for (const s of state.spikes) {
+    if (state.invulnTimer <= 0 && Math.hypot(s.x - state.playerX, s.y - state.playerY) < 22) {
+      state.lives = Math.max(0, state.lives - 1);
+      state.invulnTimer = 1.2;
+      state.vy = -240;
+      out.hurt = true;
+      break;
     }
   }
 

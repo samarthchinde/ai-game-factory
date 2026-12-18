@@ -489,6 +489,10 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
       if (typeof params.levels === 'number') params.levels = Math.round(clamp(params.levels, 1, 5));
       if (typeof params.coinsPerLevel === 'number') params.coinsPerLevel = Math.round(clamp(params.coinsPerLevel, 3, 20));
       if (typeof params.enemiesPerLevel === 'number') params.enemiesPerLevel = Math.round(clamp(params.enemiesPerLevel, 1, 10));
+      if (typeof params.spikesPerLevel === 'number') params.spikesPerLevel = Math.round(clamp(params.spikesPerLevel, 0, 10));
+      if (params.movingPlatforms !== undefined && typeof params.movingPlatforms !== 'boolean') {
+        params.movingPlatforms = Boolean(params.movingPlatforms);
+      }
       if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
         delete cloned.content;
       }

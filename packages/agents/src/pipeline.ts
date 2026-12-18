@@ -539,10 +539,12 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
         jobId: input.jobId,
         mechanic: plan.mechanic,
         title: plan.title,
-        prompt: `${prompt}\nFix these validation issues:\n${issueSummary}`,
+        prompt,
         itemCount: plan.itemCount,
         difficulty: plan.difficulty,
         router,
+        previousOutput: contentPart,
+        repairIssues: issueSummary,
       });
       contentPart = { params: repaired.params, content: repaired.content };
     }

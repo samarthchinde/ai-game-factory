@@ -295,4 +295,49 @@ describe('@ai-game-factory/gdl', () => {
       expect(validateSpec(merged).ok).toBe(true);
     });
   });
+
+  describe('platformer, 3d specs, and structured validation diagnostics', () => {
+    it('validates platformer with spikesPerLevel and movingPlatforms and emits structured diagnostics on extra params', () => {
+      const base = cloneSpec('quiz') as unknown as Record<string, unknown>;
+      const platSpec = {
+        ...base,
+        gameType: '2d',
+        mechanic: {
+          type: 'platformer',
+          params: {
+            playerColor: '#22c55e',
+            enemyColor: '#ef4444',
+            platformColor: '#334155',
+            gravity: 760,
+            jumpForce: 390,
+            moveSpeed: 220,
+            lives: 3,
+            levels: 3,
+            coinsPerLevel: 8,
+            enemiesPerLevel: 3,
+            spikesPerLevel: 2,
+            movingPlatforms: true,
+          },
+        },
+      };
+      delete (platSpec as Record<string, unknown>).content;
+      expect(validateSpec(platSpec).ok).toBe(true);
+
+      // Inject unexpected property and verify structured diagnostic (and deduplication)
+      const badPlat = structuredClone(platSpec);
+      (badPlat.mechanic.params as Record<string, unknown>).extraUnknownFlag = 'nope';
+      const badRes = validateSpec(badPlat);
+      expect(badRes.ok).toBe(false);
+      const addIssues = badRes.issues.filter((i) => i.code === 'SCHEMA_ADDITIONALPROPERTIES');
+      expect(addIssues).toHaveLength(1);
+      expect(addIssues[0]!.invalidProperty).toBe('extraUnknownFlag');
+      expect(addIssues[0]!.mechanic).toBe('platformer');
+      expect(addIssues[0]!.expectedProperties).toContain('spikesPerLevel');
+      expect(addIssues[0]!.receivedValue).toBe('nope');
+
+      // Existing 3D spec still validates cleanly
+      const p3d = cloneSpec('prototype3d');
+      expect(validateSpec(p3d).ok).toBe(true);
+    });
+  });
 });

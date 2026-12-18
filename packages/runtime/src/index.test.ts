@@ -21,6 +21,7 @@ import {
   createDrawState,
   createGuessState,
   createMatchState,
+  createPlatformerState,
   createQuizState,
   createRaceState,
   createStackState,
@@ -37,6 +38,7 @@ import {
   selectMatchCard,
   spawnDodgeItem,
   stepDodgeState,
+  stepPlatformer,
   stepRace,
   stepStackMover,
   submitGuessOption,
@@ -247,5 +249,53 @@ describe('@ai-game-factory/runtime pure core', () => {
     expect(rState.speed).toBeGreaterThan(100);
     expect(rState.distance).toBeGreaterThan(10);
     expect(rState.playerX).not.toBe(0);
+  });
+
+  it('runs 2D platformer coin collection, enemy stomp combat, moving platforms, and spike obstacles', () => {
+    const pState = createPlatformerState({
+      playerColor: '#22c55e',
+      enemyColor: '#ef4444',
+      platformColor: '#334155',
+      gravity: 760,
+      jumpForce: 390,
+      moveSpeed: 220,
+      lives: 3,
+      levels: 3,
+      coinsPerLevel: 6,
+      enemiesPerLevel: 2,
+      spikesPerLevel: 2,
+      movingPlatforms: true,
+    });
+
+    // Moving platform moves on step
+    const movingPlat = pState.platforms.find((p) => typeof p.vx === 'number');
+    expect(movingPlat).toBeDefined();
+    const startPlatX = movingPlat!.x;
+    stepPlatformer(pState, { move: 0, jump: false }, 0.1);
+    expect(movingPlat!.x).not.toBe(startPlatX);
+
+    // Coin collection
+    pState.playerX = pState.coins[0]!.x;
+    pState.playerY = pState.coins[0]!.y;
+    const coinEv = stepPlatformer(pState, { move: 0, jump: false }, 0.016);
+    expect(coinEv.collectedCoin).toBe(true);
+    expect(pState.score).toBeGreaterThanOrEqual(50);
+
+    // Enemy stomp combat
+    const enemy = pState.enemies[0]!;
+    pState.playerX = enemy.x;
+    pState.playerY = enemy.y - 14;
+    pState.vy = 120;
+    const stompEv = stepPlatformer(pState, { move: 0, jump: false }, 0.016);
+    expect(stompEv.stompedEnemy).toBe(true);
+    expect(enemy.alive).toBe(false);
+
+    // Spike obstacle damage
+    expect(pState.spikes.length).toBe(2);
+    pState.playerX = pState.spikes[0]!.x;
+    pState.playerY = pState.spikes[0]!.y;
+    const spikeEv = stepPlatformer(pState, { move: 0, jump: false }, 0.016);
+    expect(spikeEv.hurt).toBe(true);
+    expect(pState.lives).toBe(2);
   });
 });
