@@ -294,12 +294,12 @@ export function generatePlatformerLevel(input: {
     });
   }
 
-  // Enemies: patrolling ground (away from spawn) and wide upper platforms
+  // Enemies: patrolling ground (away from spawn) and wide upper platforms (skipping first entry platform)
   const enemies: PlatformEnemy[] = [];
   for (let i = 0; i < profile.enemyCount; i++) {
-    const usePlatform = i > 0 && elevated.length > 1 && i % 2 === 1;
+    const usePlatform = i > 0 && elevated.length > 2 && i % 2 === 1;
     const host = usePlatform
-      ? elevated.find((p) => p.w >= 95 && Math.abs(p.x + p.w / 2 - goalX) > 40) ?? platforms[0]!
+      ? elevated.slice(1).find((p) => p.w >= 95 && Math.abs(p.x + p.w / 2 - goalX) > 40) ?? platforms[0]!
       : platforms[0]!;
 
     const isGround = host === platforms[0];

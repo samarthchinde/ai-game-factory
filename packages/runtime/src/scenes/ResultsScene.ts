@@ -54,7 +54,7 @@ export class ResultsScene extends Phaser.Scene {
         fontFamily: font,
         fontSize: '22px',
         fontStyle: 'bold',
-        color: palette.text,
+        color: '#f8fafc',
       })
       .setOrigin(0.5)
       .setDepth(2);
@@ -76,7 +76,7 @@ export class ResultsScene extends Phaser.Scene {
       .text(width / 2, 276, `★ ${bestLabel}: ${session.bestScore}`, {
         fontFamily: font,
         fontSize: '15px',
-        color: palette.text,
+        color: '#cbd5e1',
       })
       .setOrigin(0.5)
       .setDepth(2);
@@ -104,7 +104,7 @@ export class ResultsScene extends Phaser.Scene {
     const shareBtn = drawBeveledButton(this, width / 2, 428, 232, 48, getUiString('share', session.locale, spec.strings), {
       fill: 0x1e293b,
       border: 0x64748b,
-      textColor: palette.text,
+      textColor: '#f8fafc',
       fontFamily: font,
       fontSize: '15px',
       onClick: async () => {
@@ -120,7 +120,7 @@ export class ResultsScene extends Phaser.Scene {
     drawBeveledButton(this, width / 2, 492, 232, 48, getUiString('menu', session.locale, spec.strings), {
       fill: 0x1e293b,
       border: 0x64748b,
-      textColor: palette.text,
+      textColor: '#f8fafc',
       fontFamily: font,
       fontSize: '15px',
       onClick: () => {

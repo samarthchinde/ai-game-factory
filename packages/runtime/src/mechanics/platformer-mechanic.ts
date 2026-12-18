@@ -261,6 +261,22 @@ export function createPlatformerMechanic(): MechanicInstance {
           lives: state.lives,
           score: state.score,
           finished: state.finished,
+          won: state.won,
+          checkpointReached: Boolean(state.checkpointReached),
+          checkpointX: state.checkpointX,
+          checkpointY: state.checkpointY,
+          goalX: state.goalX,
+          goalY: state.goalY,
+          platformCount: state.platforms.length,
+          enemyCount: state.enemies.length,
+          spikeCount: state.spikes.length,
+          coinCount: state.coins.length,
+          platforms: state.platforms.map((p) => ({
+            x: Math.round(p.x),
+            y: Math.round(p.y),
+            w: Math.round(p.w),
+            moving: Boolean(p.vx),
+          })),
         }),
         act: (name, arg) => {
           if (name === 'move') testInput.move = arg === -1 ? -1 : arg === 1 ? 1 : 0;
