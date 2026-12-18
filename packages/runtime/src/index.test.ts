@@ -5,6 +5,7 @@ import {
   type GuessSpec,
   type MatchSpec,
   type QuizSpec,
+  type RaceSpec,
   type StackSpec,
 } from '@ai-game-factory/gdl';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,6 +22,7 @@ import {
   createGuessState,
   createMatchState,
   createQuizState,
+  createRaceState,
   createStackState,
   dropStackBlock,
   EventBus,
@@ -35,6 +37,7 @@ import {
   selectMatchCard,
   spawnDodgeItem,
   stepDodgeState,
+  stepRace,
   stepStackMover,
   submitGuessOption,
   tickQuizTimer,
@@ -233,5 +236,16 @@ describe('@ai-game-factory/runtime pure core', () => {
     drState = clearDrawStrokes(drState);
     drState = finishCurrentDrawPrompt(drState, 'Rocket');
     expect(drState.currentIndex).toBe(1);
+
+    // Race
+    const raceSpec = getTemplateById('arcade-racing')!.spec as RaceSpec;
+    const rState = createRaceState(raceSpec.mechanic.params);
+    expect(rState.opponents.length).toBeGreaterThanOrEqual(1);
+    for (let i = 0; i < 30; i++) {
+      stepRace(rState, { accelerate: true, brake: false, steer: 1, drift: i > 10, nitro: i === 25 }, 0.05);
+    }
+    expect(rState.speed).toBeGreaterThan(100);
+    expect(rState.distance).toBeGreaterThan(10);
+    expect(rState.playerX).not.toBe(0);
   });
 });

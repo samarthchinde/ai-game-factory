@@ -123,7 +123,7 @@ export function PipelineMonitor({
 
   const completedCount = stages.filter((s) => {
     const st = stepMap.get(s.key)?.status;
-    return st === 'completed' || st === 'warn';
+    return st === 'completed' || st === 'warn' || st === 'skipped';
   }).length;
   const pct = stages.length > 0 ? Math.round((completedCount / stages.length) * 100) : 0;
   const totalDuration = job ? formatDuration(job.createdAt, job.finishedAt) : '—';

@@ -1,0 +1,153 @@
+import type { PlatformerSpec } from '@ai-game-factory/gdl';
+import Phaser from 'phaser';
+import { createPlatformerState, stepPlatformer, type PlatformerState } from '../core/platformer-logic.js';
+import { hexToInt, shakeScreen } from '../core/visuals.js';
+import type { MechanicContext, MechanicInstance } from './types.js';
+
+export function createPlatformerMechanic(): MechanicInstance {
+  let state!: PlatformerState;
+  let ctxRef!: MechanicContext;
+  let sceneRef: Phaser.Scene | null = null;
+  let updateHandler: ((time: number, delta: number) => void) | null = null;
+  let gfx!: Phaser.GameObjects.Graphics;
+  let hudText!: Phaser.GameObjects.Text;
+  let cursors: Phaser.Types.Input.Keyboard.CursorKeys | undefined;
+  let keyA: Phaser.Input.Keyboard.Key | undefined;
+  let keyD: Phaser.Input.Keyboard.Key | undefined;
+  let keyW: Phaser.Input.Keyboard.Key | undefined;
+  let keySpace: Phaser.Input.Keyboard.Key | undefined;
+
+  const touch = { move: 0 as -1 | 0 | 1, jump: false };
+  const testInput = { move: 0 as -1 | 0 | 1, jump: false };
+
+  return {
+    id: 'platformer',
+    create(scene: Phaser.Scene, ctx: MechanicContext) {
+      ctxRef = ctx;
+      const spec = ctx.spec as PlatformerSpec;
+      const { width, height } = scene.scale;
+      state = createPlatformerState(spec.mechanic.params, 1, width, height);
+
+      gfx = scene.add.graphics().setDepth(5);
+      scene.add.rectangle(width / 2, 24, width - 20, 38, 0x020617, 0.84).setStrokeStyle(1.5, hexToInt(spec.theme.palette.primary)).setDepth(20);
+      hudText = scene.add.text(20, 15, '', { fontFamily: spec.theme.fontFamily, fontSize: '14px', fontStyle: 'bold', color: '#f8fafc' }).setDepth(21);
+
+      // Mobile / touch buttons
+      const by = height - 26;
+      const mkBtn = (bx: number, label: string, col: number, down: () => void, up: () => void) => {
+        const b = scene.add.rectangle(bx, by, 56, 36, col, 0.8).setStrokeStyle(1, 0x94a3b8).setDepth(25).setInteractive({ useHandCursor: true });
+        scene.add.text(bx, by, label, { fontSize: '12px', fontStyle: 'bold', color: '#f8fafc' }).setOrigin(0.5).setDepth(26);
+        b.on('pointerdown', () => { ctx.audio.unlock(); down(); });
+        b.on('pointerup', up);
+        b.on('pointerout', up);
+      };
+      mkBtn(42, '◀', 0x0f172a, () => { touch.move = -1; }, () => { if (touch.move === -1) touch.move = 0; });
+      mkBtn(104, '▶', 0x0f172a, () => { touch.move = 1; }, () => { if (touch.move === 1) touch.move = 0; });
+      mkBtn(width - 54, 'JUMP', 0x0284c7, () => { touch.jump = true; }, () => { touch.jump = false; });
+
+      if (scene.input.keyboard) {
+        cursors = scene.input.keyboard.createCursorKeys();
+        keyA = scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
+        keyD = scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D);
+        keyW = scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W);
+        keySpace = scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+      }
+
+      sceneRef = scene;
+      updateHandler = (_time: number, delta: number) => {
+        if (state.finished) return;
+        const dt = Math.min(0.05, delta / 1000);
+        const left = Boolean(cursors?.left?.isDown || keyA?.isDown || touch.move === -1 || testInput.move === -1);
+        const right = Boolean(cursors?.right?.isDown || keyD?.isDown || touch.move === 1 || testInput.move === 1);
+        const jump = Boolean(cursors?.up?.isDown || keyW?.isDown || keySpace?.isDown || touch.jump || testInput.jump);
+        const move: -1 | 0 | 1 = left && !right ? -1 : right && !left ? 1 : 0;
+
+        const ev = stepPlatformer(state, { move, jump }, dt, width, height);
+        if (ev.collectedCoin || ev.stompedEnemy || ev.levelCleared) ctxRef.audio.play('correct');
+        if (ev.hurt) {
+          ctxRef.audio.play('wrong');
+          shakeScreen(scene, 0.012, 150);
+        }
+
+        const pCol = hexToInt(spec.mechanic.params.playerColor, 0x38bdf8);
+        const eCol = hexToInt(spec.mechanic.params.enemyColor, 0xef4444);
+        const platCol = hexToInt(spec.mechanic.params.platformColor, 0x334155);
+        const accCol = hexToInt(spec.theme.palette.accent, 0xfacc15);
+
+        gfx.clear();
+        // Platforms
+        for (const p of state.platforms) {
+          gfx.fillStyle(platCol, 1);
+          gfx.fillRoundedRect(p.x, p.y, p.w, p.h, 5);
+          gfx.fillStyle(pCol, 0.35);
+          gfx.fillRect(p.x, p.y, p.w, 4);
+        }
+        // Goal portal
+        gfx.fillStyle(accCol, 0.9);
+        gfx.fillCircle(state.goalX, state.goalY, 16);
+        gfx.lineStyle(3, 0xffffff, 0.8);
+        gfx.strokeCircle(state.goalX, state.goalY, 20);
+        // Coins
+        for (const c of state.coins) {
+          if (c.collected) continue;
+          gfx.fillStyle(accCol, 1);
+          gfx.fillCircle(c.x, c.y, 9);
+        }
+        // Enemies
+        for (const e of state.enemies) {
+          if (!e.alive) continue;
+          gfx.fillStyle(eCol, 1);
+          gfx.fillRoundedRect(e.x - 14, e.y - 14, 28, 28, 6);
+          gfx.fillStyle(0xfef08a, 1);
+          gfx.fillRect(e.x - 8, e.y - 6, 5, 5);
+          gfx.fillRect(e.x + 3, e.y - 6, 5, 5);
+        }
+        // Player character (robot/hero)
+        if (state.invulnTimer <= 0 || Math.floor(state.invulnTimer * 14) % 2 === 0) {
+          gfx.fillStyle(pCol, 1);
+          gfx.fillRoundedRect(state.playerX - 13, state.playerY - 18, 26, 34, 6);
+          gfx.fillStyle(0x0f172a, 1);
+          gfx.fillRect(state.playerX + (state.facing > 0 ? 1 : -10), state.playerY - 13, 9, 6);
+          gfx.fillStyle(accCol, 1);
+          gfx.fillRect(state.playerX - 6, state.playerY - 4, 12, 6);
+        }
+
+        hudText.setText(`LVL ${state.level}/${state.params.levels} · ♥ ${state.lives} · SCORE ${state.score}`);
+        if (ev.finished) {
+          ctxRef.audio.play(ev.won ? 'win' : 'lose');
+          ctxRef.onFinish({ score: state.score, completed: ev.won });
+        }
+      };
+      scene.events.on('update', updateHandler);
+    },
+    destroy() {
+      if (sceneRef && updateHandler) sceneRef.events.off('update', updateHandler);
+      sceneRef = null;
+      updateHandler = null;
+    },
+    getTestHooks() {
+      return {
+        getState: () => ({
+          mechanic: 'platformer',
+          level: state.level,
+          playerX: Math.round(state.playerX),
+          playerY: Math.round(state.playerY),
+          lives: state.lives,
+          score: state.score,
+          finished: state.finished,
+        }),
+        act: (name, arg) => {
+          if (name === 'move') testInput.move = arg === -1 ? -1 : arg === 1 ? 1 : 0;
+          if (name === 'jump') testInput.jump = Boolean(arg ?? true);
+        },
+        solve: () => {
+          state.score += 300;
+          state.finished = true;
+          state.won = true;
+          ctxRef.onFinish({ score: state.score, completed: true });
+        },
+      };
+    },
+  };
+}
+

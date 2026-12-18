@@ -211,6 +211,13 @@ export class JobRunner {
         const step = this.pipelineRepo.upsertJobStep(jobId, name, 'warn', attempts, detail);
         this.emitEvent({ type: 'step', jobId, status: 'warn', step });
       },
+      onStepSkip: (name, reason) => {
+        const step = this.pipelineRepo.upsertJobStep(jobId, name, 'skipped', 1, {
+          skipped: true,
+          reason,
+        });
+        this.emitEvent({ type: 'step', jobId, status: 'skipped', step });
+      },
       onStepFail: (name, attempts, detail) => {
         currentStepName = name;
         currentStepAttempts = attempts;

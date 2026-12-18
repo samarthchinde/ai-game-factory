@@ -1,4 +1,14 @@
-export type MechanicType = 'quiz' | 'guess' | 'match' | 'dodge' | 'stack' | 'draw' | 'prototype3d';
+export type MechanicType =
+  | 'quiz'
+  | 'guess'
+  | 'match'
+  | 'dodge'
+  | 'race'
+  | 'stack'
+  | 'draw'
+  | 'platformer'
+  | 'tower-defense'
+  | 'prototype3d';
 
 export type GameType = '2d' | '3d-prototype';
 
@@ -163,6 +173,27 @@ export interface DodgeParams {
   goalScore?: number;
 }
 
+export interface RaceTrackConfig {
+  name: string;
+  roadColor: string;
+  curbColor: string;
+  sceneryColor: string;
+  curveIntensity: number;
+}
+
+export interface RaceParams {
+  laps: number;
+  opponents: number;
+  maxSpeed: number;
+  acceleration: number;
+  handling: number;
+  driftBoost: number;
+  nitroPower: number;
+  lives: number;
+  trackCount: number;
+  tracks: RaceTrackConfig[];
+}
+
 export interface StackParams {
   blockColors: string[];
   startWidth: number;
@@ -188,6 +219,32 @@ export interface DrawContent {
   prompts: DrawPrompt[];
 }
 
+export interface PlatformerParams {
+  playerColor: string;
+  enemyColor: string;
+  platformColor: string;
+  gravity: number;
+  jumpForce: number;
+  moveSpeed: number;
+  lives: number;
+  levels: number;
+  coinsPerLevel: number;
+  enemiesPerLevel: number;
+}
+
+export interface TowerDefenseParams {
+  pathColor: string;
+  towerColor: string;
+  enemyColor: string;
+  startingGold: number;
+  lives: number;
+  waves: number;
+  enemiesPerWave: number;
+  towerCost: number;
+}
+
+export type Prototype3DMode = 'collector' | 'survival' | 'racing3d' | 'space';
+
 export interface Prototype3DParams {
   arenaSize: number;
   playerColor: string;
@@ -196,7 +253,11 @@ export interface Prototype3DParams {
   collectibleCount: number;
   obstacleCount: number;
   timeLimitSeconds: number;
-  biome?: 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island';
+  biome?: 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island' | 'deep_space' | 'race_circuit';
+  mode?: Prototype3DMode;
+  objectiveLabel?: string;
+  collectibleName?: string;
+  enemyName?: string;
 }
 
 export type MechanicSection =
@@ -204,8 +265,11 @@ export type MechanicSection =
   | { type: 'guess'; params: GuessParams }
   | { type: 'match'; params: MatchParams }
   | { type: 'dodge'; params: DodgeParams }
+  | { type: 'race'; params: RaceParams }
   | { type: 'stack'; params: StackParams }
   | { type: 'draw'; params: DrawParams }
+  | { type: 'platformer'; params: PlatformerParams }
+  | { type: 'tower-defense'; params: TowerDefenseParams }
   | { type: 'prototype3d'; params: Prototype3DParams };
 
 export interface GdlBaseSpec {
@@ -243,6 +307,11 @@ export interface DodgeSpec extends GdlBaseSpec {
   content?: Record<string, never>;
 }
 
+export interface RaceSpec extends GdlBaseSpec {
+  mechanic: { type: 'race'; params: RaceParams };
+  content?: Record<string, never>;
+}
+
 export interface StackSpec extends GdlBaseSpec {
   mechanic: { type: 'stack'; params: StackParams };
   content?: Record<string, never>;
@@ -251,6 +320,16 @@ export interface StackSpec extends GdlBaseSpec {
 export interface DrawSpec extends GdlBaseSpec {
   mechanic: { type: 'draw'; params: DrawParams };
   content: DrawContent;
+}
+
+export interface PlatformerSpec extends GdlBaseSpec {
+  mechanic: { type: 'platformer'; params: PlatformerParams };
+  content?: Record<string, never>;
+}
+
+export interface TowerDefenseSpec extends GdlBaseSpec {
+  mechanic: { type: 'tower-defense'; params: TowerDefenseParams };
+  content?: Record<string, never>;
 }
 
 export interface Prototype3DSpec extends GdlBaseSpec {
@@ -263,8 +342,11 @@ export type GdlSpec =
   | GuessSpec
   | MatchSpec
   | DodgeSpec
+  | RaceSpec
   | StackSpec
   | DrawSpec
+  | PlatformerSpec
+  | TowerDefenseSpec
   | Prototype3DSpec;
 
 export interface ValidationIssue {

@@ -3,8 +3,8 @@ import { ChevronDownIcon, GamepadIcon, GlobeIcon, PaletteIcon, SparklesIcon } fr
 import { SegmentedControl, Switch } from './ui/Primitives.js';
 
 export interface GameConfigPanelProps {
-  gameType: '2d' | '3d-prototype';
-  onGameTypeChange: (next: '2d' | '3d-prototype') => void;
+  gameType: 'auto' | '2d' | '3d-prototype';
+  onGameTypeChange: (next: 'auto' | '2d' | '3d-prototype') => void;
   mechanic: string;
   onMechanicChange: (next: string) => void;
   artStyle: string;
@@ -101,8 +101,9 @@ export function GameConfigPanel(props: GameConfigPanelProps) {
               value={props.gameType}
               onChange={props.onGameTypeChange}
               options={[
+                { value: 'auto', label: 'Auto (AI)' },
                 { value: '2d', label: '2D Phaser' },
-                { value: '3d-prototype', label: '3D Prototype' },
+                { value: '3d-prototype', label: '3D Three.js' },
               ]}
             />
           </div>
@@ -111,7 +112,7 @@ export function GameConfigPanel(props: GameConfigPanelProps) {
             <span className="field-label">Genre / Mechanic</span>
             <div className="mechanic-card-grid" role="radiogroup" aria-label="Game mechanic">
               {MECHANICS.map((m) => {
-                const selected = props.gameType === '2d' && props.mechanic === m.id;
+                const selected = props.gameType !== '3d-prototype' && props.mechanic === m.id;
                 return (
                   <button
                     key={m.id}
@@ -133,7 +134,7 @@ export function GameConfigPanel(props: GameConfigPanelProps) {
               })}
             </div>
             {props.gameType === '3d-prototype' && (
-              <p className="field-hint">3D mode uses the Three.js crystal collector arena.</p>
+              <p className="field-hint">3D mode uses the Three.js runtime.</p>
             )}
           </div>
         </ConfigSection>

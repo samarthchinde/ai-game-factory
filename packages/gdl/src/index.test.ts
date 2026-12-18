@@ -20,10 +20,10 @@ function cloneSpec(id: string): GdlSpec {
 describe('@ai-game-factory/gdl', () => {
   it('validates all starter templates and valid fixtures for all 6 mechanics', () => {
     const templates = loadTemplates();
-    expect(templates.length).toBe(8);
+    expect(templates.length).toBe(11);
 
     const mechanics = new Set(templates.map((t) => t.mechanic));
-    expect(mechanics).toEqual(new Set(['quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d']));
+    expect(mechanics).toEqual(new Set(['quiz', 'guess', 'match', 'dodge', 'race', 'stack', 'draw', 'prototype3d']));
 
     for (const tpl of templates) {
       const result = validateSpec(tpl.spec);
@@ -59,7 +59,7 @@ describe('@ai-game-factory/gdl', () => {
       },
       {
         name: '5. unknown mechanic type',
-        mutate: (s) => { (s.mechanic as Record<string, unknown>).type = 'platformer'; },
+        mutate: (s) => { (s.mechanic as Record<string, unknown>).type = 'unknown-mech'; },
         expectedCodeOrPath: 'mechanic.type',
       },
       {

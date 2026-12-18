@@ -153,7 +153,7 @@ export class SqlitePipelineRepository {
 
     if (existing) {
       const finishedAt =
-        status === 'completed' || status === 'failed' || status === 'warn' ? now : null;
+        status === 'completed' || status === 'failed' || status === 'warn' || status === 'skipped' ? now : null;
       this.db
         .prepare(
           `UPDATE job_steps SET status = ?, attempts = ?, finished_at = ?, detail_json = COALESCE(?, detail_json)
@@ -174,7 +174,7 @@ export class SqlitePipelineRepository {
 
     const id = crypto.randomUUID();
     const finishedAt =
-      status === 'completed' || status === 'failed' || status === 'warn' ? now : null;
+      status === 'completed' || status === 'failed' || status === 'warn' || status === 'skipped' ? now : null;
     this.db
       .prepare(
         `INSERT INTO job_steps (id, job_id, name, status, attempts, started_at, finished_at, detail_json)
@@ -572,6 +572,23 @@ export class SqlitePipelineRepository {
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([date, counts]) => ({ date, ...counts }));
 
+    const liveScore =
+      plays === 0
+        ? 0
+        : Math.round(
+            Math.min(1, completionRate) * 45 +
+              Math.min(1, replayRate * 2) * 35 +
+              Math.min(1, averageSessionDurationSeconds / 120) * 20,
+          );
+    const decision: 'scale' | 'improve' | 'stop' | 'insufficient_data' =
+      plays < 5
+        ? 'insufficient_data'
+        : liveScore >= 70
+          ? 'scale'
+          : liveScore >= 40
+            ? 'improve'
+            : 'stop';
+
     return {
       plays,
       completions,
@@ -580,6 +597,8 @@ export class SqlitePipelineRepository {
       pauseRate,
       averageSessionDurationSeconds,
       averageScore,
+      liveScore,
+      decision,
       byPlatform,
       byLocale,
       byDevice,

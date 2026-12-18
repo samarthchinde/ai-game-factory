@@ -29,7 +29,7 @@ export function CreatePage() {
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [mechanic, setMechanic] = useState('auto');
-  const [gameType, setGameType] = useState<'2d' | '3d-prototype'>('2d');
+  const [gameType, setGameType] = useState<'auto' | '2d' | '3d-prototype'>('auto');
   const [artStyle, setArtStyle] = useState('cartoon');
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [languageMode, setLanguageMode] = useState<'en' | 'hi' | 'both'>('en');

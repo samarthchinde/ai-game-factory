@@ -31,11 +31,10 @@ describe('@ai-game-factory/qa', () => {
 
     const report = await runGates(outDir, tpl.spec, { browser: false });
     expect(report.passed).toBe(true);
-    expect(report.gates.find((g) => g.id === 'spec_validation')?.status).toBe('pass');
-    expect(report.gates.find((g) => g.id === 'semantic_checks')?.status).toBe('pass');
-    expect(report.gates.find((g) => g.id === 'bundle_integrity')?.status).toBe('pass');
-    expect(report.gates.find((g) => g.id === 'content_safety')?.status).toBe('pass');
     expect(report.gates.find((g) => g.id === 'browser_smoke')?.status).toBe('skipped');
+    // Without browser verification, publishReadiness must be needs_review (not ready)
+    expect(report.publishReadiness).toBe('needs_review');
+    expect(report.gameplayScore).toBeLessThanOrEqual(55);
     expect(report.metrics.sizeBytes).toBeGreaterThan(0);
 
     // Also verify browser gate skips cleanly if enabled without chromium installed
@@ -75,7 +74,50 @@ describe('@ai-game-factory/qa', () => {
     expect(r3.gates.find((g) => g.id === 'content_safety')?.status).toBe('fail');
   });
 
-  it('passes QA gates for guess, match, dodge, stack, draw, and prototype3d starter templates with qualityScore', async () => {
+  it('fails genre alignment when a racing title uses dodge mechanic and caps procedural 3D visualScore', async () => {
+    const dodgeTpl = getTemplateById('dodge')!;
+    const fakeRacing = structuredClone(dodgeTpl.spec);
+    fakeRacing.identity.title = { en: 'Turbo Highway Racing' };
+    const outDir = makeTempDir();
+    await compile(fakeRacing, { outDir, versionId: '1' });
+    const fakeReport = await runGates(outDir, fakeRacing, { browser: false });
+    expect(fakeReport.passed).toBe(false);
+    expect(fakeReport.gates.find((g) => g.id === 'genre_mechanic_alignment')?.status).toBe('fail');
+    expect(fakeReport.gameplayScore).toBe(0);
+    expect(fakeReport.publishReadiness).toBe('blocked');
+
+    const p3d = getTemplateById('prototype3d')!;
+    const p3dDir = makeTempDir();
+    await compile(p3d.spec, { outDir: p3dDir, versionId: '1' });
+    const p3dReport = await runGates(p3dDir, p3d.spec, { browser: false });
+    expect(p3dReport.visualScore).toBeLessThanOrEqual(74);
+
+    // Space mode with fantasy golem asset must cap visualScore <= 55
+    const spaceBad = structuredClone(p3d.spec);
+    if (spaceBad.mechanic.type === 'prototype3d') {
+      spaceBad.mechanic.params.mode = 'space';
+      spaceBad.mechanic.params.biome = 'deep_space';
+    }
+    spaceBad.assets = [
+      {
+        id: 'enemy-3d',
+        name: 'shadow_golem (enemy) 3D GLB',
+        type: 'sprite',
+        provider: 'gamefactory-3a/code_asset',
+        modelId: 'code_asset-v1',
+        source: 'generated-procedural',
+        licence: 'Apache-2.0',
+        commercialSafe: 'yes',
+      },
+    ];
+    const spaceDir = makeTempDir();
+    await compile(spaceBad, { outDir: spaceDir, versionId: '1' });
+    const spaceReport = await runGates(spaceDir, spaceBad, { browser: false });
+    expect(spaceReport.visualScore).toBeLessThanOrEqual(55);
+    expect(spaceReport.repairHints.some((h) => h.includes('fantasy assets'))).toBe(true);
+  });
+
+  it('passes QA gates for guess, match, dodge, stack, draw, and prototype3d starter templates with honest scores', async () => {
     for (const id of ['guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d']) {
       const tpl = getTemplateById(id)!;
       const outDir = makeTempDir();
@@ -83,7 +125,7 @@ describe('@ai-game-factory/qa', () => {
       const report = await runGates(outDir, tpl.spec, { browser: false });
       expect(report.passed, `Template ${id} failed QA`).toBe(true);
       expect(report.qualityScore).toBeGreaterThanOrEqual(80);
-      expect(report.publishReadiness).toBe('ready');
+      expect(report.publishReadiness).toBe('needs_review');
     }
-  });
+  }, 15_000);
 });

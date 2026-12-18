@@ -52,6 +52,14 @@ export interface QAReportRecord {
     technicalScore?: number;
     visualScore?: number;
     gameplayScore?: number;
+    progressionScore?: number;
+    platformReadinessScore?: number;
+    rubric24of30?: {
+      total: number;
+      max: number;
+      minDimension: number;
+      passed24of30: boolean;
+    };
     publishReadiness?: string;
     repairHints?: string[];
     screenshots?: string[];
@@ -263,7 +271,7 @@ export async function createProject(payload: {
   options?: {
     title?: string;
     mechanic?: string;
-    gameType?: '2d' | '3d-prototype';
+    gameType?: 'auto' | '2d' | '3d-prototype';
     artStyle?: string;
     difficulty?: 'easy' | 'medium' | 'hard';
     locales?: string[];

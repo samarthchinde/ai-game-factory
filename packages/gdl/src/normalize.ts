@@ -452,6 +452,19 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
       if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
         delete cloned.content;
       }
+    } else if (mType === 'race') {
+      if (typeof params.laps === 'number') params.laps = Math.round(clamp(params.laps, 1, 10));
+      if (typeof params.opponents === 'number') params.opponents = Math.round(clamp(params.opponents, 1, 6));
+      if (typeof params.maxSpeed === 'number') params.maxSpeed = clamp(params.maxSpeed, 180, 600);
+      if (typeof params.acceleration === 'number') params.acceleration = clamp(params.acceleration, 80, 400);
+      if (typeof params.handling === 'number') params.handling = clamp(params.handling, 120, 420);
+      if (typeof params.driftBoost === 'number') params.driftBoost = clamp(params.driftBoost, 20, 200);
+      if (typeof params.nitroPower === 'number') params.nitroPower = clamp(params.nitroPower, 50, 250);
+      if (typeof params.lives === 'number') params.lives = Math.round(clamp(params.lives, 1, 5));
+      if (typeof params.trackCount === 'number') params.trackCount = Math.round(clamp(params.trackCount, 1, 5));
+      if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
+        delete cloned.content;
+      }
     } else if (mType === 'stack') {
       if (typeof params.startWidth === 'number') {
         params.startWidth = clamp(params.startWidth, 60, 300);
@@ -468,9 +481,29 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
       if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
         delete cloned.content;
       }
+    } else if (mType === 'platformer') {
+      if (typeof params.gravity === 'number') params.gravity = clamp(params.gravity, 250, 1400);
+      if (typeof params.jumpForce === 'number') params.jumpForce = clamp(params.jumpForce, 220, 700);
+      if (typeof params.moveSpeed === 'number') params.moveSpeed = clamp(params.moveSpeed, 100, 400);
+      if (typeof params.lives === 'number') params.lives = Math.round(clamp(params.lives, 1, 5));
+      if (typeof params.levels === 'number') params.levels = Math.round(clamp(params.levels, 1, 5));
+      if (typeof params.coinsPerLevel === 'number') params.coinsPerLevel = Math.round(clamp(params.coinsPerLevel, 3, 20));
+      if (typeof params.enemiesPerLevel === 'number') params.enemiesPerLevel = Math.round(clamp(params.enemiesPerLevel, 1, 10));
+      if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
+        delete cloned.content;
+      }
+    } else if (mType === 'tower-defense') {
+      if (typeof params.startingGold === 'number') params.startingGold = Math.round(clamp(params.startingGold, 50, 1000));
+      if (typeof params.lives === 'number') params.lives = Math.round(clamp(params.lives, 1, 20));
+      if (typeof params.waves === 'number') params.waves = Math.round(clamp(params.waves, 1, 10));
+      if (typeof params.enemiesPerWave === 'number') params.enemiesPerWave = Math.round(clamp(params.enemiesPerWave, 3, 20));
+      if (typeof params.towerCost === 'number') params.towerCost = Math.round(clamp(params.towerCost, 15, 200));
+      if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
+        delete cloned.content;
+      }
     } else if (mType === 'prototype3d') {
       if (typeof params.arenaSize === 'number') {
-        params.arenaSize = clamp(params.arenaSize, 10, 60);
+        params.arenaSize = clamp(params.arenaSize, 10, 80);
       }
       if (typeof params.collectibleCount === 'number') {
         params.collectibleCount = Math.round(clamp(params.collectibleCount, 3, 30));
@@ -480,6 +513,35 @@ export function normalizeSpec(raw: unknown): NormalizeResult {
       }
       if (typeof params.timeLimitSeconds === 'number') {
         params.timeLimitSeconds = clamp(params.timeLimitSeconds, 15, 300);
+      }
+      if (typeof params.playerColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(params.playerColor)) {
+        params.playerColor = '#38bdf8';
+        repairs.push('Defaulted missing mechanic.params.playerColor');
+      }
+      if (typeof params.collectibleColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(params.collectibleColor)) {
+        params.collectibleColor = '#fbbf24';
+        repairs.push('Defaulted missing mechanic.params.collectibleColor');
+      }
+      if (typeof params.obstacleColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(params.obstacleColor)) {
+        params.obstacleColor = '#ef4444';
+        repairs.push('Defaulted missing mechanic.params.obstacleColor');
+      }
+      if (typeof params.mode === 'string') {
+        const m = params.mode.toLowerCase();
+        if (m.includes('space') || m.includes('flight') || m.includes('explor')) params.mode = 'space';
+        else if (m.includes('rac') || m.includes('drift')) params.mode = 'racing3d';
+        else if (m.includes('surviv') || m.includes('island')) params.mode = 'survival';
+        else if (!['collector', 'survival', 'racing3d', 'space'].includes(m)) params.mode = 'collector';
+        else params.mode = m;
+      }
+      if (typeof params.biome === 'string') {
+        const b = params.biome.toLowerCase();
+        if (b.includes('space') || b.includes('galaxy') || b.includes('nebula')) params.biome = 'deep_space';
+        else if (b.includes('race') || b.includes('circuit') || b.includes('track')) params.biome = 'race_circuit';
+        else if (b.includes('cyber') || b.includes('neon') || b.includes('futur')) params.biome = 'futuristic_cyber';
+        else if (b.includes('island') || b.includes('tropical') || b.includes('cartoon')) params.biome = 'cartoon_island';
+        else if (!['fantasy_forest', 'futuristic_cyber', 'cartoon_island', 'deep_space', 'race_circuit'].includes(b)) params.biome = 'fantasy_forest';
+        else params.biome = b;
       }
       if (cloned.content !== undefined && isRecord(cloned.content) && Object.keys(cloned.content).length === 0) {
         delete cloned.content;

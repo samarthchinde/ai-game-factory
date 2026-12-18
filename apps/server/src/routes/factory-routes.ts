@@ -45,9 +45,9 @@ const createProjectSchema = z
       .object({
         title: z.string().trim().max(100).optional(),
         mechanic: z
-          .enum(['auto', 'quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d'])
+          .enum(['auto', 'quiz', 'guess', 'match', 'dodge', 'race', 'stack', 'draw', 'platformer', 'tower-defense', 'prototype3d'])
           .optional(),
-        gameType: z.enum(['2d', '3d-prototype']).optional(),
+        gameType: z.enum(['auto', '2d', '3d-prototype']).optional(),
         artStyle: z
           .enum(['cartoon', 'pixel', 'minimalist', 'fantasy', 'futuristic', 'casual'])
           .optional(),
@@ -527,6 +527,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       { id: 'guess', name: 'Guess', description: 'Progressive clue guessing game', status: 'ready' },
       { id: 'match', name: 'Match', description: 'Memory & pair matching cards', status: 'ready' },
       { id: 'dodge', name: 'Dodge', description: 'Arcade falling-object reflex game', status: 'ready' },
+      { id: 'race', name: 'Arcade Racing', description: '3-circuit racing with drift, nitro, opponents & laps', status: 'ready' },
+      { id: 'platformer', name: '2D Platformer', description: 'Side-scrolling jump, stomp enemies & collect coins', status: 'ready' },
+      { id: 'tower-defense', name: 'Tower Defense', description: 'Build towers along paths to stop monster waves', status: 'ready' },
       { id: 'stack', name: 'Stack', description: 'Timing tower-stacking game', status: 'ready' },
       { id: 'draw', name: 'Draw', description: 'Solo sketch prompt challenge (no AI judging in v1)', status: 'ready' },
     ],
@@ -864,6 +867,29 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     const query = req.query as { includePreview?: string };
     const includePreview = query.includePreview === 'true';
     return pipelineRepo.getProjectStats(id, includePreview);
+  });
+
+  app.get('/api/analytics/insights', async () => {
+    const all = projects.list().slice(0, 50);
+    const summaries = all.map((p) => {
+      const stats = pipelineRepo.getProjectStats(p.id, false);
+      return {
+        projectId: p.id,
+        name: p.name,
+        status: p.status,
+        plays: stats.plays,
+        completionRate: stats.completionRate,
+        replayRate: stats.replayRate,
+        liveScore: stats.liveScore,
+        decision: stats.decision,
+      };
+    });
+    const scaleCandidates = summaries.filter((s) => s.decision === 'scale');
+    return {
+      totalProjects: all.length,
+      scaleCandidates,
+      summaries,
+    };
   });
 
   app.get('/api/projects/:id/assets', async (req) => {
