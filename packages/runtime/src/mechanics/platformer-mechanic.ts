@@ -66,12 +66,17 @@ export function createPlatformerMechanic(): MechanicInstance {
         }
       }
 
+      const platformTexHeight = hasPlatformTex
+        ? (scene.textures.get('gf_asset_platform').getSourceImage()?.height ?? 32)
+        : 32;
       const platformTileSprites: Phaser.GameObjects.TileSprite[] = hasPlatformTex
-        ? state.platforms.map((p) =>
-            scene.add
+        ? state.platforms.map((p) => {
+            const scale = Math.max(0.12, p.h / Math.max(16, platformTexHeight));
+            return scene.add
               .tileSprite(p.x + p.w / 2, p.y + p.h / 2, p.w, p.h, 'gf_asset_platform')
-              .setDepth(5),
-          )
+              .setTileScale(scale, scale)
+              .setDepth(5);
+          })
         : [];
 
       const playerSprite = hasPlayerTex

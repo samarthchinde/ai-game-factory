@@ -25,6 +25,7 @@ export interface KenneyCatalogEntry {
   mechanics?: MechanicType[];
   file: string;
   packName?: string;
+  sourceUrl?: string;
   format?: 'png' | 'webp' | 'svg';
   width?: number;
   height?: number;
@@ -35,6 +36,7 @@ export interface KenneyCatalogEntry {
 export interface KenneyCatalogFile {
   version?: string;
   packName?: string;
+  sourceUrl?: string;
   license?: string;
   attribution?: string;
   assets: KenneyCatalogEntry[];
@@ -273,8 +275,31 @@ export class KenneyCatalogAdapter implements AssetAdapter {
         if (reqTags.has(tag.toLowerCase())) score += 4;
       }
       if (req.type === 'background' && entry.category === 'background') score += 4;
-      if (reqIdLower.includes('player') && entry.category === 'character') score += 4;
-      if (reqIdLower.includes('platform') && entry.category === 'tile') score += 4;
+      if (reqIdLower.includes('player') && entry.category === 'character') {
+        score += entry.tags.includes('enemies') ? -10 : 6;
+        if (entry.id.includes('idle') || entry.id.includes('front')) score += 4;
+      }
+      if (reqIdLower.includes('enemy')) {
+        if (entry.tags.includes('enemies') || entry.id.includes('slime') || entry.id.includes('bee') || entry.id.includes('frog')) {
+          score += 12;
+        } else if (entry.tags.includes('characters')) {
+          score -= 10;
+        }
+      }
+      if (reqIdLower.includes('collectible')) {
+        if (entry.id.startsWith('coin_') || entry.id.startsWith('gem_')) score += 18;
+        else if (entry.id.includes('coin') || entry.id.includes('gem') || entry.id.includes('star')) score += 8;
+      }
+      if (reqIdLower.includes('platform') && entry.category === 'tile') {
+        score += 6;
+        if (entry.id.includes('terrain_grass_block') || entry.id.includes('terrain_grass_horizontal_middle') || entry.id.includes('grass_mid')) {
+          score += 10;
+        }
+      }
+      if (reqIdLower.includes('prop') && entry.category === 'prop') {
+        score += 6;
+        if (entry.id.includes('bush') || entry.id.includes('mushroom') || entry.id.includes('plant')) score += 6;
+      }
       const entryPack = entry.packName ?? catalog.packName;
       if (this.preferredPackName && entryPack === this.preferredPackName) score += 6;
 
@@ -315,6 +340,7 @@ export class KenneyCatalogAdapter implements AssetAdapter {
       height: best.entry.height,
       metadata: {
         packName,
+        sourceUrl: best.entry.sourceUrl ?? catalog.sourceUrl,
         catalogId: best.entry.id,
         category: best.entry.category,
         tags: best.entry.tags,
