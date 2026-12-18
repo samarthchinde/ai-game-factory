@@ -172,7 +172,7 @@ export class MenuScene extends Phaser.Scene {
         {
           fill: 0x1e293b,
           border: 0x64748b,
-          textColor: palette.text,
+          textColor: '#f8fafc',
           fontFamily: font,
           fontSize: '14px',
           onClick: () => {
@@ -189,7 +189,13 @@ export class MenuScene extends Phaser.Scene {
 
     if (session.testMode) {
       setGlobalTestHooks({
-        getState: () => ({ screen: 'menu', locale: session.locale }),
+        getState: () => ({
+          screen: 'menu',
+          locale: session.locale,
+          canvasWidth: width,
+          canvasHeight: height,
+          startButton: { x: width / 2, y: compact ? 350 : 366 },
+        }),
         act: (name) => {
           if (name === 'start') startGame(true);
         },

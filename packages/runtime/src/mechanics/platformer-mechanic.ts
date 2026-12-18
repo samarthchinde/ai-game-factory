@@ -303,31 +303,58 @@ export function createPlatformerMechanic(): MechanicInstance {
     },
     getTestHooks() {
       return {
-        getState: () => ({
-          mechanic: 'platformer',
-          level: state.level,
-          playerX: Math.round(state.playerX),
-          playerY: Math.round(state.playerY),
-          lives: state.lives,
-          score: state.score,
-          finished: state.finished,
-          won: state.won,
-          checkpointReached: Boolean(state.checkpointReached),
-          checkpointX: state.checkpointX,
-          checkpointY: state.checkpointY,
-          goalX: state.goalX,
-          goalY: state.goalY,
-          platformCount: state.platforms.length,
-          enemyCount: state.enemies.length,
-          spikeCount: state.spikes.length,
-          coinCount: state.coins.length,
-          platforms: state.platforms.map((p) => ({
-            x: Math.round(p.x),
-            y: Math.round(p.y),
-            w: Math.round(p.w),
-            moving: Boolean(p.vx),
-          })),
-        }),
+        getState: () => {
+          const animState = resolveCharacterAnimState({
+            grounded: state.grounded,
+            vx: state.vx,
+            vy: state.vy,
+            attacking: (state.attackTimer ?? 0) > 0,
+            hurt: (state.hurtTimer ?? 0) > 0,
+            dead: state.lives <= 0,
+          });
+          const hasSpritesheetAnims = ['idle', 'run', 'jump', 'fall', 'attack', 'hurt', 'death'].some((s) =>
+            sceneRef?.anims.exists(`player_${s}`),
+          );
+          return {
+            mechanic: 'platformer',
+            level: state.level,
+            playerX: Math.round(state.playerX),
+            playerY: Math.round(state.playerY),
+            vx: Math.round(state.vx),
+            vy: Math.round(state.vy),
+            grounded: state.grounded,
+            lives: state.lives,
+            invulnTimer: Number(state.invulnTimer.toFixed(2)),
+            score: state.score,
+            finished: state.finished,
+            won: state.won,
+            animState,
+            animMode: hasSpritesheetAnims ? 'spritesheet' : 'procedural-fallback',
+            aliveEnemies: state.enemies.filter((e) => e.alive).length,
+            enemies: state.enemies.map((e) => ({
+              id: e.id,
+              x: Math.round(e.x),
+              y: Math.round(e.y),
+              alive: e.alive,
+              hp: e.hp ?? 1,
+            })),
+            checkpointReached: Boolean(state.checkpointReached),
+            checkpointX: state.checkpointX,
+            checkpointY: state.checkpointY,
+            goalX: state.goalX,
+            goalY: state.goalY,
+            platformCount: state.platforms.length,
+            enemyCount: state.enemies.length,
+            spikeCount: state.spikes.length,
+            coinCount: state.coins.length,
+            platforms: state.platforms.map((p) => ({
+              x: Math.round(p.x),
+              y: Math.round(p.y),
+              w: Math.round(p.w),
+              moving: Boolean(p.vx),
+            })),
+          };
+        },
         act: (name, arg) => {
           if (name === 'move') testInput.move = arg === -1 ? -1 : arg === 1 ? 1 : 0;
           if (name === 'jump') testInput.jump = Boolean(arg ?? true);
