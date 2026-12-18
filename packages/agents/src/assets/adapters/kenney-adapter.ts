@@ -52,10 +52,76 @@ export interface KenneySearchQuery {
 export interface KenneyAdapterOptions {
   packsDir?: string;
   catalogFileName?: string;
+  preferredPackName?: string;
 }
 
 const DEFAULT_LICENSE = 'CC0-1.0';
 const DEFAULT_ATTRIBUTION = 'Kenney.nl (CC0 1.0 Universal)';
+
+function inferCategoryFromPath(relPath: string): KenneyAssetCategory {
+  const lower = relPath.toLowerCase();
+  if (lower.includes('background') || lower.includes('backdrop') || lower.includes('sky')) return 'background';
+  if (lower.includes('tile') || lower.includes('ground') || lower.includes('platform')) return 'tile';
+  if (lower.includes('character') || lower.includes('player') || lower.includes('hero') || lower.includes('enemy')) {
+    return 'character';
+  }
+  if (lower.includes('ui') || lower.includes('button') || lower.includes('panel') || lower.includes('hud')) {
+    return 'ui';
+  }
+  if (lower.includes('coin') || lower.includes('gem') || lower.includes('item')) return 'sprite';
+  return 'prop';
+}
+
+export async function buildKenneyCatalogFromDirectory(packsDir: string): Promise<KenneyCatalogFile> {
+  const resolvedRoot = path.resolve(packsDir);
+  const entries: KenneyCatalogEntry[] = [];
+
+  async function walk(dir: string): Promise<void> {
+    let items;
+    try {
+      items = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const item of items) {
+      const full = path.join(dir, item.name);
+      if (item.isDirectory()) {
+        await walk(full);
+        continue;
+      }
+      const ext = path.extname(item.name).toLowerCase();
+      if (ext !== '.png' && ext !== '.webp' && ext !== '.svg') continue;
+      const rel = path.relative(resolvedRoot, full).replace(/\\/g, '/');
+      const base = path.basename(item.name, ext);
+      const segments = rel.split('/');
+      const packName = segments.length > 1 ? segments[0]! : 'Kenney Local Pack';
+      const tags = rel
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 2);
+      entries.push({
+        id: base.toLowerCase().replace(/[^a-z0-9_-]+/g, '-'),
+        name: base,
+        category: inferCategoryFromPath(rel),
+        tags: Array.from(new Set(tags)),
+        packName,
+        file: rel,
+        format: ext.slice(1) as 'png' | 'webp' | 'svg',
+        license: DEFAULT_LICENSE,
+        attribution: `${packName} — ${DEFAULT_ATTRIBUTION}`,
+      });
+    }
+  }
+
+  await walk(resolvedRoot);
+  return {
+    version: '1.0',
+    packName: 'Kenney Local Library',
+    license: DEFAULT_LICENSE,
+    attribution: DEFAULT_ATTRIBUTION,
+    assets: entries,
+  };
+}
 
 function resolveSafePackFile(packsDir: string, relativeFile: string): string {
   if (!relativeFile || path.isAbsolute(relativeFile)) {
@@ -91,11 +157,13 @@ export class KenneyCatalogAdapter implements AssetAdapter {
   readonly gpuRequired = false;
   private readonly packsDir: string;
   private readonly catalogPath: string;
+  private preferredPackName?: string;
 
   constructor(options: KenneyAdapterOptions = {}) {
     const dataDir = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
     this.packsDir = path.resolve(options.packsDir ?? path.join(dataDir, 'assets', 'packs', 'kenney'));
     this.catalogPath = path.join(this.packsDir, options.catalogFileName ?? 'catalog.json');
+    this.preferredPackName = options.preferredPackName;
   }
 
   getPacksDir(): string {
@@ -207,6 +275,8 @@ export class KenneyCatalogAdapter implements AssetAdapter {
       if (req.type === 'background' && entry.category === 'background') score += 4;
       if (reqIdLower.includes('player') && entry.category === 'character') score += 4;
       if (reqIdLower.includes('platform') && entry.category === 'tile') score += 4;
+      const entryPack = entry.packName ?? catalog.packName;
+      if (this.preferredPackName && entryPack === this.preferredPackName) score += 6;
 
       if (score <= 0) continue;
       if (!best || score > best.score) {
@@ -215,6 +285,9 @@ export class KenneyCatalogAdapter implements AssetAdapter {
     }
 
     if (!best) return null;
+    if (!this.preferredPackName) {
+      this.preferredPackName = best.entry.packName ?? catalog.packName;
+    }
 
     const safeFilePath = resolveSafePackFile(this.packsDir, best.entry.file);
     let buffer: Buffer;

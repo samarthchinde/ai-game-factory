@@ -44,6 +44,66 @@ interface ComfyHistoryEntry {
   outputs?: Record<string, { images?: ComfyHistoryOutputImage[] }>;
 }
 
+export type Comfy2DWorkflowRole = 'background' | 'character' | 'tile' | 'prop' | 'collectible';
+
+export function inferComfy2DRole(req: AssetRequest): Comfy2DWorkflowRole {
+  const id = req.id.toLowerCase();
+  if (req.type === 'background' || id.includes('backdrop') || id.includes('bg')) return 'background';
+  if (id.includes('platform') || id.includes('tile') || id.includes('ground')) return 'tile';
+  if (id.includes('coin') || id.includes('collectible') || id.includes('gem')) return 'collectible';
+  if (id.includes('player') || id.includes('hero') || id.includes('enemy')) return 'character';
+  return 'prop';
+}
+
+export function buildComfy2DWorkflowPrompt(req: AssetRequest): {
+  role: Comfy2DWorkflowRole;
+  positive: string;
+  negative: string;
+  width: number;
+  height: number;
+  seed: number;
+} {
+  const role = inferComfy2DRole(req);
+  const brief = req.styleBrief;
+  const paletteDesc = brief
+    ? `color palette primary ${brief.palette.primary}, accent ${brief.palette.accent}, background ${brief.palette.background}`
+    : req.palette
+      ? `color palette primary ${req.palette.primary}, accent ${req.palette.accent}`
+      : 'vibrant cohesive game palette';
+  const lighting = brief?.lighting ?? 'soft directional 2D game lighting, crisp rim light';
+  const proportions = brief?.proportions ?? 'stylized readable 2D game proportions';
+  const styleDesc = `${req.artStyle} 2D game art style, ${brief?.themeDirection ?? req.prompt}, ${paletteDesc}, ${lighting}`;
+
+  let rolePrompt = '';
+  let negative = 'blurry, watermark, signature, text, UI overlay, photorealistic noise, deformed';
+  let width = req.width ?? 512;
+  let height = req.height ?? 512;
+
+  if (role === 'background') {
+    width = req.width ?? 768;
+    height = req.height ?? 512;
+    rolePrompt = `wide parallax 2D side-scrolling game background, layered depth, ${req.prompt}, no characters, no UI, ${styleDesc}`;
+    negative += ', characters, sprites, HUD, buttons';
+  } else if (role === 'tile') {
+    rolePrompt = `2D side-scroller modular ground platform tile block, clean horizontal edges, ${req.prompt}, ${styleDesc}`;
+  } else if (role === 'collectible') {
+    rolePrompt = `single centered 2D game collectible icon, glossy readable silhouette, ${req.prompt}, isolated on clean solid background, ${styleDesc}`;
+  } else if (role === 'character') {
+    rolePrompt = `single centered 2D game character sprite, side-view readable silhouette, ${proportions}, ${req.prompt}, isolated on clean solid background, ${styleDesc}`;
+  } else {
+    rolePrompt = `single centered 2D game environmental prop, ${req.prompt}, isolated on clean solid background, ${styleDesc}`;
+  }
+
+  return {
+    role,
+    positive: rolePrompt,
+    negative,
+    width,
+    height,
+    seed: brief?.seed ?? Math.floor(Math.random() * 1_000_000_000),
+  };
+}
+
 function buildDefaultTxt2ImgWorkflow(input: {
   checkpoint: string;
   prompt: string;
@@ -301,15 +361,14 @@ export class ComfyUIAdapter implements AssetAdapter {
       return null;
     }
 
-    const width = req.width ?? (req.type === 'background' ? 768 : 256);
-    const height = req.height ?? (req.type === 'background' ? 512 : 256);
+    const wfSpec = buildComfy2DWorkflowPrompt(req);
     const workflow = buildDefaultTxt2ImgWorkflow({
       checkpoint: selectedCheckpoint,
-      prompt: `${req.artStyle} game ${req.type}, ${req.prompt}, clean edges, game-ready`,
-      negativePrompt: 'blurry, watermark, text, low quality, deformed',
-      width,
-      height,
-      seed: Math.floor(Math.random() * 1_000_000_000),
+      prompt: wfSpec.positive,
+      negativePrompt: wfSpec.negative,
+      width: wfSpec.width,
+      height: wfSpec.height,
+      seed: wfSpec.seed,
     });
 
     const clientId = randomUUID();
@@ -370,11 +429,14 @@ export class ComfyUIAdapter implements AssetAdapter {
       licence: 'model-dependent',
       attribution: `Generated locally via ComfyUI (${selectedCheckpoint})`,
       commercialSafe: 'unknown',
-      width,
-      height,
+      width: wfSpec.width,
+      height: wfSpec.height,
       metadata: {
         promptId: submitted.prompt_id,
         checkpoint: selectedCheckpoint,
+        role: wfSpec.role,
+        seed: wfSpec.seed,
+        styleBrief: req.styleBrief,
         workflow,
         outputImage: firstImage,
       },

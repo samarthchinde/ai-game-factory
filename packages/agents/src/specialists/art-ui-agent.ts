@@ -12,7 +12,7 @@ import { KenneyCatalogAdapter } from '../assets/adapters/kenney-adapter.js';
 import { PixeloramaCatalogAdapter } from '../assets/adapters/pixelorama-adapter.js';
 import { TiledCatalogAdapter } from '../assets/adapters/tiled-adapter.js';
 import { AssetOrchestrator } from '../assets/asset-orchestrator.js';
-import type { AssetRequest } from '../assets/types.js';
+import type { AssetRequest, VisualStyleBrief } from '../assets/types.js';
 import { generateGameAssetsWithFallback } from '../providers/flux-provider.js';
 
 export interface ArtUIOutput {
@@ -144,6 +144,22 @@ export async function runArtAndUIPolishAgent(input: {
   if (input.mechanic !== 'prototype3d') {
     try {
       const orchestrator = input.assetOrchestrator ?? createDefault2DAssetOrchestrator(input.dataDir);
+      const styleBrief: VisualStyleBrief = {
+        artStyle: input.artStyle,
+        themeDirection: input.themeDirection,
+        lighting:
+          input.artStyle === 'futuristic'
+            ? 'neon rim lighting with high-contrast highlights'
+            : 'warm top-left key light with crisp cartoon rim highlights',
+        proportions:
+          input.artStyle === 'pixel'
+            ? 'compact 16-bit chibi sprite proportions'
+            : 'expressive readable 2D cartoon proportions with bold silhouettes',
+        palette,
+        seed: Math.abs(
+          Array.from(input.title).reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 17),
+        ),
+      };
       const requests: AssetRequest[] = [
         {
           id: 'backdrop',
@@ -153,6 +169,7 @@ export async function runArtAndUIPolishAgent(input: {
           artStyle: input.artStyle,
           mechanic: input.mechanic,
           palette,
+          styleBrief,
           width: 768,
           height: 512,
           tags: ['background', input.mechanic, input.artStyle],
@@ -165,6 +182,7 @@ export async function runArtAndUIPolishAgent(input: {
           artStyle: input.artStyle,
           mechanic: input.mechanic,
           palette,
+          styleBrief,
           width: 64,
           height: 64,
           tags: ['player', 'hero', 'character', input.mechanic],
@@ -177,6 +195,7 @@ export async function runArtAndUIPolishAgent(input: {
           artStyle: input.artStyle,
           mechanic: input.mechanic,
           palette,
+          styleBrief,
           width: 96,
           height: 32,
           tags: ['platform', 'tile', 'ground'],
@@ -189,6 +208,7 @@ export async function runArtAndUIPolishAgent(input: {
           artStyle: input.artStyle,
           mechanic: input.mechanic,
           palette,
+          styleBrief,
           width: 48,
           height: 48,
           tags: ['collectible', 'coin', 'item'],
@@ -201,6 +221,7 @@ export async function runArtAndUIPolishAgent(input: {
           artStyle: input.artStyle,
           mechanic: input.mechanic,
           palette,
+          styleBrief,
           width: 64,
           height: 64,
           tags: ['enemy', 'obstacle', 'hazard'],
@@ -213,6 +234,7 @@ export async function runArtAndUIPolishAgent(input: {
           artStyle: input.artStyle,
           mechanic: input.mechanic,
           palette,
+          styleBrief,
           width: 48,
           height: 48,
           tags: ['prop', 'decoration'],

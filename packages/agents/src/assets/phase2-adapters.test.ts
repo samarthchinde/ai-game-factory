@@ -6,8 +6,14 @@ import path from 'node:path';
 import { compile } from '@ai-game-factory/compiler';
 import type { GdlSpec } from '@ai-game-factory/gdl';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ComfyUIAdapter } from './adapters/comfyui-adapter.js';
-import { KenneyCatalogAdapter } from './adapters/kenney-adapter.js';
+import {
+  buildComfy2DWorkflowPrompt,
+  ComfyUIAdapter,
+} from './adapters/comfyui-adapter.js';
+import {
+  buildKenneyCatalogFromDirectory,
+  KenneyCatalogAdapter,
+} from './adapters/kenney-adapter.js';
 import {
   importPixeloramaSpritesheet,
   parsePixeloramaMetadata,
@@ -15,6 +21,7 @@ import {
 import { importTiledMap, parseTiledMapJson } from './adapters/tiled-adapter.js';
 import { AssetOrchestrator } from './asset-orchestrator.js';
 import { AssetStorage } from './asset-storage.js';
+import { ProceduralSvgAdapter } from './procedural-adapter.js';
 
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -365,5 +372,72 @@ describe('Phase 2 2D Asset Integration', () => {
     );
     const exportedMap = await fs.readFile(path.join(outDir, 'assets', 'level_tilemap.tmj'), 'utf8');
     expect(JSON.parse(exportedMap).tilewidth).toBe(32);
+  });
+
+  it('builds role-aware ComfyUI prompts, auto-discovers Kenney directory packs, and generates distinct cohesive procedural SVG assets', async () => {
+    const brief = {
+      artStyle: 'cartoon' as const,
+      themeDirection: 'lush tropical jungle ruins',
+      lighting: 'warm top-left sunlight',
+      proportions: 'expressive 2D cartoon proportions',
+      palette: { primary: '#22c55e', accent: '#facc15', background: '#052e16', text: '#f8fafc' },
+      seed: 4242,
+    };
+    const bgPrompt = buildComfy2DWorkflowPrompt({
+      id: 'backdrop',
+      name: 'Backdrop',
+      type: 'background',
+      prompt: 'jungle canopy',
+      artStyle: 'cartoon',
+      mechanic: 'platformer',
+      styleBrief: brief,
+    });
+    expect(bgPrompt.role).toBe('background');
+    expect(bgPrompt.width).toBe(768);
+    expect(bgPrompt.seed).toBe(4242);
+    expect(bgPrompt.positive).toContain('#22c55e');
+
+    const tilePrompt = buildComfy2DWorkflowPrompt({
+      id: 'platform',
+      name: 'Platform',
+      type: 'sprite',
+      prompt: 'mossy stone',
+      artStyle: 'cartoon',
+      mechanic: 'platformer',
+      styleBrief: brief,
+    });
+    expect(tilePrompt.role).toBe('tile');
+    expect(tilePrompt.seed).toBe(4242);
+
+    // Kenney directory discovery
+    const kenneyRoot = await makeTempDir('kenney-auto-');
+    await fs.mkdir(path.join(kenneyRoot, 'jungle-pack', 'characters'), { recursive: true });
+    await fs.mkdir(path.join(kenneyRoot, 'jungle-pack', 'tiles'), { recursive: true });
+    await fs.writeFile(path.join(kenneyRoot, 'jungle-pack', 'characters', 'hero.png'), TINY_PNG);
+    await fs.writeFile(path.join(kenneyRoot, 'jungle-pack', 'tiles', 'ground.png'), TINY_PNG);
+    const autoCat = await buildKenneyCatalogFromDirectory(kenneyRoot);
+    expect(autoCat.assets).toHaveLength(2);
+    expect(autoCat.assets.find((a) => a.id === 'hero')?.category).toBe('character');
+    expect(autoCat.assets.find((a) => a.id === 'ground')?.category).toBe('tile');
+
+    // Distinct procedural SVG outputs
+    const proc = new ProceduralSvgAdapter();
+    const outputs = await Promise.all(
+      ['backdrop', 'player', 'platform', 'collectible', 'enemy', 'prop'].map((id) =>
+        proc.generateOrFetch({
+          id,
+          name: id,
+          type: id === 'backdrop' ? 'background' : 'sprite',
+          prompt: 'colourful jungle platformer',
+          artStyle: 'cartoon',
+          mechanic: 'platformer',
+          palette: brief.palette,
+          styleBrief: brief,
+        }),
+      ),
+    );
+    const uniqueSvgs = new Set(outputs.map((o) => o?.buffer.toString('utf8')));
+    expect(uniqueSvgs.size).toBe(6);
+    expect(outputs.every((o) => o?.source === 'generated-procedural')).toBe(true);
   });
 });

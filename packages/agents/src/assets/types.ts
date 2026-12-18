@@ -27,6 +27,20 @@ export interface AdapterHealthStatus {
   note?: string;
 }
 
+export interface VisualStyleBrief {
+  artStyle: ArtStyle;
+  themeDirection: string;
+  lighting: string;
+  proportions: string;
+  palette: {
+    primary: string;
+    accent: string;
+    background: string;
+    text: string;
+  };
+  seed?: number;
+}
+
 export interface AssetRequest {
   id: string;
   name: string;
@@ -41,6 +55,7 @@ export interface AssetRequest {
     background: string;
     text: string;
   };
+  styleBrief?: VisualStyleBrief;
   width?: number;
   height?: number;
   tags?: string[];
