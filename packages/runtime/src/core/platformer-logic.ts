@@ -32,6 +32,10 @@ export interface PlatformEnemy {
   minX: number;
   maxX: number;
   alive: boolean;
+  behavior?: 'patrol' | 'chase';
+  hp?: number;
+  maxHp?: number;
+  hitTimer?: number;
 }
 
 export interface PlatformerState {
@@ -45,6 +49,9 @@ export interface PlatformerState {
   facing: 1 | -1;
   lives: number;
   invulnTimer: number;
+  hurtTimer?: number;
+  attackTimer?: number;
+  attackCooldown?: number;
   score: number;
   platforms: PlatformRect[];
   spikes: PlatformSpike[];
@@ -214,6 +221,9 @@ export function createPlatformerState(params: PlatformerParams, level = 1, width
     facing: 1,
     lives: params.lives,
     invulnTimer: 0,
+    hurtTimer: 0,
+    attackTimer: 0,
+    attackCooldown: 0,
     score: 0,
     platforms: generated.platforms,
     spikes: generated.spikes,
@@ -231,15 +241,60 @@ export function createPlatformerState(params: PlatformerParams, level = 1, width
 
 export function stepPlatformer(
   state: PlatformerState,
-  input: { move: -1 | 0 | 1; jump: boolean },
+  input: { move: -1 | 0 | 1; jump: boolean; attack?: boolean },
   dt: number,
   width = 800,
   height = 450,
-): { collectedCoin: boolean; stompedEnemy: boolean; hurt: boolean; levelCleared: boolean; finished: boolean; won: boolean } {
-  const out = { collectedCoin: false, stompedEnemy: false, hurt: false, levelCleared: false, finished: false, won: false };
+): {
+  collectedCoin: boolean;
+  stompedEnemy: boolean;
+  attacked: boolean;
+  jumped: boolean;
+  landed: boolean;
+  hurt: boolean;
+  levelCleared: boolean;
+  finished: boolean;
+  won: boolean;
+} {
+  const out = {
+    collectedCoin: false,
+    stompedEnemy: false,
+    attacked: false,
+    jumped: false,
+    landed: false,
+    hurt: false,
+    levelCleared: false,
+    finished: false,
+    won: false,
+  };
   if (state.finished) return out;
 
+  const wasGrounded = state.grounded;
   state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+  state.hurtTimer = Math.max(0, (state.hurtTimer ?? 0) - dt);
+  state.attackTimer = Math.max(0, (state.attackTimer ?? 0) - dt);
+  state.attackCooldown = Math.max(0, (state.attackCooldown ?? 0) - dt);
+
+  // Optional player attack when combatEnabled
+  if (state.params.combatEnabled && input.attack && state.attackCooldown <= 0) {
+    state.attackTimer = 0.22;
+    state.attackCooldown = 0.38;
+    out.attacked = true;
+    const hitCenterX = state.playerX + state.facing * 26;
+    for (const e of state.enemies) {
+      if (!e.alive) continue;
+      if (Math.abs(e.x - hitCenterX) <= 30 && Math.abs(e.y - state.playerY) <= 34) {
+        const nextHp = (e.hp ?? 1) - 1;
+        e.hp = nextHp;
+        e.hitTimer = 0.25;
+        if (nextHp <= 0) {
+          e.alive = false;
+          state.score += 100;
+          out.stompedEnemy = true;
+        }
+      }
+    }
+  }
 
   // Move moving platforms
   let carriedVx = 0;
@@ -259,6 +314,7 @@ export function stepPlatformer(
   if (input.jump && state.grounded) {
     state.vy = -state.params.jumpForce;
     state.grounded = false;
+    out.jumped = true;
   }
 
   state.vy += state.params.gravity * dt;
@@ -274,6 +330,7 @@ export function stepPlatformer(
       state.playerY = p.y - 18;
       state.vy = 0;
       state.grounded = true;
+      if (!wasGrounded) out.landed = true;
       break;
     }
   }
@@ -312,6 +369,7 @@ export function stepPlatformer(
     if (state.invulnTimer <= 0 && Math.hypot(s.x - state.playerX, s.y - state.playerY) < 22) {
       state.lives = Math.max(0, state.lives - 1);
       state.invulnTimer = 1.2;
+      state.hurtTimer = 0.35;
       state.vy = -240;
       out.hurt = true;
       break;
@@ -320,17 +378,28 @@ export function stepPlatformer(
 
   for (const e of state.enemies) {
     if (!e.alive) continue;
-    e.x += e.vx * dt;
+    e.hitTimer = Math.max(0, (e.hitTimer ?? 0) - dt);
+    const speedMag = Math.abs(e.vx);
+    if (e.behavior === 'chase' && Math.abs(state.playerX - e.x) < 145 && Math.abs(state.playerY - e.y) < 65) {
+      e.vx = state.playerX >= e.x ? speedMag : -speedMag;
+    }
+    e.x = Math.max(e.minX, Math.min(e.maxX, e.x + e.vx * dt));
     if (e.x <= e.minX || e.x >= e.maxX) e.vx *= -1;
     if (Math.hypot(e.x - state.playerX, e.y - state.playerY) < 28) {
       if (state.vy > 40 && state.playerY < e.y - 6) {
-        e.alive = false;
+        const nextHp = (e.hp ?? 1) - 1;
+        e.hp = nextHp;
+        e.hitTimer = 0.25;
         state.vy = -state.params.jumpForce * 0.65;
-        state.score += 100;
-        out.stompedEnemy = true;
+        if (nextHp <= 0) {
+          e.alive = false;
+          state.score += 100;
+          out.stompedEnemy = true;
+        }
       } else if (state.invulnTimer <= 0) {
         state.lives = Math.max(0, state.lives - 1);
         state.invulnTimer = 1.2;
+        state.hurtTimer = 0.35;
         state.vy = -220;
         out.hurt = true;
       }

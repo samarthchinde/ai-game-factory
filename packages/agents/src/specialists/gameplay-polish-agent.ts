@@ -124,6 +124,14 @@ export async function runGameplayPolishAgent(input: {
     if (tunedParams.checkpoints === undefined) {
       tunedParams.checkpoints = true;
     }
+    const promptText = input.prompt.toLowerCase();
+    if (tunedParams.combatEnabled === undefined) {
+      tunedParams.combatEnabled = /\b(fight|combat|attack|sword|battle|slash|defeat enemies)\b/.test(promptText);
+    }
+    if (tunedParams.enemyBehavior === undefined) {
+      tunedParams.enemyBehavior =
+        input.difficulty === 'hard' || tunedParams.combatEnabled ? 'mixed' : 'patrol';
+    }
     const lives = typeof tunedParams.lives === 'number' ? tunedParams.lives : 3;
     const enemies = typeof tunedParams.enemiesPerLevel === 'number' ? tunedParams.enemiesPerLevel : 2;
     const spikes = typeof tunedParams.spikesPerLevel === 'number' ? tunedParams.spikesPerLevel : 2;

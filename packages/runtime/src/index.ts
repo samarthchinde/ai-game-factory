@@ -1,6 +1,7 @@
 export const RUNTIME_PACKAGE_NAME = '@ai-game-factory/runtime';
 export const RUNTIME_VERSION = '0.1.0';
 export * from './core/audio.js';
+export * from './core/character-anim.js';
 export * from './core/dodge-logic.js';
 export * from './core/draw-logic.js';
 export * from './core/events.js';

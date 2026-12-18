@@ -311,6 +311,10 @@ export function generatePlatformerLevel(input: {
       : Math.round(host.x + host.w - 14);
 
     if (maxX - minX < 28) continue;
+    const mode = params.enemyBehavior ?? 'patrol';
+    const behavior: 'patrol' | 'chase' =
+      mode === 'chase' ? 'chase' : mode === 'mixed' && i % 2 === 1 ? 'chase' : 'patrol';
+    const maxHp = params.combatEnabled && profile.tier === 'hard' && i % 2 === 1 ? 2 : 1;
     enemies.push({
       id: i + 1,
       x: Math.round((minX + maxX) / 2),
@@ -319,6 +323,10 @@ export function generatePlatformerLevel(input: {
       minX,
       maxX,
       alive: true,
+      behavior,
+      hp: maxHp,
+      maxHp,
+      hitTimer: 0,
     });
   }
 

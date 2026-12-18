@@ -271,6 +271,8 @@ export interface PlatformerParams {
   difficulty?: 'easy' | 'medium' | 'hard';
   seed?: number;
   checkpoints?: boolean;
+  combatEnabled?: boolean;
+  enemyBehavior?: 'patrol' | 'chase' | 'mixed';
 }
 
 export interface TowerDefenseParams {

@@ -1,12 +1,22 @@
 import type { PlatformerSpec } from '@ai-game-factory/gdl';
 import Phaser from 'phaser';
 import {
+  applyCharacterAnimation,
+  resolveCharacterAnimState,
+} from '../core/character-anim.js';
+import {
   applyTiledMapToPlatformerState,
   createPlatformerState,
   stepPlatformer,
   type PlatformerState,
 } from '../core/platformer-logic.js';
-import { hexToInt, shakeScreen } from '../core/visuals.js';
+import {
+  burstParticles,
+  hexToInt,
+  playLandingDust,
+  shakeScreen,
+  spawnScorePopup,
+} from '../core/visuals.js';
 import type { MechanicContext, MechanicInstance } from './types.js';
 
 export function createPlatformerMechanic(): MechanicInstance {
@@ -21,9 +31,11 @@ export function createPlatformerMechanic(): MechanicInstance {
   let keyD: Phaser.Input.Keyboard.Key | undefined;
   let keyW: Phaser.Input.Keyboard.Key | undefined;
   let keySpace: Phaser.Input.Keyboard.Key | undefined;
+  let keyAttack: Phaser.Input.Keyboard.Key | undefined;
+  let keyJ: Phaser.Input.Keyboard.Key | undefined;
 
-  const touch = { move: 0 as -1 | 0 | 1, jump: false };
-  const testInput = { move: 0 as -1 | 0 | 1, jump: false };
+  const touch = { move: 0 as -1 | 0 | 1, jump: false, attack: false };
+  const testInput = { move: 0 as -1 | 0 | 1, jump: false, attack: false };
 
   return {
     id: 'platformer',
@@ -100,6 +112,9 @@ export function createPlatformerMechanic(): MechanicInstance {
       const playerSprite = hasPlayerTex
         ? scene.add.sprite(state.playerX, state.playerY, 'gf_asset_player').setDisplaySize(30, 36).setDepth(7)
         : null;
+      const basePlayerScale = playerSprite
+        ? { x: playerSprite.scaleX, y: playerSprite.scaleY }
+        : { x: 1, y: 1 };
       if (playerSprite && scene.anims.exists('player_idle')) {
         playerSprite.play('player_idle');
       }
@@ -118,6 +133,9 @@ export function createPlatformerMechanic(): MechanicInstance {
       };
       mkBtn(42, '◀', 0x0f172a, () => { touch.move = -1; }, () => { if (touch.move === -1) touch.move = 0; });
       mkBtn(104, '▶', 0x0f172a, () => { touch.move = 1; }, () => { if (touch.move === 1) touch.move = 0; });
+      if (spec.mechanic.params.combatEnabled) {
+        mkBtn(width - 118, 'ATK', 0xd97706, () => { touch.attack = true; }, () => { touch.attack = false; });
+      }
       mkBtn(width - 54, 'JUMP', 0x0284c7, () => { touch.jump = true; }, () => { touch.jump = false; });
 
       if (scene.input.keyboard) {
@@ -126,24 +144,47 @@ export function createPlatformerMechanic(): MechanicInstance {
         keyD = scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D);
         keyW = scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W);
         keySpace = scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+        keyAttack = scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.F);
+        keyJ = scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.J);
       }
 
       sceneRef = scene;
-      updateHandler = (_time: number, delta: number) => {
+      updateHandler = (time: number, delta: number) => {
         if (state.finished) return;
         const dt = Math.min(0.05, delta / 1000);
         const left = Boolean(cursors?.left?.isDown || keyA?.isDown || touch.move === -1 || testInput.move === -1);
         const right = Boolean(cursors?.right?.isDown || keyD?.isDown || touch.move === 1 || testInput.move === 1);
         const jump = Boolean(cursors?.up?.isDown || keyW?.isDown || keySpace?.isDown || touch.jump || testInput.jump);
+        const attack = Boolean(keyAttack?.isDown || keyJ?.isDown || touch.attack || testInput.attack);
         const move: -1 | 0 | 1 = left && !right ? -1 : right && !left ? 1 : 0;
 
-        const ev = stepPlatformer(state, { move, jump }, dt, width, height);
+        const ev = stepPlatformer(state, { move, jump, attack }, dt, width, height);
         if (ev.levelCleared) {
           rebuildLevelSprites();
+          ctxRef.audio.play('correct');
+          spawnScorePopup(scene, width / 2, 72, `LEVEL ${state.level}!`, spec.theme.palette.accent);
         }
-        if (ev.collectedCoin || ev.stompedEnemy || ev.levelCleared) ctxRef.audio.play('correct');
+        if (ev.jumped) ctxRef.audio.play('jump');
+        if (ev.landed && spec.theme.animations?.enabled !== false) {
+          playLandingDust(scene, state.playerX, state.playerY, spec.theme.palette.accent);
+        }
+        if (ev.attacked) ctxRef.audio.play('attack');
+        if (ev.collectedCoin) {
+          ctxRef.audio.play('collect');
+          if (spec.theme.animations?.enabled !== false) {
+            burstParticles(scene, state.playerX, state.playerY - 12, spec.theme.palette.accent, 6);
+            spawnScorePopup(scene, state.playerX, state.playerY - 24, '+50', spec.theme.palette.accent);
+          }
+        }
+        if (ev.stompedEnemy) {
+          ctxRef.audio.play('defeat');
+          if (spec.theme.animations?.enabled !== false) {
+            burstParticles(scene, state.playerX, state.playerY, spec.mechanic.params.enemyColor, 8);
+            spawnScorePopup(scene, state.playerX, state.playerY - 26, '+100', '#4ade80');
+          }
+        }
         if (ev.hurt) {
-          ctxRef.audio.play('wrong');
+          ctxRef.audio.play('hit');
           shakeScreen(scene, 0.012, 150);
         }
 
@@ -218,17 +259,26 @@ export function createPlatformerMechanic(): MechanicInstance {
             gfx.fillRect(e.x + 3, e.y - 6, 5, 5);
           }
         }
-        // Player character (robot/hero)
+        // Player character + animation state machine
         const playerVisible = state.invulnTimer <= 0 || Math.floor(state.invulnTimer * 14) % 2 === 0;
+        const animState = resolveCharacterAnimState({
+          grounded: state.grounded,
+          vx: state.vx,
+          vy: state.vy,
+          attacking: (state.attackTimer ?? 0) > 0,
+          hurt: (state.hurtTimer ?? 0) > 0,
+          dead: state.lives <= 0,
+        });
+        if ((state.attackTimer ?? 0) > 0) {
+          gfx.lineStyle(3, accCol, 0.9);
+          const sx = state.playerX + state.facing * 20;
+          gfx.strokeCircle(sx, state.playerY, 16);
+        }
         if (playerSprite) {
           playerSprite.setVisible(playerVisible);
           playerSprite.setPosition(state.playerX, state.playerY);
           playerSprite.setFlipX(state.facing < 0);
-          if (move !== 0 && scene.anims.exists('player_run')) {
-            if (playerSprite.anims.currentAnim?.key !== 'player_run') playerSprite.play('player_run');
-          } else if (move === 0 && scene.anims.exists('player_idle')) {
-            if (playerSprite.anims.currentAnim?.key !== 'player_idle') playerSprite.play('player_idle');
-          }
+          applyCharacterAnimation(scene, playerSprite, 'player', animState, basePlayerScale, time / 1000);
         } else if (playerVisible) {
           gfx.fillStyle(pCol, 1);
           gfx.fillRoundedRect(state.playerX - 13, state.playerY - 18, 26, 34, 6);
@@ -281,6 +331,7 @@ export function createPlatformerMechanic(): MechanicInstance {
         act: (name, arg) => {
           if (name === 'move') testInput.move = arg === -1 ? -1 : arg === 1 ? 1 : 0;
           if (name === 'jump') testInput.jump = Boolean(arg ?? true);
+          if (name === 'attack') testInput.attack = Boolean(arg ?? true);
         },
         solve: () => {
           state.score += 300;

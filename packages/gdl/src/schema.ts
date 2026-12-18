@@ -620,6 +620,8 @@ export const gdlJsonSchema = {
                   difficulty: { enum: ['easy', 'medium', 'hard'] },
                   seed: { type: 'integer', minimum: 0 },
                   checkpoints: { type: 'boolean' },
+                  combatEnabled: { type: 'boolean' },
+                  enemyBehavior: { enum: ['patrol', 'chase', 'mixed'] },
                 },
               },
             },
