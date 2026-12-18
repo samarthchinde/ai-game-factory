@@ -1,4 +1,4 @@
-import type { MechanicType } from '@ai-game-factory/gdl';
+import { getAllowedMechanicParams, type MechanicType } from '@ai-game-factory/gdl';
 
 export interface PromptPair {
   system: string;
@@ -54,22 +54,45 @@ export function buildContentPrompt(
     race: '{"params":{"laps":2,"opponents":3,"maxSpeed":340,"acceleration":220,"handling":270,"driftBoost":95,"nitroPower":140,"lives":3,"trackCount":3,"tracks":[{"name":"Neon Expressway","roadColor":"#1e293b","curbColor":"#06b6d4","sceneryColor":"#0f172a","curveIntensity":0.35}]}}',
     stack: '{"params":{"blockColors":["#f97316","#f59e0b","#10b981"],"startWidth":180,"speed":180,"speedRamp":10,"perfectTolerancePx":6,"targetLevel":12}}',
     draw: '{"params":{"secondsPerPrompt":45,"brushColors":["#0f172a","#ef4444","#3b82f6"],"brushSizes":[4,10,18]},"content":{"prompts":[{"word":"Rocket","hint":"Spacecraft"}]}}',
-    platformer: '{"params":{"playerColor":"#38bdf8","enemyColor":"#ef4444","platformColor":"#334155","gravity":760,"jumpForce":390,"moveSpeed":220,"lives":3,"levels":3,"coinsPerLevel":8,"enemiesPerLevel":3}}',
+    platformer: '{"params":{"playerColor":"#38bdf8","enemyColor":"#ef4444","platformColor":"#334155","gravity":760,"jumpForce":390,"moveSpeed":220,"lives":3,"levels":3,"coinsPerLevel":8,"enemiesPerLevel":3,"spikesPerLevel":2,"movingPlatforms":true}}',
     'tower-defense': '{"params":{"pathColor":"#475569","towerColor":"#06b6d4","enemyColor":"#ef4444","startingGold":140,"lives":10,"waves":4,"enemiesPerWave":7,"towerCost":50}}',
     prototype3d: '{"params":{"mode":"survival","biome":"cartoon_island","arenaSize":32,"playerColor":"#38bdf8","collectibleColor":"#fbbf24","obstacleColor":"#ef4444","collectibleCount":8,"obstacleCount":5,"timeLimitSeconds":75,"objectiveLabel":"Gather 8 island relics and survive hostile creatures!","collectibleName":"relics","enemyName":"island beasts"}}',
   };
 
+  const allowedParams = getAllowedMechanicParams(mechanic);
+
   return {
     system:
-      'You are a specialist Game Content Designer. Return ONLY valid JSON with "params" and (for quiz/guess/match/draw) "content". Tailor colors, counts, mode, and items uniquely to the user idea — never copy unrelated example text.',
+      'You are a specialist Game Content Designer. Return ONLY valid JSON with "params" and (for quiz/guess/match/draw) "content". Strictly use ONLY the allowed "params" keys — never add extra keys inside "params".',
     user: [
       `Game: "${title}" (${mechanic})`,
       `Idea: "${idea}"`,
+      `Allowed params keys ONLY: [${allowedParams.join(', ')}]. Do NOT include any other keys in params.`,
       mechanic === 'prototype3d'
         ? 'Allowed mode: "collector"|"survival"|"racing3d"|"space". Allowed biome: "fantasy_forest"|"futuristic_cyber"|"cartoon_island"|"deep_space"|"race_circuit".'
         : `Target item count: ${itemCount} (at least 5 for quiz/guess/draw, 4+ pairs for match).`,
       `Example for ${mechanic}: ${examples[mechanic]}`,
     ].join('\n'),
+    maxTokens: 2400,
+  };
+}
+
+export function buildContentRepairPrompt(input: {
+  mechanic: MechanicType;
+  title: string;
+  previousJson: string;
+  issues: string;
+}): PromptPair {
+  const allowedParams = getAllowedMechanicParams(input.mechanic);
+  return {
+    system:
+      'You are repairing an invalid GDL mechanic JSON object. Return ONLY the repaired valid JSON with "params" (and "content" if applicable). Preserve valid gameplay parameters and fix/remove ONLY the invalid properties.',
+    user: [
+      `Game: "${input.title}" (${input.mechanic})`,
+      `Allowed params keys ONLY: [${allowedParams.join(', ')}]`,
+      `Validation errors to fix:\n${input.issues}`,
+      `Previous JSON to repair:\n${input.previousJson}`,
+    ].join('\n\n'),
     maxTokens: 2400,
   };
 }

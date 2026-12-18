@@ -230,6 +230,8 @@ export interface PlatformerParams {
   levels: number;
   coinsPerLevel: number;
   enemiesPerLevel: number;
+  spikesPerLevel?: number;
+  movingPlatforms?: boolean;
 }
 
 export interface TowerDefenseParams {
@@ -353,6 +355,10 @@ export interface ValidationIssue {
   path: string;
   code: string;
   message: string;
+  mechanic?: string;
+  invalidProperty?: string;
+  expectedProperties?: string[];
+  receivedValue?: unknown;
 }
 
 export interface ValidationResult {

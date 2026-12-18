@@ -1,5 +1,5 @@
-import type { MechanicType } from '@ai-game-factory/gdl';
-import { buildContentPrompt, type LLMRouter } from '@ai-game-factory/llm';
+import { getAllowedMechanicParams, type MechanicType } from '@ai-game-factory/gdl';
+import { buildContentPrompt, buildContentRepairPrompt, type LLMRouter } from '@ai-game-factory/llm';
 
 export interface GameplayPolishOutput {
   params: Record<string, unknown>;
@@ -15,13 +15,25 @@ export async function runGameplayPolishAgent(input: {
   itemCount: number;
   difficulty: 'easy' | 'medium' | 'hard';
   router: LLMRouter;
+  previousOutput?: { params: Record<string, unknown>; content?: Record<string, unknown> };
+  repairIssues?: string;
 }): Promise<GameplayPolishOutput> {
-  const contentPrompt = buildContentPrompt(
-    input.mechanic,
-    input.title,
-    `${input.prompt} (difficulty: ${input.difficulty})`,
-    input.itemCount,
-  );
+  const contentPrompt =
+    input.repairIssues && input.previousOutput
+      ? buildContentRepairPrompt({
+          mechanic: input.mechanic,
+          title: input.title,
+          previousJson: JSON.stringify(input.previousOutput),
+          issues: input.repairIssues,
+        })
+      : buildContentPrompt(
+          input.mechanic,
+          input.title,
+          `${input.prompt} (difficulty: ${input.difficulty})`,
+          input.itemCount,
+        );
+
+  const allowedParams = getAllowedMechanicParams(input.mechanic);
 
   const contentRes = await input.router.callJSON<{
     params: Record<string, unknown>;
@@ -35,8 +47,19 @@ export async function runGameplayPolishAgent(input: {
     validate: (v) => {
       if (!v || typeof v !== 'object') return { ok: false, issues: ['Expected object'] };
       const obj = v as Record<string, unknown>;
-      if (!obj.params || typeof obj.params !== 'object') {
+      if (!obj.params || typeof obj.params !== 'object' || Array.isArray(obj.params)) {
         return { ok: false, issues: ['Missing params object'] };
+      }
+      const p = obj.params as Record<string, unknown>;
+      const extraKeys = Object.keys(p).filter((k) => !allowedParams.includes(k));
+      if (extraKeys.length > 0) {
+        return {
+          ok: false,
+          issues: extraKeys.map(
+            (k) =>
+              `$.mechanic.params: unexpected property "${k}" (received ${JSON.stringify(p[k])}) for mechanic "${input.mechanic}". Allowed params: [${allowedParams.join(', ')}]`,
+          ),
+        };
       }
       return {
         ok: true,

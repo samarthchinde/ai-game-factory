@@ -598,6 +598,8 @@ export const gdlJsonSchema = {
                   levels: { type: 'integer', minimum: 1, maximum: 5 },
                   coinsPerLevel: { type: 'integer', minimum: 3, maximum: 20 },
                   enemiesPerLevel: { type: 'integer', minimum: 1, maximum: 10 },
+                  spikesPerLevel: { type: 'integer', minimum: 0, maximum: 10 },
+                  movingPlatforms: { type: 'boolean' },
                 },
               },
             },
