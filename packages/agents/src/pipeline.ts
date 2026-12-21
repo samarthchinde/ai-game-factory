@@ -18,6 +18,7 @@ import {
 } from '@ai-game-factory/llm';
 import { checkTextSafety, runGates } from '@ai-game-factory/qa';
 import { runArtAndUIPolishAgent, type ArtUIOutput } from './specialists/art-ui-agent.js';
+import { resolveDataDir } from './assets/paths.js';
 import { runAudioAndAnimationAgent, type AudioAnimationOutput } from './specialists/audio-animation-agent.js';
 import { runGameplayPolishAgent } from './specialists/gameplay-polish-agent.js';
 import { extractFallbackTitle } from './title.js';
@@ -391,7 +392,9 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   // 4. theme (Agent 1: 2D Art & UI Polish Agent + Agent 2: Audio & Animation Agent)
   checkCancelled(cb);
   cb.onStepStart('theme', 1);
-  const dataDir = process.env.DATA_DIR ?? path.dirname(input.buildsDir);
+  const dataDir = input.buildsDir
+    ? path.dirname(input.buildsDir)
+    : resolveDataDir(process.env.DATA_DIR);
   const [artOut, audioOut] = await Promise.all([
     runArtAndUIPolishAgent({
       jobId: input.jobId,

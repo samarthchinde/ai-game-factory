@@ -1,4 +1,3 @@
-import path from 'node:path';
 import type {
   ArtStyle,
   AssetManifestEntry,
@@ -12,6 +11,7 @@ import { KenneyCatalogAdapter } from '../assets/adapters/kenney-adapter.js';
 import { PixeloramaCatalogAdapter } from '../assets/adapters/pixelorama-adapter.js';
 import { TiledCatalogAdapter } from '../assets/adapters/tiled-adapter.js';
 import { AssetOrchestrator } from '../assets/asset-orchestrator.js';
+import { resolveDataDir } from '../assets/paths.js';
 import type { AssetRequest, VisualStyleBrief } from '../assets/types.js';
 import { generateGameAssetsWithFallback } from '../providers/flux-provider.js';
 
@@ -86,15 +86,15 @@ const STYLE_DEFAULTS: Record<
 };
 
 export function createDefault2DAssetOrchestrator(dataDir?: string): AssetOrchestrator {
-  const resolvedDataDir = dataDir ?? process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+  const resolvedDataDir = resolveDataDir(dataDir);
   const orchestrator = new AssetOrchestrator({
     dataDir: resolvedDataDir,
     allowSimultaneousGpu: false,
     includeProceduralFallback: true,
   });
-  orchestrator.registerAdapter(new PixeloramaCatalogAdapter());
-  orchestrator.registerAdapter(new KenneyCatalogAdapter());
-  orchestrator.registerAdapter(new TiledCatalogAdapter());
+  orchestrator.registerAdapter(new PixeloramaCatalogAdapter({ dataDir: resolvedDataDir }));
+  orchestrator.registerAdapter(new KenneyCatalogAdapter({ dataDir: resolvedDataDir }));
+  orchestrator.registerAdapter(new TiledCatalogAdapter({ dataDir: resolvedDataDir }));
   orchestrator.registerAdapter(new ComfyUIAdapter());
   return orchestrator;
 }

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { resolveDataDir } from '@ai-game-factory/agents';
 import { z } from 'zod';
 
 const optionalNonEmptyUrl = z
@@ -95,7 +96,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     port: v.PORT,
     gamesPort: v.GAMES_PORT,
     host: v.HOST,
-    dataDir: path.resolve(v.DATA_DIR),
+    dataDir: resolveDataDir(v.DATA_DIR),
     publicBaseUrl: v.PUBLIC_BASE_URL,
     webOrigin: v.WEB_ORIGIN,
     staticWebDir: v.STATIC_WEB_DIR ? path.resolve(v.STATIC_WEB_DIR) : undefined,

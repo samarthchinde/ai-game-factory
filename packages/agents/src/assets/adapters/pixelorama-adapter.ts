@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AssetManifestEntry, SpriteAnimationDef } from '@ai-game-factory/gdl';
 import type { AssetStorage } from '../asset-storage.js';
+import { resolveAssetsRoot } from '../paths.js';
 import type {
   AdapterHealthStatus,
   AssetAdapter,
@@ -211,9 +212,9 @@ export class PixeloramaCatalogAdapter implements AssetAdapter {
   readonly gpuRequired = false;
   private readonly sheetsDir: string;
 
-  constructor(options: { sheetsDir?: string } = {}) {
-    const dataDir = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
-    this.sheetsDir = path.resolve(options.sheetsDir ?? path.join(dataDir, 'assets', 'spritesheets'));
+  constructor(options: { dataDir?: string; sheetsDir?: string } = {}) {
+    const assetsRoot = resolveAssetsRoot(options.dataDir);
+    this.sheetsDir = path.resolve(options.sheetsDir ?? path.join(assetsRoot, 'spritesheets'));
   }
 
   async probe(): Promise<AdapterHealthStatus> {

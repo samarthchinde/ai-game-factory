@@ -21,6 +21,7 @@ import {
 import { importTiledMap, parseTiledMapJson } from './adapters/tiled-adapter.js';
 import { AssetOrchestrator } from './asset-orchestrator.js';
 import { AssetStorage } from './asset-storage.js';
+import { findRepoRoot, resolveAssetsRoot, resolveDataDir } from './paths.js';
 import { ProceduralSvgAdapter } from './procedural-adapter.js';
 
 const TINY_PNG = Buffer.from(
@@ -439,5 +440,84 @@ describe('Phase 2 2D Asset Integration', () => {
     const uniqueSvgs = new Set(outputs.map((o) => o?.buffer.toString('utf8')));
     expect(uniqueSvgs.size).toBe(6);
     expect(outputs.every((o) => o?.source === 'generated-procedural')).toBe(true);
+  });
+
+  it('resolves relative DATA_DIR to repository root, preserves absolute DATA_DIR, and handles missing catalog/files', async () => {
+    const repoRoot = findRepoRoot();
+    expect(repoRoot).toBeTruthy();
+
+    // Relative DATA_DIR=./data from apps/server must resolve to <repoRoot>/data
+    const serverSubdir = path.join(repoRoot!, 'apps', 'server');
+    const resolvedRelative = resolveDataDir('./data', serverSubdir);
+    expect(resolvedRelative).toBe(path.join(repoRoot!, 'data'));
+    expect(resolveAssetsRoot('./data', serverSubdir)).toBe(path.join(repoRoot!, 'data', 'assets'));
+
+    // Explicit absolute DATA_DIR is preserved verbatim
+    const absTemp = await makeTempDir('abs-data-dir-');
+    expect(resolveDataDir(absTemp, serverSubdir)).toBe(path.resolve(absTemp));
+
+    // Repository Kenney pack discovery (433 PNGs)
+    const kenneyRepo = new KenneyCatalogAdapter({ dataDir: resolvedRelative });
+    const repoProbe = await kenneyRepo.probe();
+    expect(repoProbe.reachable).toBe(true);
+    expect(repoProbe.note).toContain('433');
+
+    // Missing catalog returns reachable=false
+    const emptyDir = await makeTempDir('kenney-empty-');
+    const kenneyMissing = new KenneyCatalogAdapter({ dataDir: emptyDir });
+    const missingProbe = await kenneyMissing.probe();
+    expect(missingProbe.reachable).toBe(false);
+
+    // Missing asset file returns null and orchestrator falls back to procedural
+    const brokenPackDir = path.join(emptyDir, 'assets', 'packs', 'kenney');
+    await fs.mkdir(brokenPackDir, { recursive: true });
+    await fs.writeFile(
+      path.join(brokenPackDir, 'catalog.json'),
+      JSON.stringify({
+        version: '1.0',
+        packName: 'Broken Pack',
+        license: 'CC0-1.0',
+        assets: [
+          {
+            id: 'missing-hero',
+            name: 'Missing Hero',
+            category: 'character',
+            tags: ['player', 'hero'],
+            file: 'nonexistent/hero.png',
+            format: 'png',
+          },
+        ],
+      }),
+    );
+    const kenneyBrokenFile = new KenneyCatalogAdapter({ dataDir: emptyDir });
+    expect((await kenneyBrokenFile.probe()).reachable).toBe(true);
+    const missingFileOut = await kenneyBrokenFile.generateOrFetch({
+      id: 'player',
+      name: 'Player',
+      type: 'sprite',
+      prompt: 'hero',
+      artStyle: 'cartoon',
+      mechanic: 'platformer',
+      tags: ['player', 'hero'],
+    });
+    expect(missingFileOut).toBeNull();
+
+    const orchestrator = new AssetOrchestrator({ dataDir: emptyDir, includeProceduralFallback: true });
+    orchestrator.registerAdapter(kenneyBrokenFile);
+    const fallbackRes = await orchestrator.resolveAsset(
+      {
+        id: 'player',
+        name: 'Player',
+        type: 'sprite',
+        prompt: 'hero',
+        artStyle: 'cartoon',
+        mechanic: 'platformer',
+        tags: ['player', 'hero'],
+      },
+      ['kenney', 'procedural'],
+    );
+    expect(fallbackRes.entry.provider).toBe('procedural-svg');
+    expect(fallbackRes.entry.status).toBe('fallback');
+    expect(fallbackRes.warnings.length).toBeGreaterThan(0);
   });
 });

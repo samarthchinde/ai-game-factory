@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AssetManifestEntry } from '@ai-game-factory/gdl';
 import type { AssetStorage } from '../asset-storage.js';
+import { resolveAssetsRoot } from '../paths.js';
 import type {
   AdapterHealthStatus,
   AssetAdapter,
@@ -184,9 +185,9 @@ export class TiledCatalogAdapter implements AssetAdapter {
   readonly gpuRequired = false;
   private readonly mapsDir: string;
 
-  constructor(options: { mapsDir?: string } = {}) {
-    const dataDir = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
-    this.mapsDir = path.resolve(options.mapsDir ?? path.join(dataDir, 'assets', 'tilemaps'));
+  constructor(options: { dataDir?: string; mapsDir?: string } = {}) {
+    const assetsRoot = resolveAssetsRoot(options.dataDir);
+    this.mapsDir = path.resolve(options.mapsDir ?? path.join(assetsRoot, 'tilemaps'));
   }
 
   async probe(): Promise<AdapterHealthStatus> {

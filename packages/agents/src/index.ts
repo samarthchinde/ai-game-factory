@@ -6,6 +6,7 @@ export * from './assets/adapters/tiled-adapter.js';
 export * from './assets/asset-orchestrator.js';
 export * from './assets/asset-storage.js';
 export * from './assets/gpu-scheduler.js';
+export * from './assets/paths.js';
 export * from './assets/procedural-adapter.js';
 export * from './assets/types.js';
 export * from './pipeline.js';

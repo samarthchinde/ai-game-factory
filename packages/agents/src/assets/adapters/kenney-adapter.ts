@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ArtStyle, AssetFormat, MechanicType } from '@ai-game-factory/gdl';
+import { resolveAssetsRoot } from '../paths.js';
 import type {
   AdapterHealthStatus,
   AssetAdapter,
@@ -52,6 +53,7 @@ export interface KenneySearchQuery {
 }
 
 export interface KenneyAdapterOptions {
+  dataDir?: string;
   packsDir?: string;
   catalogFileName?: string;
   preferredPackName?: string;
@@ -162,8 +164,8 @@ export class KenneyCatalogAdapter implements AssetAdapter {
   private preferredPackName?: string;
 
   constructor(options: KenneyAdapterOptions = {}) {
-    const dataDir = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
-    this.packsDir = path.resolve(options.packsDir ?? path.join(dataDir, 'assets', 'packs', 'kenney'));
+    const assetsRoot = resolveAssetsRoot(options.dataDir);
+    this.packsDir = path.resolve(options.packsDir ?? path.join(assetsRoot, 'packs', 'kenney'));
     this.catalogPath = path.join(this.packsDir, options.catalogFileName ?? 'catalog.json');
     this.preferredPackName = options.preferredPackName;
   }
