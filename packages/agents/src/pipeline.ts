@@ -139,12 +139,17 @@ function assembleSpecObject(input: {
       emoji: themePart.emoji,
       artStyle: themePart.artStyle,
       backgroundStyle: themePart.backgroundStyle,
-      animations: themePart.animations,
+      animations: {
+        ...themePart.animations,
+        ...(audioPart.animationIntensity ? { intensity: audioPart.animationIntensity } : {}),
+        ...(audioPart.animationDesign ? { design: audioPart.animationDesign } : {}),
+      },
     },
     audio: {
       preset: audioPart.preset,
       sfxVolume: audioPart.sfxVolume,
       music: audioPart.music,
+      ...(audioPart.design ? { design: audioPart.design } : {}),
     },
     ui: {
       subtitle: `${plan.mechanic.toUpperCase()} · ${plan.artStyle.toUpperCase()}`,
@@ -413,6 +418,12 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
       mechanic: plan.mechanic,
       tone: plan.tone,
       audioEnabled: input.options?.audioEnabled ?? true,
+      title: plan.title,
+      prompt,
+      artStyle: plan.artStyle,
+      animationEnabled: input.options?.animationEnabled ?? true,
+      router,
+      jobId: input.jobId,
     }),
   ]);
   let themePart = artOut;
@@ -485,6 +496,11 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
         : 'Art & UI + Audio & Animation Agents',
     emoji: themePart.emoji.icon,
     artStyle: themePart.artStyle,
+    audioMood: audioPart.design?.mood,
+    audioPreset: audioPart.preset,
+    musicGenre: audioPart.music.genre,
+    animIdleStyle: audioPart.animationDesign?.idleStyle,
+    audioFallbackUsed: audioPart.usedFallback,
     assetCount: totalAssets,
     ...(plan.mechanic === 'prototype3d' ? { glbCount, fallbackCount, themeBiome } : {}),
   });

@@ -105,6 +105,32 @@ export interface ScoringSection {
   streakBonus: number;
 }
 
+export interface AnimationDesignSpec {
+  idleStyle: 'gentle_float' | 'breathe' | 'hover_bob' | 'alert_pulse';
+  moveStyle: 'glide' | 'bouncy_run' | 'snappy_dash' | 'march';
+  jumpSquash: number;
+  collectFeedback: 'sparkle_burst' | 'gentle_ripple' | 'neon_flash';
+  enemyMotion: 'smooth_glide' | 'erratic_dart' | 'heavy_patrol';
+  transitionStyle: 'fade' | 'flash' | 'slide';
+}
+
+export interface AudioDesignSpec {
+  mood: 'calm' | 'mysterious' | 'energetic' | 'heroic' | 'tense' | 'playful';
+  intensity: 'low' | 'medium' | 'high';
+  tempoBpm: number;
+  ambientSoundscape: 'underwater' | 'forest' | 'cyber_city' | 'dungeon' | 'space' | 'arcade' | 'none';
+  sfxStyle: 'soft_sine' | 'warm_triangle' | 'crisp_chiptune' | 'synth_pulse';
+  pitchShift: number;
+  eventCues?: {
+    jump?: string;
+    collect?: string;
+    hurt?: string;
+    checkpoint?: string;
+    victory?: string;
+    gameOver?: string;
+  };
+}
+
 export interface ThemeSection {
   palette: {
     primary: string;
@@ -121,6 +147,7 @@ export interface ThemeSection {
   animations?: {
     enabled: boolean;
     intensity: 'subtle' | 'normal' | 'juicy';
+    design?: AnimationDesignSpec;
   };
 }
 
@@ -132,6 +159,7 @@ export interface AudioSection {
     genre: MusicGenre;
     volume: number;
   };
+  design?: AudioDesignSpec;
 }
 
 export interface SocialSection {

@@ -113,6 +113,48 @@ export function buildThemePrompt(title: string, themeDirection: string, tone: st
   };
 }
 
+export function buildAudioAnimationPrompt(input: {
+  title: string;
+  prompt: string;
+  mechanic: MechanicType;
+  artStyle: string;
+  tone: string;
+}): PromptPair {
+  return {
+    system:
+      'You are the Audio & Animation Director for Parivestra AI Game Factory. Return ONLY valid JSON matching the schema. Tailor music mood, tempoBpm, ambientSoundscape, sfxStyle, pitchShift, eventCues, and character/world animation styles specifically to the game atmosphere and pace.',
+    user: [
+      `Game: "${input.title}" (${input.mechanic}, artStyle: ${input.artStyle}, tone: ${input.tone})`,
+      `Concept: "${input.prompt}"`,
+      'Schema: {',
+      '  "audio": {',
+      '    "preset": "playful"|"calm"|"arcade"|"none",',
+      '    "musicGenre": "upbeat"|"ambient"|"arcade"|"puzzle"|"none",',
+      '    "sfxVolume": number(0.2..1.0),',
+      '    "musicVolume": number(0.1..0.6),',
+      '    "mood": "calm"|"mysterious"|"energetic"|"heroic"|"tense"|"playful",',
+      '    "intensity": "low"|"medium"|"high",',
+      '    "tempoBpm": number(60..180),',
+      '    "ambientSoundscape": "underwater"|"forest"|"cyber_city"|"dungeon"|"space"|"arcade"|"none",',
+      '    "sfxStyle": "soft_sine"|"warm_triangle"|"crisp_chiptune"|"synth_pulse",',
+      '    "pitchShift": number(0.6..1.5),',
+      '    "eventCues": { "jump": string, "collect": string, "hurt": string, "checkpoint": string, "victory": string, "gameOver": string }',
+      '  },',
+      '  "animation": {',
+      '    "intensity": "subtle"|"normal"|"juicy",',
+      '    "idleStyle": "gentle_float"|"breathe"|"hover_bob"|"alert_pulse",',
+      '    "moveStyle": "glide"|"bouncy_run"|"snappy_dash"|"march",',
+      '    "jumpSquash": number(0.04..0.28),',
+      '    "collectFeedback": "sparkle_burst"|"gentle_ripple"|"neon_flash",',
+      '    "enemyMotion": "smooth_glide"|"erratic_dart"|"heavy_patrol",',
+      '    "transitionStyle": "fade"|"flash"|"slide"',
+      '  }',
+      '}',
+    ].join('\n'),
+    maxTokens: 900,
+  };
+}
+
 export function buildReviewPrompt(specJsonSummary: string): PromptPair {
   return {
     system:

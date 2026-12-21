@@ -1,4 +1,4 @@
-import type { AudioPreset, MusicGenre } from '@ai-game-factory/gdl';
+import type { AudioDesignSpec, AudioPreset, MusicGenre } from '@ai-game-factory/gdl';
 
 export type SoundEffect =
   | 'correct'
@@ -124,10 +124,15 @@ export class ProceduralAudio {
     initialMuted = false,
     sfxVolume = 0.75,
     musicVolume = 0.25,
+    private readonly design?: AudioDesignSpec,
   ) {
     this.muted = initialMuted;
     this.sfxVolume = Math.max(0, Math.min(1, sfxVolume));
     this.musicVolume = Math.max(0, Math.min(1, musicVolume));
+  }
+
+  getDesignSummary(): AudioDesignSpec | null {
+    return this.design ?? null;
   }
 
   getSfxVolume(): number {
@@ -184,25 +189,37 @@ export class ProceduralAudio {
     this.activeGenre = genre;
     this.musicStep = 0;
     const pat = MUSIC_PATTERNS[genre];
+    const tempoMs = this.design?.tempoBpm
+      ? Math.max(120, Math.min(800, Math.round(60_000 / (this.design.tempoBpm * 2))))
+      : pat.tempoMs;
+    const pitchShift = this.design?.pitchShift ?? 1;
+    const waveMap: Record<NonNullable<AudioDesignSpec['sfxStyle']>, OscillatorType> = {
+      soft_sine: 'sine',
+      warm_triangle: 'triangle',
+      crisp_chiptune: 'square',
+      synth_pulse: 'sawtooth',
+    };
+    const musicWave = this.design?.sfxStyle ? waveMap[this.design.sfxStyle] : pat.wave;
 
     this.musicTimer = setInterval(() => {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
-      const freq = pat.notes[this.musicStep % pat.notes.length] ?? 262;
+      const baseFreq = pat.notes[this.musicStep % pat.notes.length] ?? 262;
+      const freq = Math.max(80, Math.min(2000, baseFreq * pitchShift));
       this.musicStep += 1;
 
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = pat.wave;
+      osc.type = musicWave;
       osc.frequency.setValueAtTime(freq, now);
       const peak = 0.06 * this.musicVolume;
       gain.gain.setValueAtTime(Math.max(0.001, peak), now);
-      gain.gain.exponentialRampToValueAtTime(0.0005, now + (pat.tempoMs / 1000) * 0.85);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + (tempoMs / 1000) * 0.85);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
       osc.start(now);
-      osc.stop(now + (pat.tempoMs / 1000) * 0.9);
-    }, pat.tempoMs);
+      osc.stop(now + (tempoMs / 1000) * 0.9);
+    }, tempoMs);
   }
 
   stopMusic(): void {
@@ -223,12 +240,20 @@ export class ProceduralAudio {
     }
 
     const steps = PRESET_TONES[this.preset][effect];
+    const pitchShift = this.design?.pitchShift ?? 1;
+    const waveMap: Record<NonNullable<AudioDesignSpec['sfxStyle']>, OscillatorType> = {
+      soft_sine: 'sine',
+      warm_triangle: 'triangle',
+      crisp_chiptune: 'square',
+      synth_pulse: 'sawtooth',
+    };
+    const overrideWave = this.design?.sfxStyle ? waveMap[this.design.sfxStyle] : undefined;
     let offset = this.ctx.currentTime;
     for (const step of steps) {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = step.type;
-      osc.frequency.setValueAtTime(step.freq, offset);
+      osc.type = overrideWave ?? step.type;
+      osc.frequency.setValueAtTime(Math.max(60, Math.min(3000, step.freq * pitchShift)), offset);
       gain.gain.setValueAtTime(Math.max(0.001, step.gain * this.sfxVolume), offset);
       gain.gain.exponentialRampToValueAtTime(0.001, offset + step.duration);
       osc.connect(gain);

@@ -165,6 +165,8 @@ export class PlayScene extends Phaser.Scene {
           canvasWidth: width,
           canvasHeight: height,
           pauseButton: { x: width - 28, y: 28 },
+          audioDesign: session.audio.getDesignSummary(),
+          animationDesign: spec.theme.animations?.design ?? null,
           ...mHooks.getState(),
         }),
         act: (name, arg) => {

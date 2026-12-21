@@ -344,7 +344,15 @@ export function createPlatformerMechanic(): MechanicInstance {
           playerSprite.setVisible(playerVisible);
           playerSprite.setPosition(state.playerX, state.playerY);
           playerSprite.setFlipX(state.facing < 0);
-          applyCharacterAnimation(scene, playerSprite, 'player', animState, basePlayerScale, time / 1000);
+          applyCharacterAnimation(
+            scene,
+            playerSprite,
+            'player',
+            animState,
+            basePlayerScale,
+            time / 1000,
+            spec.theme.animations?.design,
+          );
         } else if (playerVisible) {
           gfx.fillStyle(pCol, 1);
           gfx.fillRoundedRect(state.playerX - 13, state.playerY - 18, 26, 34, 6);
