@@ -30,7 +30,7 @@ export function CreatePage() {
   const [prompt, setPrompt] = useState('');
   const [mechanic, setMechanic] = useState('auto');
   const [gameType, setGameType] = useState<'auto' | '2d' | '3d-prototype'>('auto');
-  const [artStyle, setArtStyle] = useState('cartoon');
+  const [artStyle, setArtStyle] = useState('auto');
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [languageMode, setLanguageMode] = useState<'en' | 'hi' | 'both'>('en');
   const [audioEnabled, setAudioEnabled] = useState(true);

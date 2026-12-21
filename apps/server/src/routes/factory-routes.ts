@@ -49,7 +49,7 @@ const createProjectSchema = z
           .optional(),
         gameType: z.enum(['auto', '2d', '3d-prototype']).optional(),
         artStyle: z
-          .enum(['cartoon', 'pixel', 'minimalist', 'fantasy', 'futuristic', 'casual'])
+          .enum(['auto', 'cartoon', 'pixel', 'minimalist', 'fantasy', 'futuristic', 'casual'])
           .optional(),
         difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
         locales: z.array(z.string().min(2).max(10)).min(1).max(5).optional(),

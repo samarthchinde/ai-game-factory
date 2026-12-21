@@ -97,10 +97,21 @@ export class MockProvider implements LLMProvider {
                     : mechanic === 'race'
                       ? 'Turbo Drift Highway'
                       : `Mock ${mechanic.toUpperCase()} Game`;
+        const inferredArtStyle =
+          lower.includes('neon') || lower.includes('cyber') || lower.includes('futuristic') || lower.includes('space')
+            ? 'futuristic'
+            : lower.includes('zombie') || lower.includes('pixel') || lower.includes('retro') || lower.includes('apocalyp')
+              ? 'pixel'
+              : lower.includes('fantasy') || lower.includes('crystal') || lower.includes('temple') || lower.includes('jungle')
+                ? 'fantasy'
+                : lower.includes('minimal') || lower.includes('zen')
+                  ? 'minimalist'
+                  : 'cartoon';
         payload = {
           title,
           gameType: detected.gameType,
           mechanic,
+          artStyle: inferredArtStyle,
           audience: 'students and casual players',
           locales,
           difficulty: 'medium',

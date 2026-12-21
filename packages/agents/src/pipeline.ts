@@ -6,6 +6,7 @@ import {
   mergePartialSpec,
   normalizeSpec,
   validateSpec,
+  type ArtStyle,
   type GdlSpec,
   type MechanicType,
   type Prototype3DSpec,
@@ -273,11 +274,13 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   checkCancelled(cb);
   cb.onStepStart('director', 1);
   const requestedGameType = input.options?.gameType ?? 'auto';
-  const forcedArtStyle = input.options?.artStyle ?? 'casual';
+  const requestedArtStyle = input.options?.artStyle;
+  const hasExplicitArtStyle = Boolean(requestedArtStyle && requestedArtStyle !== 'auto');
   const forcedDifficulty = input.options?.difficulty ?? 'medium';
   const planPrompt = buildPlanPrompt(prompt, {
     mechanic: requestedGameType === '3d-prototype' ? 'prototype3d' : input.options?.mechanic,
     gameType: requestedGameType,
+    artStyle: requestedArtStyle,
     locales: input.options?.locales,
     audience: input.options?.audience,
   });
@@ -337,6 +340,25 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
         input.options?.title?.trim() ||
         (rawTitle.length >= 2 && rawTitle.length <= 65 ? rawTitle : extractFallbackTitle(prompt));
 
+      const validArtStyles: ArtStyle[] = ['cartoon', 'pixel', 'minimalist', 'fantasy', 'futuristic', 'casual'];
+      const rawThemeText = `${typeof obj.themeDirection === 'string' ? obj.themeDirection : ''} ${prompt}`.toLowerCase();
+      const inferredFromTheme: ArtStyle = /\b(neon|cyber|cyberpunk|sci-fi|futuristic|space|drone|robot)\b/.test(rawThemeText)
+        ? 'futuristic'
+        : /\b(pixel|retro|8-bit|zombie|apocalyp|post-apocalyp|graveyard)\b/.test(rawThemeText)
+          ? 'pixel'
+          : /\b(fantasy|temple|crystal|magic|dungeon|medieval|jungle|adventure)\b/.test(rawThemeText)
+            ? 'fantasy'
+            : /\b(minimal|minimalist|clean|zen)\b/.test(rawThemeText)
+              ? 'minimalist'
+              : 'cartoon';
+      const llmArtStyle =
+        typeof obj.artStyle === 'string' && validArtStyles.includes(obj.artStyle as ArtStyle)
+          ? (obj.artStyle as ArtStyle)
+          : inferredFromTheme;
+      const resolvedArtStyle: ArtStyle = hasExplicitArtStyle
+        ? (requestedArtStyle as ArtStyle)
+        : llmArtStyle;
+
       return {
         ok: true,
         data: {
@@ -346,7 +368,7 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
           audience: typeof obj.audience === 'string' ? obj.audience : 'all ages',
           locales: forcedLocales,
           difficulty: forcedDifficulty,
-          artStyle: forcedArtStyle,
+          artStyle: resolvedArtStyle,
           themeDirection: typeof obj.themeDirection === 'string' ? obj.themeDirection : 'vibrant arcade',
           itemCount: typeof obj.itemCount === 'number' ? Math.max(5, Math.min(15, Math.round(obj.itemCount))) : 5,
           tone: typeof obj.tone === 'string' ? obj.tone : 'playful',
@@ -365,6 +387,7 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     title: plan.title,
     mechanic: plan.mechanic,
     gameType: plan.gameType,
+    artStyle: plan.artStyle,
     locales: plan.locales,
     coreLoop: plan.coreLoop,
     controls: plan.controls,

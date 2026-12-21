@@ -8,7 +8,13 @@ export interface PromptPair {
 
 export function buildPlanPrompt(
   userPrompt: string,
-  options?: { mechanic?: MechanicType | 'auto'; gameType?: '2d' | '3d-prototype' | 'auto'; locales?: string[]; audience?: string },
+  options?: {
+    mechanic?: MechanicType | 'auto';
+    gameType?: '2d' | '3d-prototype' | 'auto';
+    artStyle?: string;
+    locales?: string[];
+    audience?: string;
+  },
 ): PromptPair {
   const mechanicHint =
     options?.mechanic && options.mechanic !== 'auto'
@@ -18,21 +24,26 @@ export function buildPlanPrompt(
     options?.gameType && options.gameType !== 'auto'
       ? `Required gameType: "${options.gameType}".`
       : 'Choose gameType "3d-prototype" (with mechanic "prototype3d") if the prompt asks for 3D, open-world, space flight, or 3D racing; otherwise choose "2d".';
+  const artStyleHint =
+    options?.artStyle && options.artStyle !== 'auto'
+      ? `Required artStyle: "${options.artStyle}".`
+      : 'Choose the best artStyle from: "cartoon", "pixel", "minimalist", "fantasy", "futuristic", "casual" matching the setting (e.g. cyberpunk/neon/sci-fi -> "futuristic", magic/temple/jungle/adventure -> "fantasy", retro/8-bit/post-apocalyptic -> "pixel", clean/puzzle -> "minimalist", playful character -> "cartoon").';
   const localeHint = options?.locales?.length
     ? `Locales: ${JSON.stringify(options.locales)}.`
     : 'Locales: ["en"].';
 
   return {
     system:
-      'You are the Game Director for Parivestra AI Game Factory. Return ONLY a compact JSON object matching the schema. No markdown, no commentary. Tailor title, mechanic, gameType, themeDirection, coreLoop, and controls uniquely to the user idea.',
+      'You are the Game Director for Parivestra AI Game Factory. Return ONLY a compact JSON object matching the schema. No markdown, no commentary. Tailor title, mechanic, gameType, artStyle, themeDirection, coreLoop, and controls uniquely to the user idea.',
     user: [
       `Idea: "${userPrompt}"`,
       mechanicHint,
       gameTypeHint,
+      artStyleHint,
       localeHint,
       options?.audience ? `Audience: ${options.audience}` : '',
       'Mechanic guide: platformer (jump/run/fight enemies), tower-defense (defend path with towers vs waves), race (2D drift/lap racing), dodge (avoid falling hazards), quiz/guess/match/stack/draw, prototype3d (any 3D survival/racing/space/exploration game).',
-      'Schema: { "title": string, "gameType": "2d"|"3d-prototype", "mechanic": "quiz"|"guess"|"match"|"dodge"|"race"|"stack"|"draw"|"platformer"|"tower-defense"|"prototype3d", "audience": string, "locales": string[], "difficulty": "easy"|"medium"|"hard", "themeDirection": string, "itemCount": number (5..15), "tone": string, "coreLoop": string, "controls": string, "progression": string, "replayability": string }',
+      'Schema: { "title": string, "gameType": "2d"|"3d-prototype", "mechanic": "quiz"|"guess"|"match"|"dodge"|"race"|"stack"|"draw"|"platformer"|"tower-defense"|"prototype3d", "artStyle": "cartoon"|"pixel"|"minimalist"|"fantasy"|"futuristic"|"casual", "audience": string, "locales": string[], "difficulty": "easy"|"medium"|"hard", "themeDirection": string, "itemCount": number (5..15), "tone": string, "coreLoop": string, "controls": string, "progression": string, "replayability": string }',
     ]
       .filter(Boolean)
       .join('\n'),

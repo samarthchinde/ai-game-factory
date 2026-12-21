@@ -32,7 +32,7 @@ describe('@ai-game-factory/agents', () => {
 
   function createMemoryCallbacks() {
     const steps: Array<{ name: string; status: string; attempts: number }> = [];
-    const versions: Array<{ id: string; number: number; parentVersionId?: string | null }> = [];
+    const versions: Array<{ id: string; number: number; parentVersionId?: string | null; spec: { theme: { artStyle: string } } }> = [];
     const builds: Array<{ id: string; versionId: string }> = [];
     const qaReports: Array<{ buildId: string; passed: boolean }> = [];
     const reviews: Array<{ versionId: string; decision: string }> = [];
@@ -56,7 +56,7 @@ describe('@ai-game-factory/agents', () => {
       saveVersion: (input) => {
         const number = versions.length + 1;
         const id = `v-${number}`;
-        versions.push({ id, number, parentVersionId: input.parentVersionId ?? null });
+        versions.push({ id, number, parentVersionId: input.parentVersionId ?? null, spec: input.spec });
         return { id, number };
       },
       saveBuild: (input) => {
@@ -197,5 +197,50 @@ describe('@ai-game-factory/agents', () => {
     );
     expect(title).toBe('Space Quiz Game');
     expect(title.length).toBeLessThanOrEqual(48);
+  });
+
+  it('infers distinct artStyle when auto/omitted and preserves explicit user artStyle', async () => {
+    const router = new LLMRouter({ main: new MockProvider() });
+
+    const neonMem = createMemoryCallbacks();
+    await runGenerationPipeline({
+      jobId: 'job-auto-neon',
+      projectId: 'proj-auto-neon',
+      prompt: 'Create a neon cyberpunk runner in a futuristic city',
+      options: { artStyle: 'auto' },
+      router,
+      buildsDir: makeTempDir(),
+      publicBaseUrl: 'http://localhost:8787',
+      qaBrowser: false,
+      callbacks: neonMem.callbacks,
+    });
+    expect(neonMem.versions[0]?.spec.theme.artStyle).toBe('futuristic');
+
+    const jungleMem = createMemoryCallbacks();
+    await runGenerationPipeline({
+      jobId: 'job-auto-jungle',
+      projectId: 'proj-auto-jungle',
+      prompt: 'Create a fantasy jungle adventure with crystals and temples',
+      router,
+      buildsDir: makeTempDir(),
+      publicBaseUrl: 'http://localhost:8787',
+      qaBrowser: false,
+      callbacks: jungleMem.callbacks,
+    });
+    expect(jungleMem.versions[0]?.spec.theme.artStyle).toBe('fantasy');
+
+    const explicitMem = createMemoryCallbacks();
+    await runGenerationPipeline({
+      jobId: 'job-explicit',
+      projectId: 'proj-explicit',
+      prompt: 'Create a neon cyberpunk runner in a futuristic city',
+      options: { artStyle: 'cartoon' },
+      router,
+      buildsDir: makeTempDir(),
+      publicBaseUrl: 'http://localhost:8787',
+      qaBrowser: false,
+      callbacks: explicitMem.callbacks,
+    });
+    expect(explicitMem.versions[0]?.spec.theme.artStyle).toBe('cartoon');
   });
 });
