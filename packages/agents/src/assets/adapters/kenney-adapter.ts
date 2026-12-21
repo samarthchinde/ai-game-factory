@@ -156,6 +156,15 @@ function matchesCategory(reqType: AssetRequest['type'], category: KenneyAssetCat
   return false;
 }
 
+function isArtStyleCompatible(entryStyles: ArtStyle[] | undefined, reqStyle: ArtStyle): boolean {
+  if (!entryStyles || entryStyles.length === 0) return true;
+  if (entryStyles.includes(reqStyle)) return true;
+  if (reqStyle === 'fantasy' && (entryStyles.includes('cartoon') || entryStyles.includes('casual'))) {
+    return true;
+  }
+  return false;
+}
+
 export class KenneyCatalogAdapter implements AssetAdapter {
   readonly id = 'kenney' as const;
   readonly gpuRequired = false;
@@ -263,12 +272,16 @@ export class KenneyCatalogAdapter implements AssetAdapter {
     let best: { entry: KenneyCatalogEntry; score: number } | null = null;
     for (const entry of catalog.assets) {
       if (!matchesCategory(req.type, entry.category)) continue;
-      if (entry.artStyles?.length && !entry.artStyles.includes(req.artStyle)) continue;
+      if (!isArtStyleCompatible(entry.artStyles, req.artStyle)) continue;
       if (entry.mechanics?.length && !entry.mechanics.includes(req.mechanic)) continue;
 
       let score = 0;
-      if (entry.id.toLowerCase() === reqIdLower) score += 20;
-      if (entry.id.toLowerCase().includes(reqIdLower) || reqIdLower.includes(entry.id.toLowerCase())) {
+      const entryIdLower = entry.id.toLowerCase();
+      if (req.excludeCatalogIds?.includes(entry.id)) {
+        score -= 30;
+      }
+      if (entryIdLower === reqIdLower) score += 20;
+      if (entryIdLower.includes(reqIdLower) || reqIdLower.includes(entryIdLower)) {
         score += 8;
       }
       if (entry.artStyles?.includes(req.artStyle)) score += 3;
@@ -276,31 +289,52 @@ export class KenneyCatalogAdapter implements AssetAdapter {
       for (const tag of entry.tags) {
         if (reqTags.has(tag.toLowerCase())) score += 4;
       }
-      if (req.type === 'background' && entry.category === 'background') score += 4;
-      if (reqIdLower.includes('player') && entry.category === 'character') {
-        score += entry.tags.includes('enemies') ? -10 : 6;
-        if (entry.id.includes('idle') || entry.id.includes('front')) score += 4;
-      }
-      if (reqIdLower.includes('enemy')) {
-        if (entry.tags.includes('enemies') || entry.id.includes('slime') || entry.id.includes('bee') || entry.id.includes('frog')) {
-          score += 12;
-        } else if (entry.tags.includes('characters')) {
-          score -= 10;
+      for (const token of reqTags) {
+        if (token.length >= 3 && entryIdLower.includes(token)) {
+          score += 5;
         }
       }
-      if (reqIdLower.includes('collectible')) {
-        if (entry.id.startsWith('coin_') || entry.id.startsWith('gem_')) score += 18;
-        else if (entry.id.includes('coin') || entry.id.includes('gem') || entry.id.includes('star')) score += 8;
+      if (req.type === 'background' && entry.category === 'background') score += 4;
+      if (reqIdLower.includes('player') && entry.category === 'character') {
+        score += entry.tags.includes('enemies') ? -15 : 6;
+        if (entryIdLower.includes('idle') || entryIdLower.includes('front')) score += 4;
+      }
+      if (reqIdLower.includes('enemy')) {
+        if (
+          entry.tags.includes('enemies') ||
+          entryIdLower.includes('slime') ||
+          entryIdLower.includes('bee') ||
+          entryIdLower.includes('fly') ||
+          entryIdLower.includes('bat') ||
+          entryIdLower.includes('frog')
+        ) {
+          score += 12;
+        } else if (entry.tags.includes('characters')) {
+          score -= 12;
+        }
+      }
+      if (reqIdLower.includes('collectible') || reqTags.has('crystal') || reqTags.has('gem')) {
+        if (entryIdLower.startsWith('gem_') || entryIdLower.startsWith('coin_')) score += 14;
+        else if (entryIdLower.includes('coin') || entryIdLower.includes('gem') || entryIdLower.includes('star')) score += 8;
+      }
+      if (reqIdLower.includes('hazard') && (entryIdLower.includes('spike') || entryIdLower.includes('saw') || entryIdLower.includes('danger'))) {
+        score += 16;
+      }
+      if (reqIdLower.includes('goal') && (entryIdLower.includes('flag') || entryIdLower.includes('door') || entryIdLower.includes('exit'))) {
+        score += 16;
+      }
+      if (reqIdLower.includes('structure') && (entryIdLower.includes('brick') || entryIdLower.includes('stone') || entryIdLower.includes('bridge'))) {
+        score += 14;
       }
       if (reqIdLower.includes('platform') && entry.category === 'tile') {
         score += 6;
-        if (entry.id.includes('terrain_grass_block') || entry.id.includes('terrain_grass_horizontal_middle') || entry.id.includes('grass_mid')) {
+        if (entryIdLower.includes('terrain_grass_block') || entryIdLower.includes('terrain_grass_horizontal_middle') || entryIdLower.includes('grass_mid')) {
           score += 10;
         }
       }
       if (reqIdLower.includes('prop') && entry.category === 'prop') {
         score += 6;
-        if (entry.id.includes('bush') || entry.id.includes('mushroom') || entry.id.includes('plant')) score += 6;
+        if (entryIdLower.includes('bush') || entryIdLower.includes('mushroom') || entryIdLower.includes('plant')) score += 6;
       }
       const entryPack = entry.packName ?? catalog.packName;
       if (this.preferredPackName && entryPack === this.preferredPackName) score += 6;

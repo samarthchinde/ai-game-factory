@@ -59,6 +59,7 @@ export interface AssetRequest {
   width?: number;
   height?: number;
   tags?: string[];
+  excludeCatalogIds?: string[];
 }
 
 export interface AssetAdapterOutput {

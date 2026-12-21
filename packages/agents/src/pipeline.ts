@@ -402,6 +402,7 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
       mechanic: plan.mechanic,
       artStyle: plan.artStyle,
       themeDirection: plan.themeDirection,
+      prompt,
       tone: plan.tone,
       animationEnabled: input.options?.animationEnabled ?? true,
       visualPolishEnabled: input.options?.visualPolishEnabled ?? true,

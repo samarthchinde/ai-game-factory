@@ -23,6 +23,7 @@ import { AssetOrchestrator } from './asset-orchestrator.js';
 import { AssetStorage } from './asset-storage.js';
 import { findRepoRoot, resolveAssetsRoot, resolveDataDir } from './paths.js';
 import { ProceduralSvgAdapter } from './procedural-adapter.js';
+import { buildDynamicAssetRequests } from '../specialists/art-ui-agent.js';
 
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -519,5 +520,87 @@ describe('Phase 2 2D Asset Integration', () => {
     expect(fallbackRes.entry.provider).toBe('procedural-svg');
     expect(fallbackRes.entry.status).toBe('fallback');
     expect(fallbackRes.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('derives genre-aware, prompt-driven asset requests and deduplicates Kenney matches', async () => {
+    const palette = {
+      primary: '#059669',
+      accent: '#facc15',
+      background: '#0f172a',
+      text: '#f8fafc',
+    };
+    const styleBrief = {
+      artStyle: 'fantasy' as const,
+      themeDirection: 'ancient jungle temple',
+      lighting: 'warm key light',
+      proportions: 'readable 2D proportions',
+      palette,
+    };
+
+    const platReqs = buildDynamicAssetRequests({
+      title: 'Lost Temple',
+      mechanic: 'platformer',
+      artStyle: 'fantasy',
+      themeDirection: 'ancient jungle temple',
+      prompt: 'An explorer fights slimes and bats, collects crystals, avoids spikes, and reaches the temple exit.',
+      tone: 'adventurous',
+      palette,
+      styleBrief,
+    });
+    const platIds = platReqs.map((r) => r.id);
+    expect(platIds).toContain('backdrop');
+    expect(platIds).toContain('player');
+    expect(platIds).toContain('platform');
+    expect(platIds).toContain('collectible');
+    expect(platIds).toContain('enemy');
+    expect(platIds).toContain('secondary_enemy');
+    expect(platIds).toContain('hazard');
+    expect(platIds).toContain('structure');
+    expect(platIds).toContain('goal');
+    expect(platReqs.find((r) => r.id === 'collectible')?.tags).toContain('gem');
+
+    const dodgeReqs = buildDynamicAssetRequests({
+      title: 'Neon Asteroid Run',
+      mechanic: 'dodge',
+      artStyle: 'futuristic',
+      themeDirection: 'deep space neon',
+      prompt: 'A spacecraft weaves through asteroids, energy collectibles, and laser hazards.',
+      tone: 'intense',
+      palette,
+      styleBrief: { ...styleBrief, artStyle: 'futuristic' },
+    });
+    const dodgeIds = dodgeReqs.map((r) => r.id);
+    expect(dodgeIds).not.toContain('platform');
+    expect(dodgeIds).toContain('hazard_effect');
+    expect(dodgeReqs.find((r) => r.id === 'player')?.tags).toContain('spacecraft');
+
+    const quizReqs = buildDynamicAssetRequests({
+      title: 'Ocean Quiz',
+      mechanic: 'quiz',
+      artStyle: 'cartoon',
+      themeDirection: 'underwater coral reef',
+      prompt: 'Marine life trivia quiz',
+      tone: 'playful',
+      palette,
+      styleBrief: { ...styleBrief, artStyle: 'cartoon' },
+    });
+    expect(quizReqs.map((r) => r.id)).toEqual(['backdrop', 'ui_badge', 'illustration']);
+
+    // Deduplication: resolving enemy and secondary_enemy from repo Kenney pack yields distinct catalogIds
+    const repoDataDir = resolveDataDir('./data');
+    const kenney = new KenneyCatalogAdapter({ dataDir: repoDataDir });
+    const firstEnemy = await kenney.generateOrFetch(platReqs.find((r) => r.id === 'enemy')!);
+    expect(firstEnemy).not.toBeNull();
+    const firstId = String(firstEnemy!.metadata?.catalogId);
+    const secondEnemy = await kenney.generateOrFetch({
+      ...platReqs.find((r) => r.id === 'secondary_enemy')!,
+      excludeCatalogIds: [firstId],
+    });
+    expect(secondEnemy).not.toBeNull();
+    expect(secondEnemy!.metadata?.catalogId).not.toBe(firstId);
+
+    // Futuristic artStyle avoids cartoon/casual Kenney pack and falls back to procedural-svg
+    const futuristicOut = await kenney.generateOrFetch(dodgeReqs.find((r) => r.id === 'player')!);
+    expect(futuristicOut).toBeNull();
   });
 });
