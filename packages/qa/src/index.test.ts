@@ -124,8 +124,88 @@ describe('@ai-game-factory/qa', () => {
       await compile(tpl.spec, { outDir, versionId: '1' });
       const report = await runGates(outDir, tpl.spec, { browser: false });
       expect(report.passed, `Template ${id} failed QA`).toBe(true);
-      expect(report.qualityScore).toBeGreaterThanOrEqual(80);
+      expect(report.browserStatus).toBe('NOT_RUN');
+      expect(report.qualityScore).toBeLessThan(80);
       expect(report.publishReadiness).toBe('needs_review');
     }
   }, 15_000);
+
+  it('scores Fixture A (distinct Kenney PNGs) higher visually than Fixture B (repeated procedural SVGs)', async () => {
+    const baseSpec: GdlSpec = {
+      gdlVersion: '1.0',
+      gameType: '2d',
+      identity: {
+        id: 'qa-fixture-platformer',
+        title: { en: 'QA Fixture Platformer' },
+        description: { en: 'Platformer QA scoring comparison' },
+        locales: ['en'],
+        ageRating: 'all',
+      },
+      mechanic: {
+        type: 'platformer',
+        params: {
+          playerColor: '#38bdf8',
+          enemyColor: '#ef4444',
+          platformColor: '#334155',
+          gravity: 900,
+          jumpForce: 450,
+          moveSpeed: 220,
+          lives: 3,
+          levels: 2,
+          coinsPerLevel: 6,
+          enemiesPerLevel: 2,
+        },
+      },
+      scoring: { pointsPerCorrect: 100, timeBonus: 20, streakBonus: 25 },
+      input: ['move', 'action', 'tap'],
+      theme: {
+        palette: { primary: '#059669', accent: '#facc15', background: '#0f172a', text: '#f8fafc' },
+        fontFamily: '"Trebuchet MS", sans-serif',
+        emoji: { icon: '🌿' },
+        artStyle: 'cartoon',
+        backgroundStyle: 'waves',
+        animations: { enabled: true, intensity: 'juicy' },
+      },
+      audio: { preset: 'arcade', sfxVolume: 0.75, music: { enabled: true, genre: 'arcade', volume: 0.3 } },
+      strings: {},
+      social: { scorecard: true, shareText: { en: 'Play' } },
+      monetisation: { adMoments: [] },
+      distribution: { targets: ['web'] },
+    };
+
+    const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const h = (ch: string) => ch.repeat(64);
+    const fixtureA: GdlSpec = {
+      ...baseSpec,
+      assets: [
+        { id: 'backdrop', name: 'Backdrop', type: 'background', format: 'png', dataUri: tinyPng, sha256: h('1'), provider: 'kenney', modelId: 'New Platformer Pack', source: 'curated-cc0', licence: 'CC0-1.0', commercialSafe: 'yes' },
+        { id: 'player', name: 'Player', type: 'sprite', format: 'png', dataUri: tinyPng, sha256: h('2'), provider: 'kenney', modelId: 'New Platformer Pack', source: 'curated-cc0', licence: 'CC0-1.0', commercialSafe: 'yes' },
+        { id: 'platform', name: 'Platform', type: 'sprite', format: 'png', dataUri: tinyPng, sha256: h('3'), provider: 'kenney', modelId: 'New Platformer Pack', source: 'curated-cc0', licence: 'CC0-1.0', commercialSafe: 'yes' },
+        { id: 'collectible', name: 'Coin', type: 'sprite', format: 'png', dataUri: tinyPng, sha256: h('4'), provider: 'kenney', modelId: 'New Platformer Pack', source: 'curated-cc0', licence: 'CC0-1.0', commercialSafe: 'yes' },
+      ],
+    };
+
+    const tinySvg = 'data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3C%2Fsvg%3E';
+    const fixtureB: GdlSpec = {
+      ...baseSpec,
+      assets: [
+        { id: 'player', name: 'Placeholder 1', type: 'sprite', format: 'svg', dataUri: tinySvg, sha256: h('d'), provider: 'procedural-svg', modelId: 'v1', source: 'generated-procedural', licence: 'CC0-1.0', commercialSafe: 'yes' },
+        { id: 'enemy', name: 'Placeholder 2', type: 'sprite', format: 'svg', dataUri: tinySvg, sha256: h('d'), provider: 'procedural-svg', modelId: 'v1', source: 'generated-procedural', licence: 'CC0-1.0', commercialSafe: 'yes' },
+      ],
+    };
+
+    const dirA = makeTempDir();
+    const dirB = makeTempDir();
+    await compile(fixtureA, { outDir: dirA, versionId: '1' });
+    await compile(fixtureB, { outDir: dirB, versionId: '1' });
+
+    const repA = await runGates(dirA, fixtureA, { browser: false });
+    const repB = await runGates(dirB, fixtureB, { browser: false });
+
+    expect(repA.assetQualityScore).toBeGreaterThan(repB.assetQualityScore);
+    expect(repA.visualScore).toBeGreaterThan(repB.visualScore);
+    expect(repB.visualScore).toBeLessThan(50);
+    expect(repB.evidence.duplicateAssetCount).toBe(1);
+    expect(repB.browserStatus).toBe('NOT_RUN');
+  });
 });

@@ -37,14 +37,33 @@ export interface QARubric24Of30 {
   };
 }
 
+export type BrowserQAStatus = 'PASSED' | 'FAILED' | 'NOT_RUN';
+
+export interface QAEvidenceSummary {
+  assetCount: number;
+  curatedOrRasterCount: number;
+  proceduralCount: number;
+  uniqueAssetHashes: number;
+  duplicateAssetCount: number;
+  hasBackground: boolean;
+  hasSprites: boolean;
+  screenshotsCount: number;
+  viewportsTested: string[];
+  browserStatus: BrowserQAStatus;
+}
+
 export interface QAReport {
   passed: boolean;
   qualityScore: number;
   technicalScore: number;
   visualScore: number;
+  assetQualityScore: number;
   gameplayScore: number;
+  responsivenessScore: number;
   progressionScore: number;
   platformReadinessScore: number;
+  browserStatus: BrowserQAStatus;
+  evidence: QAEvidenceSummary;
   rubric24of30: QARubric24Of30;
   publishReadiness: PublishReadiness;
   repairHints: string[];
@@ -354,26 +373,15 @@ export async function runGates(
   });
 
   const passed = gates.every((g) => g.status !== 'fail');
+  const browserGate = gates.find((g) => g.id === 'browser_smoke');
+  const browserStatus: BrowserQAStatus =
+    browserGate?.status === 'pass'
+      ? 'PASSED'
+      : browserGate?.status === 'fail'
+        ? 'FAILED'
+        : 'NOT_RUN';
 
-  const weights: Record<string, number> = {
-    spec_validation: 20,
-    semantic_checks: 10,
-    bundle_integrity: 15,
-    content_safety: 15,
-    genre_mechanic_alignment: 15,
-    asset_availability: 10,
-    audio_animation_check: 5,
-    browser_smoke: 10,
-  };
-  let qualityScore = 0;
-  for (const g of gates) {
-    const w = weights[g.id] ?? 0;
-    if (g.status === 'pass') qualityScore += w;
-    else if (g.status === 'warn') qualityScore += Math.round(w * 0.5);
-    else if (g.status === 'skipped' && g.id === 'browser_smoke' && passed) qualityScore += 3;
-  }
-
-  const gateScore = (id: string, skippedFactor = 0.4): number => {
+  const gateScore = (id: string, skippedFactor = 0): number => {
     const g = gates.find((item) => item.id === id);
     if (!g) return 0;
     if (g.status === 'pass') return 1;
@@ -390,8 +398,52 @@ export async function runGates(
       gateScore('genre_mechanic_alignment') * 15,
   );
 
-  // Honest visual evaluation: detect emoji-only sprites and procedural-only 3D primitives
-  const hasSvgOrAiAssets = (typedSpec?.assets ?? []).some((a) => Boolean(a.dataUri));
+  // Measurable asset-quality evaluation (no genre boosts or artificial floors)
+  const visualAssets = assets.filter((a) => a.type !== 'audio');
+  const verifiedVisualAssets = visualAssets.filter((a) => {
+    if (a.dataUri) return true;
+    if (a.path) return fs.existsSync(path.join(buildDir, a.path));
+    return false;
+  });
+  const curatedOrRasterCount = verifiedVisualAssets.filter(
+    (a) =>
+      a.source === 'curated-cc0' ||
+      a.source === 'imported-user' ||
+      a.source === 'generated-ai' ||
+      a.format === 'png' ||
+      a.format === 'webp' ||
+      a.format === 'glb',
+  ).length;
+  const proceduralCount = verifiedVisualAssets.filter(
+    (a) => a.source === 'generated-procedural' || a.provider === 'procedural-svg',
+  ).length;
+  const hashKeys = verifiedVisualAssets
+    .map((a) => a.sha256 || a.storageKey || a.dataUri || a.path || a.id)
+    .filter(Boolean);
+  const uniqueAssetHashes = new Set(hashKeys).size;
+  const duplicateAssetCount = Math.max(0, verifiedVisualAssets.length - uniqueAssetHashes);
+  const hasBackground = verifiedVisualAssets.some((a) => a.type === 'background' || a.id.includes('backdrop'));
+  const hasSprites = verifiedVisualAssets.some(
+    (a) => a.type === 'sprite' || a.type === 'spritesheet' || a.id.includes('player'),
+  );
+
+  const expectedMinVisuals = mechanic === 'quiz' || mechanic === 'guess' || mechanic === 'match' ? 2 : 4;
+  const provenanceRatio =
+    verifiedVisualAssets.length > 0
+      ? (curatedOrRasterCount * 1.0 + proceduralCount * 0.45) / verifiedVisualAssets.length
+      : 0;
+  const uniquenessRatio =
+    verifiedVisualAssets.length > 0 ? uniqueAssetHashes / verifiedVisualAssets.length : 0;
+  const coverageRatio = Math.min(1, uniqueAssetHashes / expectedMinVisuals);
+
+  const assetQualityScore = Math.round(
+    provenanceRatio * 45 +
+      uniquenessRatio * 25 +
+      coverageRatio * 20 +
+      (hasBackground ? 5 : 0) +
+      (hasSprites ? 5 : 0),
+  );
+
   const usesEmojiGameplay = mechanic === 'dodge';
   const is3d = mechanic === 'prototype3d';
   const hasProcedural3dOnly =
@@ -410,10 +462,9 @@ export async function runGates(
     !assets.some((a) => /turbo_gt_racer/i.test(a.name));
 
   let visualScore = Math.round(
-    gateScore('asset_availability') * 45 +
-      gateScore('audio_animation_check') * 25 +
-      gateScore('browser_smoke', 0.3) * 30 -
-      (hasSvgOrAiAssets ? 0 : 12),
+    assetQualityScore * 0.55 +
+      gateScore('audio_animation_check') * 15 +
+      (browserStatus === 'PASSED' ? 30 : 0),
   );
   if (usesEmojiGameplay) {
     visualScore = Math.min(visualScore, 60);
@@ -427,22 +478,23 @@ export async function runGates(
   if (missingRaceHero3d) {
     visualScore = Math.min(visualScore, 60);
   }
-  if (mechanic === 'race' || mechanic === 'platformer' || mechanic === 'tower-defense') {
-    // Original procedural Canvas sprites/tracks/towers/characters (no emojis)
-    visualScore = Math.max(visualScore, gateScore('browser_smoke', 0.3) >= 1 ? 82 : 68);
-  }
 
   let gameplayScore = Math.round(
     gateScore('spec_validation') * 20 +
       gateScore('genre_mechanic_alignment') * 25 +
       gateScore('audio_animation_check') * 10 +
-      gateScore('browser_smoke', 0.25) * 45,
+      (browserStatus === 'PASSED' ? 45 : 0),
   );
   if (gateScore('genre_mechanic_alignment') === 0) {
     gameplayScore = 0;
-  } else if (gates.find((g) => g.id === 'browser_smoke')?.status === 'skipped') {
+  } else if (browserStatus !== 'PASSED') {
     gameplayScore = Math.min(gameplayScore, 55);
   }
+
+  const hasResponsiveInput = Array.isArray(typedSpec?.input) && typedSpec.input.length > 0;
+  const responsivenessScore = Math.round(
+    (browserStatus === 'PASSED' ? 80 : 0) + (hasResponsiveInput ? 20 : 0),
+  );
 
   // Progression score: scoring bonuses, difficulty ramp, multi-round/level depth
   const scoring = typedSpec?.scoring;
@@ -465,15 +517,29 @@ export async function runGates(
 
   // Performance & platform readiness (under 5 MB budget, clean assets, browser pass)
   const under5Mb = sizeBytes > 0 && sizeBytes <= 5 * 1024 * 1024;
-  const performanceScore = Math.round((under5Mb ? 60 : 20) + gateScore('browser_smoke', 0.4) * 40);
+  const performanceScore = Math.round((under5Mb ? 60 : 20) + (browserStatus === 'PASSED' ? 40 : 0));
   let platformReadinessScore = Math.round(
     gateScore('bundle_integrity') * 35 +
       gateScore('content_safety') * 20 +
       gateScore('asset_availability') * 20 +
-      gateScore('browser_smoke', 0.3) * 25,
+      (browserStatus === 'PASSED' ? 25 : 0),
   );
-  if (gates.find((g) => g.id === 'browser_smoke')?.status === 'skipped') {
+  if (browserStatus !== 'PASSED') {
     platformReadinessScore = Math.min(platformReadinessScore, 65);
+  }
+
+  let qualityScore = Math.round(
+    technicalScore * 0.2 +
+      visualScore * 0.25 +
+      assetQualityScore * 0.15 +
+      gameplayScore * 0.25 +
+      responsivenessScore * 0.15,
+  );
+  if (visualScore < 50) {
+    qualityScore = Math.min(qualityScore, visualScore + 25);
+  }
+  if (!passed) {
+    qualityScore = Math.min(qualityScore, 49);
   }
 
   const toFive = (s: number): number => Math.max(1, Math.min(5, Math.round(s / 20)));
@@ -516,15 +582,20 @@ export async function runGates(
   if (missingRaceHero3d) {
     repairHints.push('3D racing mode missing turbo_gt_racer hero vehicle GLB.');
   }
-  if (!hasSvgOrAiAssets && mechanic !== 'race' && mechanic !== 'platformer' && mechanic !== 'tower-defense') {
-    repairHints.push('Art & UI agent did not attach inline SVG/image assets (fallback procedural rendering only).');
+  if (verifiedVisualAssets.length === 0) {
+    repairHints.push('No verified visual assets found in build.');
+  } else if (curatedOrRasterCount === 0 && proceduralCount > 0) {
+    repairHints.push(`All ${proceduralCount} visual assets are procedural SVG placeholders (lower visual score).`);
+  }
+  if (duplicateAssetCount > 0) {
+    repairHints.push(`${duplicateAssetCount} duplicate visual asset(s) detected.`);
   }
 
-  const browserSkipped = gates.find((g) => g.id === 'browser_smoke')?.status === 'skipped';
+  const browserSkipped = browserStatus === 'NOT_RUN';
   const hasWarnings = gates.some((g) => g.status === 'warn');
   const publishReadiness: PublishReadiness = !passed
     ? 'blocked'
-    : hasWarnings || browserSkipped || qualityScore < 80 || visualScore < 70 || gameplayScore < 70
+    : hasWarnings || browserSkipped || qualityScore < 75 || visualScore < 65 || gameplayScore < 70
       ? 'needs_review'
       : 'ready';
 
@@ -533,9 +604,24 @@ export async function runGates(
     qualityScore,
     technicalScore: Math.max(0, Math.min(100, technicalScore)),
     visualScore: Math.max(0, Math.min(100, visualScore)),
+    assetQualityScore: Math.max(0, Math.min(100, assetQualityScore)),
     gameplayScore: Math.max(0, Math.min(100, gameplayScore)),
+    responsivenessScore: Math.max(0, Math.min(100, responsivenessScore)),
     progressionScore: Math.max(0, Math.min(100, progressionScore)),
     platformReadinessScore: Math.max(0, Math.min(100, platformReadinessScore)),
+    browserStatus,
+    evidence: {
+      assetCount: verifiedVisualAssets.length,
+      curatedOrRasterCount,
+      proceduralCount,
+      uniqueAssetHashes,
+      duplicateAssetCount,
+      hasBackground,
+      hasSprites,
+      screenshotsCount: (browserRes.screenshots ?? []).length,
+      viewportsTested: browserStatus === 'PASSED' ? ['390x844', '844x390', '1280x720'] : [],
+      browserStatus,
+    },
     rubric24of30,
     publishReadiness,
     repairHints,

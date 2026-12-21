@@ -305,16 +305,16 @@ export async function runBrowserSmokeGate(
         }
       }
 
-      if (opts.screenshotsDir && viewport.width === 1280) {
+      if (opts.screenshotsDir) {
         fs.mkdirSync(opts.screenshotsDir, { recursive: true });
         await page.evaluate(() => {
           const g = globalThis as unknown as { __GAME_TEST__?: { act(n: string, a?: unknown): void } };
           g.__GAME_TEST__?.act('start');
         });
         await new Promise((r) => setTimeout(r, 350));
-        const desktopShot = path.join(opts.screenshotsDir, 'desktop-play.png');
-        await page.screenshot({ path: desktopShot });
-        screenshots.push(desktopShot);
+        const vpShot = path.join(opts.screenshotsDir, `play-${viewport.width}x${viewport.height}.png`);
+        await page.screenshot({ path: vpShot });
+        screenshots.push(vpShot);
       }
 
       if (consoleErrors.length > 0 || failedRequests.length > 0) {
