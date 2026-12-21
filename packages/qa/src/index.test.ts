@@ -196,16 +196,44 @@ describe('@ai-game-factory/qa', () => {
 
     const dirA = makeTempDir();
     const dirB = makeTempDir();
+    const dirC = makeTempDir();
     await compile(fixtureA, { outDir: dirA, versionId: '1' });
     await compile(fixtureB, { outDir: dirB, versionId: '1' });
+    await compile(fixtureA, { outDir: dirC, versionId: '1' });
 
-    const repA = await runGates(dirA, fixtureA, { browser: false });
-    const repB = await runGates(dirB, fixtureB, { browser: false });
+    // Fixture C: good visual assets, but browser QA fails (runtime error injected in index.html + manifest updated)
+    const idxC = fs.readFileSync(path.join(dirC, 'index.html'), 'utf8');
+    const brokenIdx = idxC.replace('</body>', '<script>console.error("Injected runtime failure");</script></body>');
+    fs.writeFileSync(path.join(dirC, 'index.html'), brokenIdx);
+    const manC = JSON.parse(fs.readFileSync(path.join(dirC, 'manifest.json'), 'utf8')) as { files: Record<string, string> };
+    const crypto = await import('node:crypto');
+    manC.files['index.html'] = crypto.createHash('sha256').update(brokenIdx).digest('hex');
+    fs.writeFileSync(path.join(dirC, 'manifest.json'), JSON.stringify(manC, null, 2));
 
-    expect(repA.assetQualityScore).toBeGreaterThan(repB.assetQualityScore);
-    expect(repA.visualScore).toBeGreaterThan(repB.visualScore);
-    expect(repB.visualScore).toBeLessThan(50);
+    const repA = await runGates(dirA, fixtureA, { browser: true });
+    const repB = await runGates(dirB, fixtureB, { browser: true });
+    const repC = await runGates(dirC, fixtureA, { browser: true });
+
+    // Fixture A: strong visual + functional gameplay -> high overall score & publish-ready
+    expect(repA.browserStatus).toBe('PASSED');
+    expect(repA.assetQualityScore).toBe(100);
+    expect(repA.visualScore).toBe(100);
+    expect(repA.qualityScore).toBeGreaterThanOrEqual(90);
+    expect(repA.publishReadiness).toBe('ready');
+
+    // Fixture B: weak repeated placeholders + functional gameplay -> overall score constrained & NOT publish-ready
+    expect(repB.browserStatus).toBe('PASSED');
+    expect(repB.gameplayScore).toBe(100);
+    expect(repB.assetQualityScore).toBeLessThan(50);
+    expect(repB.visualScore).toBeLessThan(70);
+    expect(repB.qualityScore).toBeLessThan(75);
     expect(repB.evidence.duplicateAssetCount).toBe(1);
-    expect(repB.browserStatus).toBe('NOT_RUN');
-  });
+    expect(repB.publishReadiness).toBe('needs_review');
+
+    // Fixture C: good visual assets + failed browser QA -> blocked & NOT publish-ready
+    expect(repC.browserStatus).toBe('FAILED');
+    expect(repC.passed).toBe(false);
+    expect(repC.qualityScore).toBeLessThanOrEqual(49);
+    expect(repC.publishReadiness).toBe('blocked');
+  }, 30_000);
 });

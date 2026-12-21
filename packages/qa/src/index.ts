@@ -535,8 +535,12 @@ export async function runGates(
       gameplayScore * 0.25 +
       responsivenessScore * 0.15,
   );
+  // Prevent strong gameplay/responsiveness from hiding weak visual or asset quality
+  if (visualScore < 70 || assetQualityScore < 60) {
+    qualityScore = Math.min(qualityScore, Math.round((visualScore + assetQualityScore) / 2) + 12);
+  }
   if (visualScore < 50) {
-    qualityScore = Math.min(qualityScore, visualScore + 25);
+    qualityScore = Math.min(qualityScore, visualScore + 15);
   }
   if (!passed) {
     qualityScore = Math.min(qualityScore, 49);
@@ -591,13 +595,23 @@ export async function runGates(
     repairHints.push(`${duplicateAssetCount} duplicate visual asset(s) detected.`);
   }
 
-  const browserSkipped = browserStatus === 'NOT_RUN';
+  const browserPassed = browserStatus === 'PASSED';
   const hasWarnings = gates.some((g) => g.status === 'warn');
+  const meetsPublishThresholds =
+    passed &&
+    !hasWarnings &&
+    browserPassed &&
+    qualityScore >= 80 &&
+    visualScore >= 75 &&
+    assetQualityScore >= 70 &&
+    gameplayScore >= 75 &&
+    responsivenessScore >= 80 &&
+    duplicateAssetCount === 0;
   const publishReadiness: PublishReadiness = !passed
     ? 'blocked'
-    : hasWarnings || browserSkipped || qualityScore < 75 || visualScore < 65 || gameplayScore < 70
-      ? 'needs_review'
-      : 'ready';
+    : meetsPublishThresholds
+      ? 'ready'
+      : 'needs_review';
 
   return {
     passed,
