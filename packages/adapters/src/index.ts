@@ -270,6 +270,20 @@ function buildReadme(target: ExportTarget, spec: GdlSpec, meta: TargetMetadata, 
   return `${lines.join('\n')}\n`;
 }
 
+function addDirToZip(zip: JSZip, absDir: string, relPrefix: string): void {
+  if (!fs.existsSync(absDir)) return;
+  const entries = fs.readdirSync(absDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const absPath = path.join(absDir, entry.name);
+    const relPath = `${relPrefix}/${entry.name}`;
+    if (entry.isDirectory()) {
+      addDirToZip(zip, absPath, relPath);
+    } else if (entry.isFile()) {
+      zip.file(relPath, fs.readFileSync(absPath));
+    }
+  }
+}
+
 export async function exportGame(input: ExportGameInput): Promise<ExportGameResult> {
   const meta = listTargetMetadata().find((m) => m.id === input.target);
   if (!meta) {
@@ -299,6 +313,11 @@ export async function exportGame(input: ExportGameInput): Promise<ExportGameResu
   for (const f of requiredBuildFiles) {
     zip.file(f, fs.readFileSync(path.join(input.buildDir, f)));
   }
+  const manifestPath = path.join(input.buildDir, 'manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    zip.file('manifest.json', fs.readFileSync(manifestPath));
+  }
+  addDirToZip(zip, path.join(input.buildDir, 'assets'), 'assets');
 
   const platformShim = buildPlatformShim(input.target);
   zip.file('platform.js', platformShim);

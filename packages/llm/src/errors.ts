@@ -1,4 +1,5 @@
 export type LLMErrorCode =
+  | 'LLM_NOT_CONFIGURED'
   | 'LLM_UNREACHABLE'
   | 'LLM_UNAUTHORIZED'
   | 'LLM_MODEL_NOT_FOUND'

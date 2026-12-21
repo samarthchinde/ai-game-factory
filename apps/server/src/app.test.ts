@@ -5,6 +5,7 @@ import { getTemplateById } from '@ai-game-factory/gdl';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp, buildGamesApp } from './app.js';
 import { loadConfig } from './config.js';
+import { createRouterFromConfig } from './job-runner.js';
 import { openDatabase, type SqliteDb } from './db/connection.js';
 import { runMigrations } from './db/migrate.js';
 import { ImmutableVersionError } from './errors.js';
@@ -509,6 +510,26 @@ describe('apps/server', () => {
       expect(fs.existsSync(path.join(dataDir, 'llm-config.json'))).toBe(false);
 
       await app.close();
+    });
+
+    it('throws LLM_NOT_CONFIGURED when provider is openai and main.url is empty (no silent mock fallback)', () => {
+      const config = loadConfig({
+        LLM_PROVIDER: 'mock',
+        LLM_MAIN_URL: 'http://localhost:8888/v1',
+        LLM_MAIN_MODEL: 'unsloth/Qwen3.5-4B-GGUF',
+      });
+      const brokenConfig = {
+        ...config,
+        llm: {
+          ...config.llm,
+          provider: 'openai' as const,
+          main: {
+            ...config.llm.main,
+            url: '',
+          },
+        },
+      };
+      expect(() => createRouterFromConfig(brokenConfig, {} as never)).toThrow(/LLM_MAIN_URL/);
     });
   });
 });

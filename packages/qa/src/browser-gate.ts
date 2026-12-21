@@ -7,6 +7,7 @@ import { runDodgeBot } from './bots/dodge.js';
 import { runDrawBot } from './bots/draw.js';
 import { runGuessBot } from './bots/guess.js';
 import { runMatchBot } from './bots/match.js';
+import { runPlatformerBot } from './bots/platformer.js';
 import { runQuizBot } from './bots/quiz.js';
 import { runRaceBot } from './bots/race.js';
 import { runStackBot } from './bots/stack.js';
@@ -47,6 +48,8 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.tmj': 'application/json; charset=utf-8',
 };
 
 function findBrowserExecutable(chromium: ChromiumLike): string | undefined {
@@ -156,6 +159,7 @@ export async function runBrowserSmokeGate(
 
     for (const viewport of [
       { width: 390, height: 844 },
+      { width: 844, height: 390 },
       { width: 1280, height: 720 },
     ]) {
       const page = await browser.newPage({ viewport });
@@ -262,12 +266,7 @@ export async function runBrowserSmokeGate(
         else if (mechanic === 'race') await runRaceBot(hook);
         else if (mechanic === 'stack') await runStackBot(hook);
         else if (mechanic === 'draw') await runDrawBot(hook);
-        else if (mechanic === 'platformer') {
-          await hook.act('move', 1);
-          await hook.act('jump', true);
-          await new Promise((r) => setTimeout(r, 150));
-          await hook.solve();
-        } else if (mechanic === 'tower-defense') {
+        else if (mechanic === 'platformer') await runPlatformerBot(hook); else if (mechanic === 'tower-defense') {
           await hook.act('build', 2);
           await new Promise((r) => setTimeout(r, 150));
           await hook.solve();
@@ -332,7 +331,7 @@ export async function runBrowserSmokeGate(
     return {
       status: 'pass',
       durationMs: Date.now() - started,
-      details: `Passed mobile (390x844) and desktop (1280x720) smoke checks in ${loadMs}ms`,
+      details: `Passed mobile portrait (390x844), mobile landscape (844x390), and desktop (1280x720) checks in ${loadMs}ms`,
       loadMs,
       fps: 60,
       screenshots,
