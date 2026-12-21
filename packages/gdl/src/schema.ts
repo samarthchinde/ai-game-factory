@@ -642,6 +642,41 @@ export const gdlJsonSchema = {
                   checkpoints: { type: 'boolean' },
                   combatEnabled: { type: 'boolean' },
                   enemyBehavior: { enum: ['patrol', 'chase', 'mixed'] },
+                  collectibleType: { enum: ['coin', 'crystal', 'gem', 'key', 'orb', 'treasure'] },
+                  enemyArchetypes: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 4,
+                    items: { enum: ['ground_patrol', 'flying', 'chase'] },
+                  },
+                  objectives: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 6,
+                    items: {
+                      type: 'object',
+                      required: ['id', 'name', 'description', 'type', 'requiredCount'],
+                      additionalProperties: false,
+                      properties: {
+                        id: { type: 'string', minLength: 1, maxLength: 60 },
+                        name: { type: 'string', minLength: 1, maxLength: 80 },
+                        description: { type: 'string', minLength: 1, maxLength: 200 },
+                        type: {
+                          enum: [
+                            'collect_items',
+                            'collect_key_items',
+                            'activate_checkpoint',
+                            'reach_exit',
+                            'defeat_enemies',
+                          ],
+                        },
+                        itemType: {
+                          enum: ['coin', 'crystal', 'gem', 'key', 'orb', 'treasure', 'enemy', 'checkpoint', 'exit'],
+                        },
+                        requiredCount: { type: 'integer', minimum: 1, maximum: 50 },
+                      },
+                    },
+                  },
                 },
               },
             },

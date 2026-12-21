@@ -130,5 +130,92 @@ describe('Platformer Level Generation, Difficulty & Validation', () => {
     expect(ev3.finished).toBe(true);
     expect(ev3.won).toBe(true);
   });
+
+  it('enforces crystal key-item objectives, locked/unlocked exit, flying enemy archetypes, and game over', () => {
+    const state = createPlatformerState(
+      {
+        ...BASE_PARAMS,
+        levels: 1,
+        lives: 2,
+        enemiesPerLevel: 4,
+        collectibleType: 'crystal',
+        enemyArchetypes: ['ground_patrol', 'flying'],
+        objectives: [
+          {
+            id: 'crystals',
+            name: 'Magic Crystals',
+            description: 'Collect 3 magical crystals',
+            type: 'collect_key_items',
+            itemType: 'crystal',
+            requiredCount: 3,
+          },
+          {
+            id: 'checkpoint',
+            name: 'Checkpoint',
+            description: 'Activate the temple checkpoint',
+            type: 'activate_checkpoint',
+            itemType: 'checkpoint',
+            requiredCount: 1,
+          },
+          {
+            id: 'exit',
+            name: 'Temple Gate',
+            description: 'Reach the unlocked exit',
+            type: 'reach_exit',
+            itemType: 'exit',
+            requiredCount: 1,
+          },
+        ],
+      },
+      1,
+      800,
+      450,
+    );
+
+    const keyItems = state.coins.filter((c) => c.isKeyItem);
+    expect(keyItems.length).toBe(3);
+    expect(keyItems.every((c) => c.itemType === 'crystal')).toBe(true);
+    expect(state.enemies.some((e) => e.archetype === 'flying')).toBe(true);
+    expect(state.enemies.some((e) => e.archetype === 'ground_patrol')).toBe(true);
+    expect(state.exitUnlocked).toBe(false);
+
+    // Flying enemy oscillates vertically
+    const flyer = state.enemies.find((e) => e.archetype === 'flying')!;
+    const y0 = flyer.y;
+    stepPlatformer(state, { move: 0, jump: false }, 0.25, 800, 450);
+    expect(flyer.y).not.toBe(y0);
+
+    // Reaching goal while exit is locked must NOT clear the level
+    state.playerX = state.goalX;
+    state.playerY = state.goalY;
+    const lockedEv = stepPlatformer(state, { move: 0, jump: false }, 0.016, 800, 450);
+    expect(lockedEv.finished).toBe(false);
+    expect(state.exitUnlocked).toBe(false);
+
+    // Collect 3 crystals and activate checkpoint -> exit unlocks
+    for (const c of keyItems) {
+      state.playerX = c.x;
+      state.playerY = c.y;
+      stepPlatformer(state, { move: 0, jump: false }, 0.016, 800, 450);
+    }
+    state.playerX = state.checkpointX!;
+    state.playerY = state.checkpointY!;
+    stepPlatformer(state, { move: 0, jump: false }, 0.016, 800, 450);
+    expect(state.exitUnlocked).toBe(true);
+
+    // Reaching unlocked goal -> victory
+    state.playerX = state.goalX;
+    state.playerY = state.goalY;
+    const winEv = stepPlatformer(state, { move: 0, jump: false }, 0.016, 800, 450);
+    expect(winEv.finished).toBe(true);
+    expect(winEv.won).toBe(true);
+
+    // Game Over when lives reach 0
+    const loseState = createPlatformerState({ ...BASE_PARAMS, lives: 1 }, 1, 800, 450);
+    loseState.playerY = 600;
+    const loseEv = stepPlatformer(loseState, { move: 0, jump: false }, 0.016, 800, 450);
+    expect(loseEv.finished).toBe(true);
+    expect(loseEv.won).toBe(false);
+  });
 });
 

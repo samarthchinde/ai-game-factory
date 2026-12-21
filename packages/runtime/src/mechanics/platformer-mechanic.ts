@@ -57,6 +57,7 @@ export function createPlatformerMechanic(): MechanicInstance {
       const hasPlayerTex = scene.textures.exists('gf_asset_player');
       const hasCoinTex = scene.textures.exists('gf_asset_collectible');
       const hasEnemyTex = scene.textures.exists('gf_asset_enemy');
+      const hasFlyingEnemyTex = scene.textures.exists('gf_asset_secondary_enemy');
       const hasPlatformTex = scene.textures.exists('gf_asset_platform');
       const hasPropTex = scene.textures.exists('gf_asset_prop');
 
@@ -103,9 +104,17 @@ export function createPlatformerMechanic(): MechanicInstance {
         coinSprites = hasCoinTex
           ? state.coins.map((c) => scene.add.image(c.x, c.y, 'gf_asset_collectible').setDisplaySize(20, 20).setDepth(6))
           : [];
-        enemySprites = hasEnemyTex
-          ? state.enemies.map((e) => scene.add.image(e.x, e.y, 'gf_asset_enemy').setDisplaySize(28, 28).setDepth(6))
-          : [];
+        enemySprites = state.enemies.map((e) => {
+          const texKey =
+            e.archetype === 'flying' && hasFlyingEnemyTex
+              ? 'gf_asset_secondary_enemy'
+              : hasEnemyTex
+                ? 'gf_asset_enemy'
+                : null;
+          return texKey
+            ? scene.add.image(e.x, e.y, texKey).setDisplaySize(28, 28).setDepth(6)
+            : null!;
+        }).filter(Boolean);
       };
 
       rebuildLevelSprites();
@@ -229,21 +238,34 @@ export function createPlatformerMechanic(): MechanicInstance {
             state.checkpointY - 8,
           );
         }
-        // Goal portal
-        gfx.fillStyle(accCol, 0.9);
-        gfx.fillCircle(state.goalX, state.goalY, 16);
-        gfx.lineStyle(3, 0xffffff, 0.8);
-        gfx.strokeCircle(state.goalX, state.goalY, 20);
-        // Coins
+        // Goal portal (locked vs unlocked indicator)
+        if (state.exitUnlocked) {
+          gfx.fillStyle(accCol, 0.9);
+          gfx.fillCircle(state.goalX, state.goalY, 16);
+          gfx.lineStyle(3, 0xffffff, 0.85);
+          gfx.strokeCircle(state.goalX, state.goalY, 20);
+        } else {
+          gfx.fillStyle(0x475569, 0.85);
+          gfx.fillCircle(state.goalX, state.goalY, 16);
+          gfx.lineStyle(3, 0xef4444, 0.95);
+          gfx.strokeCircle(state.goalX, state.goalY, 20);
+          gfx.fillStyle(0xef4444, 1);
+          gfx.fillRect(state.goalX - 6, state.goalY - 4, 12, 9);
+        }
+        // Coins & key items
         for (let i = 0; i < state.coins.length; i++) {
           const c = state.coins[i]!;
           const cs = coinSprites[i];
+          if (!c.collected && c.isKeyItem) {
+            gfx.lineStyle(2, 0x38bdf8, 0.85);
+            gfx.strokeCircle(c.x, c.y, 13);
+          }
           if (cs) {
             cs.setVisible(!c.collected);
             cs.setPosition(c.x, c.y);
           } else if (!c.collected) {
-            gfx.fillStyle(accCol, 1);
-            gfx.fillCircle(c.x, c.y, 9);
+            gfx.fillStyle(c.isKeyItem ? 0x38bdf8 : accCol, 1);
+            gfx.fillCircle(c.x, c.y, c.isKeyItem ? 10 : 8);
           }
         }
         // Enemies
@@ -291,16 +313,24 @@ export function createPlatformerMechanic(): MechanicInstance {
         }
 
         const collectedCoins = state.coins.filter((c) => c.collected).length;
-        hudText.setText(
-          formatHudText(uiCfg.hud, {
-            level: state.level,
-            maxLevels: state.params.levels,
-            lives: state.lives,
-            coinsCollected: collectedCoins,
-            coinsTotal: state.coins.length,
-            score: state.score,
-          }),
-        );
+        const baseHud = formatHudText(uiCfg.hud, {
+          level: state.level,
+          maxLevels: state.params.levels,
+          lives: state.lives,
+          coinsCollected: collectedCoins,
+          coinsTotal: state.coins.length,
+          score: state.score,
+        });
+        const objHud =
+          state.objectives.length > 0
+            ? ' · ' +
+              state.objectives
+                .filter((o) => o.type !== 'reach_exit')
+                .map((o) => `${(o.itemType ?? o.name).toUpperCase()} ${o.currentCount}/${o.requiredCount}`)
+                .join(' · ') +
+              (state.exitUnlocked ? ' · GATE OPEN' : ' · GATE LOCKED')
+            : '';
+        hudText.setText(`${baseHud}${objHud}`);
         if (ev.finished) {
           ctxRef.audio.play(ev.won ? 'win' : 'lose');
           ctxRef.onFinish({ score: state.score, completed: ev.won });
@@ -348,8 +378,12 @@ export function createPlatformerMechanic(): MechanicInstance {
               x: Math.round(e.x),
               y: Math.round(e.y),
               alive: e.alive,
+              archetype: e.archetype ?? 'ground_patrol',
               hp: e.hp ?? 1,
             })),
+            objectives: state.objectives,
+            exitUnlocked: state.exitUnlocked,
+            keyItemsCollected: state.coins.filter((c) => c.isKeyItem && c.collected).length,
             checkpointReached: Boolean(state.checkpointReached),
             checkpointX: state.checkpointX,
             checkpointY: state.checkpointY,

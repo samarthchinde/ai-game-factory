@@ -150,6 +150,27 @@ export async function runGameplayPolishAgent(input: {
       tunedParams.spikesPerLevel = Math.max(3, spikes);
       tunedParams.movingPlatforms = true;
     }
+
+    if (Array.isArray(tunedParams.objectives)) {
+      const finalCoins = typeof tunedParams.coinsPerLevel === 'number' ? tunedParams.coinsPerLevel : 8;
+      const finalEnemies = typeof tunedParams.enemiesPerLevel === 'number' ? tunedParams.enemiesPerLevel : 3;
+      tunedParams.objectives = tunedParams.objectives
+        .filter((o): o is Record<string, unknown> => Boolean(o && typeof o === 'object'))
+        .map((o) => {
+          const objType = String(o.type ?? '');
+          let reqCount = typeof o.requiredCount === 'number' ? Math.max(1, Math.round(o.requiredCount)) : 1;
+          if (objType === 'collect_items') {
+            reqCount = Math.min(reqCount, finalCoins);
+          } else if (objType === 'collect_key_items') {
+            reqCount = Math.min(reqCount, 8);
+          } else if (objType === 'defeat_enemies') {
+            reqCount = Math.min(reqCount, finalEnemies);
+          } else if (objType === 'activate_checkpoint' || objType === 'reach_exit') {
+            reqCount = 1;
+          }
+          return { ...o, requiredCount: reqCount };
+        });
+    }
   }
 
   return {

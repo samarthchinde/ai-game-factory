@@ -279,23 +279,34 @@ export function generatePlatformerLevel(input: {
     }
   }
 
-  // Coins: distributed across elevated platforms
+  // Coins & key collectibles: distributed across elevated platforms
+  const keyObj = (params.objectives ?? []).find((o) => o.type === 'collect_key_items');
+  const keyCount = keyObj ? Math.max(1, keyObj.requiredCount) : 0;
+  const totalCollectibles = Math.max(profile.coinCount, keyCount);
   const coins: PlatformCoin[] = [];
   const elevated = platforms.slice(1);
-  for (let i = 0; i < profile.coinCount; i++) {
+  for (let i = 0; i < totalCollectibles; i++) {
     const plat = elevated[i % elevated.length] ?? platforms[0]!;
     const slot = Math.floor(i / elevated.length);
     const cx = Math.round(plat.x + 20 + ((slot * 28 + 14) % Math.max(20, plat.w - 40)));
+    const isKeyItem = i < keyCount;
     coins.push({
       id: i + 1,
       x: cx,
       y: Math.round(plat.y - 24),
       collected: false,
+      itemType: isKeyItem
+        ? (keyObj?.itemType && keyObj.itemType !== 'enemy' && keyObj.itemType !== 'checkpoint' && keyObj.itemType !== 'exit'
+            ? keyObj.itemType
+            : params.collectibleType ?? 'crystal')
+        : params.collectibleType ?? 'coin',
+      isKeyItem,
     });
   }
 
-  // Enemies: patrolling ground (away from spawn) and wide upper platforms (skipping first entry platform)
+  // Enemies: support ground_patrol, flying, and chase archetypes
   const enemies: PlatformEnemy[] = [];
+  const archetypes = params.enemyArchetypes?.length ? params.enemyArchetypes : null;
   for (let i = 0; i < profile.enemyCount; i++) {
     const usePlatform = i > 0 && elevated.length > 2 && i % 2 === 1;
     const host = usePlatform
@@ -311,19 +322,32 @@ export function generatePlatformerLevel(input: {
       : Math.round(host.x + host.w - 14);
 
     if (maxX - minX < 28) continue;
+    const archetype = archetypes ? archetypes[i % archetypes.length]! : undefined;
     const mode = params.enemyBehavior ?? 'patrol';
     const behavior: 'patrol' | 'chase' =
-      mode === 'chase' ? 'chase' : mode === 'mixed' && i % 2 === 1 ? 'chase' : 'patrol';
+      archetype === 'chase'
+        ? 'chase'
+        : archetype === 'flying' || archetype === 'ground_patrol'
+          ? 'patrol'
+          : mode === 'chase'
+            ? 'chase'
+            : mode === 'mixed' && i % 2 === 1
+              ? 'chase'
+              : 'patrol';
     const maxHp = params.combatEnabled && profile.tier === 'hard' && i % 2 === 1 ? 2 : 1;
+    const baseY = archetype === 'flying' ? Math.max(76, Math.round(host.y - 54)) : Math.round(host.y - 16);
     enemies.push({
       id: i + 1,
       x: Math.round((minX + maxX) / 2),
-      y: Math.round(host.y - 16),
+      y: baseY,
       vx: Math.round((62 + level * 14) * profile.enemySpeedMultiplier) * (i % 2 === 0 ? 1 : -1),
       minX,
       maxX,
       alive: true,
       behavior,
+      archetype: archetype ?? (behavior === 'chase' ? 'chase' : 'ground_patrol'),
+      baseY,
+      phase: i * 1.4,
       hp: maxHp,
       maxHp,
       hitTimer: 0,

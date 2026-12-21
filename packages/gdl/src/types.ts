@@ -255,6 +255,32 @@ export interface DrawContent {
   prompts: DrawPrompt[];
 }
 
+export type PlatformerCollectibleType =
+  | 'coin'
+  | 'crystal'
+  | 'gem'
+  | 'key'
+  | 'orb'
+  | 'treasure';
+
+export type PlatformerEnemyArchetype = 'ground_patrol' | 'flying' | 'chase';
+
+export type PlatformerObjectiveType =
+  | 'collect_items'
+  | 'collect_key_items'
+  | 'activate_checkpoint'
+  | 'reach_exit'
+  | 'defeat_enemies';
+
+export interface PlatformerObjective {
+  id: string;
+  name: string;
+  description: string;
+  type: PlatformerObjectiveType;
+  itemType?: PlatformerCollectibleType | 'enemy' | 'checkpoint' | 'exit';
+  requiredCount: number;
+}
+
 export interface PlatformerParams {
   playerColor: string;
   enemyColor: string;
@@ -273,6 +299,9 @@ export interface PlatformerParams {
   checkpoints?: boolean;
   combatEnabled?: boolean;
   enemyBehavior?: 'patrol' | 'chase' | 'mixed';
+  collectibleType?: PlatformerCollectibleType;
+  enemyArchetypes?: PlatformerEnemyArchetype[];
+  objectives?: PlatformerObjective[];
 }
 
 export interface TowerDefenseParams {

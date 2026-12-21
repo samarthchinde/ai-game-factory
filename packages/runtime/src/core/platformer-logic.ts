@@ -1,4 +1,9 @@
-import type { PlatformerParams } from '@ai-game-factory/gdl';
+import type {
+  PlatformerCollectibleType,
+  PlatformerEnemyArchetype,
+  PlatformerObjectiveType,
+  PlatformerParams,
+} from '@ai-game-factory/gdl';
 import { generateValidatedPlatformerLevel } from './platformer-level-gen.js';
 
 export interface PlatformRect {
@@ -22,6 +27,8 @@ export interface PlatformCoin {
   x: number;
   y: number;
   collected: boolean;
+  itemType?: PlatformerCollectibleType;
+  isKeyItem?: boolean;
 }
 
 export interface PlatformEnemy {
@@ -33,9 +40,23 @@ export interface PlatformEnemy {
   maxX: number;
   alive: boolean;
   behavior?: 'patrol' | 'chase';
+  archetype?: PlatformerEnemyArchetype;
+  baseY?: number;
+  phase?: number;
   hp?: number;
   maxHp?: number;
   hitTimer?: number;
+}
+
+export interface PlatformerObjectiveProgress {
+  id: string;
+  name: string;
+  description: string;
+  type: PlatformerObjectiveType;
+  itemType?: PlatformerCollectibleType | 'enemy' | 'checkpoint' | 'exit';
+  requiredCount: number;
+  currentCount: number;
+  completed: boolean;
 }
 
 export interface PlatformerState {
@@ -53,10 +74,13 @@ export interface PlatformerState {
   attackTimer?: number;
   attackCooldown?: number;
   score: number;
+  enemiesDefeated: number;
   platforms: PlatformRect[];
   spikes: PlatformSpike[];
   coins: PlatformCoin[];
   enemies: PlatformEnemy[];
+  objectives: PlatformerObjectiveProgress[];
+  exitUnlocked: boolean;
   checkpointX?: number;
   checkpointY?: number;
   checkpointReached?: boolean;
@@ -202,6 +226,37 @@ export function applyTiledMapToPlatformerState(
   return { applied: tiles.length > 0 || tiledPlatforms.length > 0, tiles };
 }
 
+export function syncPlatformerObjectives(state: PlatformerState): void {
+  const keyItemsCollected = state.coins.filter((c) => c.isKeyItem && c.collected).length;
+  const totalCollected = state.coins.filter((c) => c.collected).length;
+
+  for (const obj of state.objectives) {
+    if (obj.type === 'collect_key_items') {
+      obj.currentCount = Math.min(obj.requiredCount, keyItemsCollected);
+      obj.completed = keyItemsCollected >= obj.requiredCount;
+    } else if (obj.type === 'collect_items') {
+      obj.currentCount = Math.min(obj.requiredCount, totalCollected);
+      obj.completed = totalCollected >= obj.requiredCount;
+    } else if (obj.type === 'activate_checkpoint') {
+      const done = Boolean(state.checkpointReached);
+      obj.currentCount = done ? 1 : 0;
+      obj.completed = done;
+    } else if (obj.type === 'defeat_enemies') {
+      obj.currentCount = Math.min(obj.requiredCount, state.enemiesDefeated);
+      obj.completed = state.enemiesDefeated >= obj.requiredCount;
+    }
+  }
+
+  if (state.objectives.length === 0) {
+    state.exitUnlocked = true;
+    return;
+  }
+
+  state.exitUnlocked = state.objectives
+    .filter((o) => o.type !== 'reach_exit')
+    .every((o) => o.completed);
+}
+
 export function createPlatformerState(params: PlatformerParams, level = 1, width = 800, height = 450): PlatformerState {
   const { level: generated } = generateValidatedPlatformerLevel({
     params,
@@ -210,7 +265,18 @@ export function createPlatformerState(params: PlatformerParams, level = 1, width
     height,
   });
 
-  return {
+  const objectives: PlatformerObjectiveProgress[] = (params.objectives ?? []).map((o) => ({
+    id: o.id,
+    name: o.name,
+    description: o.description,
+    type: o.type,
+    itemType: o.itemType,
+    requiredCount: o.requiredCount,
+    currentCount: 0,
+    completed: false,
+  }));
+
+  const state: PlatformerState = {
     params,
     level,
     playerX: generated.playerStartX,
@@ -225,10 +291,13 @@ export function createPlatformerState(params: PlatformerParams, level = 1, width
     attackTimer: 0,
     attackCooldown: 0,
     score: 0,
+    enemiesDefeated: 0,
     platforms: generated.platforms,
     spikes: generated.spikes,
     coins: generated.coins,
     enemies: generated.enemies,
+    objectives,
+    exitUnlocked: objectives.length === 0,
     checkpointX: generated.checkpointX,
     checkpointY: generated.checkpointY,
     checkpointReached: false,
@@ -237,6 +306,8 @@ export function createPlatformerState(params: PlatformerParams, level = 1, width
     finished: false,
     won: false,
   };
+  syncPlatformerObjectives(state);
+  return state;
 }
 
 export function stepPlatformer(
@@ -360,7 +431,7 @@ export function stepPlatformer(
   for (const c of state.coins) {
     if (!c.collected && Math.hypot(c.x - state.playerX, c.y - state.playerY) < 28) {
       c.collected = true;
-      state.score += 50;
+      state.score += c.isKeyItem ? 100 : 50;
       out.collectedCoin = true;
     }
   }
@@ -380,7 +451,14 @@ export function stepPlatformer(
     if (!e.alive) continue;
     e.hitTimer = Math.max(0, (e.hitTimer ?? 0) - dt);
     const speedMag = Math.abs(e.vx);
-    if (e.behavior === 'chase' && Math.abs(state.playerX - e.x) < 145 && Math.abs(state.playerY - e.y) < 65) {
+    if (e.archetype === 'flying') {
+      e.phase = (e.phase ?? 0) + dt * 3.2;
+      e.y = (e.baseY ?? e.y) + Math.sin(e.phase) * 20;
+    } else if (
+      (e.behavior === 'chase' || e.archetype === 'chase') &&
+      Math.abs(state.playerX - e.x) < 145 &&
+      Math.abs(state.playerY - e.y) < 65
+    ) {
       e.vx = state.playerX >= e.x ? speedMag : -speedMag;
     }
     e.x = Math.max(e.minX, Math.min(e.maxX, e.x + e.vx * dt));
@@ -393,6 +471,7 @@ export function stepPlatformer(
         state.vy = -state.params.jumpForce * 0.65;
         if (nextHp <= 0) {
           e.alive = false;
+          state.enemiesDefeated += 1;
           state.score += 100;
           out.stompedEnemy = true;
         }
@@ -414,8 +493,20 @@ export function stepPlatformer(
     return out;
   }
 
+  syncPlatformerObjectives(state);
+
+  const reachedGoal = Math.hypot(state.goalX - state.playerX, state.goalY - state.playerY) < 34;
   const allCoins = state.coins.every((c) => c.collected);
-  if (allCoins || Math.hypot(state.goalX - state.playerX, state.goalY - state.playerY) < 34) {
+  const canClearLevel =
+    state.objectives.length > 0 ? state.exitUnlocked && reachedGoal : allCoins || reachedGoal;
+
+  if (canClearLevel) {
+    for (const obj of state.objectives) {
+      if (obj.type === 'reach_exit') {
+        obj.currentCount = 1;
+        obj.completed = true;
+      }
+    }
     state.score += 200;
     if (state.level < state.params.levels) {
       const next = createPlatformerState(state.params, state.level + 1, width, height);
