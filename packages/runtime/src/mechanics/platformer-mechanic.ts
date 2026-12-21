@@ -26,7 +26,10 @@ export function createPlatformerMechanic(): MechanicInstance {
   let sceneRef: Phaser.Scene | null = null;
   let updateHandler: ((time: number, delta: number) => void) | null = null;
   let gfx!: Phaser.GameObjects.Graphics;
+  let hudPanel!: Phaser.GameObjects.Rectangle;
   let hudText!: Phaser.GameObjects.Text;
+  let objHudText!: Phaser.GameObjects.Text;
+  let resizeHandler: ((gameSize: Phaser.Structs.Size) => void) | null = null;
   let cursors: Phaser.Types.Input.Keyboard.CursorKeys | undefined;
   let keyA: Phaser.Input.Keyboard.Key | undefined;
   let keyD: Phaser.Input.Keyboard.Key | undefined;
@@ -129,8 +132,47 @@ export function createPlatformerMechanic(): MechanicInstance {
         playerSprite.play('player_idle');
       }
 
-      scene.add.rectangle(width / 2, 24, width - 20, 38, 0x020617, 0.84).setStrokeStyle(1.5, hexToInt(spec.theme.palette.primary)).setDepth(20);
-      hudText = scene.add.text(20, 15, '', { fontFamily: spec.theme.fontFamily, fontSize: '14px', fontStyle: 'bold', color: '#f8fafc' }).setDepth(21);
+      const computeHudMetrics = (w: number) => {
+        const isCompact = w < 520;
+        const barLeft = 10;
+        const pauseReserve = 62; // Pause button occupies [w - 52, w - 4]
+        const barWidth = Math.max(140, w - barLeft - pauseReserve);
+        const textWidth = Math.max(120, barWidth - 18);
+        return { isCompact, barLeft, barWidth, textWidth };
+      };
+
+      const m0 = computeHudMetrics(width);
+      hudPanel = scene.add
+        .rectangle(m0.barLeft + m0.barWidth / 2, 24, m0.barWidth, 38, 0x020617, 0.84)
+        .setStrokeStyle(1.5, hexToInt(spec.theme.palette.primary))
+        .setDepth(20);
+      hudText = scene.add
+        .text(m0.barLeft + 10, 12, '', {
+          fontFamily: spec.theme.fontFamily,
+          fontSize: m0.isCompact ? '12px' : '14px',
+          fontStyle: 'bold',
+          color: '#f8fafc',
+          wordWrap: { width: m0.textWidth, useAdvancedWrap: true },
+        })
+        .setDepth(21);
+      objHudText = scene.add
+        .text(m0.barLeft + 10, 30, '', {
+          fontFamily: spec.theme.fontFamily,
+          fontSize: m0.isCompact ? '11px' : '12px',
+          fontStyle: 'bold',
+          color: spec.theme.palette.accent,
+          wordWrap: { width: m0.textWidth, useAdvancedWrap: true },
+        })
+        .setDepth(21);
+
+      resizeHandler = (gameSize: Phaser.Structs.Size) => {
+        const m = computeHudMetrics(gameSize.width);
+        hudText.setFontSize(m.isCompact ? '12px' : '14px');
+        hudText.setWordWrapWidth(m.textWidth, true);
+        objHudText.setFontSize(m.isCompact ? '11px' : '12px');
+        objHudText.setWordWrapWidth(m.textWidth, true);
+      };
+      scene.scale.on('resize', resizeHandler);
 
       // Mobile / touch buttons
       const by = height - 26;
@@ -321,16 +363,48 @@ export function createPlatformerMechanic(): MechanicInstance {
           coinsTotal: state.coins.length,
           score: state.score,
         });
+        const objParts = state.objectives
+          .filter((o) => o.type !== 'reach_exit')
+          .map((o) => {
+            const rawLabel = (o.itemType ?? o.name).toUpperCase();
+            const label = rawLabel.length > 16 ? `${rawLabel.slice(0, 15)}…` : rawLabel;
+            return `${label} ${o.currentCount}/${o.requiredCount}`;
+          });
         const objHud =
           state.objectives.length > 0
-            ? ' · ' +
-              state.objectives
-                .filter((o) => o.type !== 'reach_exit')
-                .map((o) => `${(o.itemType ?? o.name).toUpperCase()} ${o.currentCount}/${o.requiredCount}`)
-                .join(' · ') +
-              (state.exitUnlocked ? ' · GATE OPEN' : ' · GATE LOCKED')
+            ? [...objParts, state.exitUnlocked ? 'GATE OPEN' : 'GATE LOCKED'].join(' · ')
             : '';
-        hudText.setText(`${baseHud}${objHud}`);
+
+        const m = computeHudMetrics(scene.scale.width);
+        const combined = objHud ? `${baseHud} · ${objHud}` : baseHud;
+        const fitsSingleLine =
+          !m.isCompact &&
+          scene.scale.width >= 760 &&
+          combined.length * 7.6 <= m.textWidth;
+
+        if (fitsSingleLine) {
+          hudText.setPosition(m.barLeft + 10, 15);
+          hudText.setText(combined);
+          objHudText.setVisible(false);
+          hudPanel.setPosition(m.barLeft + m.barWidth / 2, 24);
+          hudPanel.setSize(m.barWidth, 38);
+        } else {
+          hudText.setPosition(m.barLeft + 10, 10);
+          hudText.setText(baseHud);
+          if (objHud) {
+            objHudText.setVisible(true);
+            objHudText.setPosition(m.barLeft + 10, hudText.y + hudText.height + 3);
+            objHudText.setText(objHud);
+          } else {
+            objHudText.setVisible(false);
+          }
+          const contentBottom = objHud
+            ? objHudText.y + objHudText.height
+            : hudText.y + hudText.height;
+          const panelH = Math.max(38, Math.min(82, Math.ceil(contentBottom + 6) - 6));
+          hudPanel.setPosition(m.barLeft + m.barWidth / 2, 6 + panelH / 2);
+          hudPanel.setSize(m.barWidth, panelH);
+        }
         if (ev.finished) {
           ctxRef.audio.play(ev.won ? 'win' : 'lose');
           ctxRef.onFinish({ score: state.score, completed: ev.won });
@@ -340,8 +414,10 @@ export function createPlatformerMechanic(): MechanicInstance {
     },
     destroy() {
       if (sceneRef && updateHandler) sceneRef.events.off('update', updateHandler);
+      if (sceneRef && resizeHandler) sceneRef.scale.off('resize', resizeHandler);
       sceneRef = null;
       updateHandler = null;
+      resizeHandler = null;
     },
     getTestHooks() {
       return {
