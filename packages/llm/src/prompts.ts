@@ -46,32 +46,34 @@ export function buildContentPrompt(
   idea: string,
   itemCount: number,
 ): PromptPair {
-  const examples: Record<MechanicType, string> = {
-    quiz: '{"params":{"secondsPerQuestion":20,"shuffle":false},"content":{"questions":[{"prompt":"Capital of Rajasthan?","options":["Jaipur","Udaipur","Jodhpur","Kota"],"answerIndex":0,"explanation":"Jaipur is the capital."}]}}',
-    guess: '{"params":{"maxAttempts":3,"pointsDecayPerClue":25},"content":{"items":[{"answer":"Mango","clues":["Stone fruit","Rich in vitamin A","King of fruits"],"options":["Mango","Papaya","Guava","Banana"]}]}}',
-    match: '{"params":{"mode":"memory","timeLimitSeconds":90},"content":{"pairs":[{"a":"Panda","b":"Bamboo"},{"a":"Bee","b":"Honey"}]}}',
-    dodge: '{"params":{"playerEmoji":"🐱","obstacleEmojis":["🌶️","🔥"],"collectibleEmojis":["⭐"],"lives":3,"baseSpeed":180,"speedRamp":10,"spawnEveryMs":700,"goalScore":400}}',
-    race: '{"params":{"laps":2,"opponents":3,"maxSpeed":340,"acceleration":220,"handling":270,"driftBoost":95,"nitroPower":140,"lives":3,"trackCount":3,"tracks":[{"name":"Neon Expressway","roadColor":"#1e293b","curbColor":"#06b6d4","sceneryColor":"#0f172a","curveIntensity":0.35}]}}',
-    stack: '{"params":{"blockColors":["#f97316","#f59e0b","#10b981"],"startWidth":180,"speed":180,"speedRamp":10,"perfectTolerancePx":6,"targetLevel":12}}',
-    draw: '{"params":{"secondsPerPrompt":45,"brushColors":["#0f172a","#ef4444","#3b82f6"],"brushSizes":[4,10,18]},"content":{"prompts":[{"word":"Rocket","hint":"Spacecraft"}]}}',
-    platformer: '{"params":{"playerColor":"#38bdf8","enemyColor":"#ef4444","platformColor":"#334155","gravity":760,"jumpForce":390,"moveSpeed":220,"lives":3,"levels":3,"coinsPerLevel":8,"enemiesPerLevel":3,"spikesPerLevel":2,"movingPlatforms":true}}',
-    'tower-defense': '{"params":{"pathColor":"#475569","towerColor":"#06b6d4","enemyColor":"#ef4444","startingGold":140,"lives":10,"waves":4,"enemiesPerWave":7,"towerCost":50}}',
-    prototype3d: '{"params":{"mode":"survival","biome":"cartoon_island","arenaSize":32,"playerColor":"#38bdf8","collectibleColor":"#fbbf24","obstacleColor":"#ef4444","collectibleCount":8,"obstacleCount":5,"timeLimitSeconds":75,"objectiveLabel":"Gather 8 island relics and survive hostile creatures!","collectibleName":"relics","enemyName":"island beasts"}}',
+  const schemaSpecs: Record<MechanicType, string> = {
+    quiz: '{"params":{"secondsPerQuestion":number(5..60),"shuffle":boolean},"content":{"questions":[{"prompt":string,"options":string[2..4],"answerIndex":int(0..options.length-1),"explanation":string}]}}',
+    guess: '{"params":{"maxAttempts":int(1..6),"pointsDecayPerClue":int(0..100)},"content":{"items":[{"answer":string,"clues":string[2..5],"options":string[3..5]}]}}',
+    match: '{"params":{"mode":"memory"|"pairs","timeLimitSeconds":int(30..300)},"content":{"pairs":[{"a":string,"b":string}]}}',
+    dodge: '{"params":{"playerEmoji":string,"obstacleEmojis":string[1..5],"collectibleEmojis":string[0..3],"lives":int(1..5),"baseSpeed":number(80..400),"speedRamp":number(0..50),"spawnEveryMs":int(250..2000),"goalScore":int(100..5000)}}',
+    race: '{"params":{"laps":int(1..5),"opponents":int(1..6),"maxSpeed":number(200..600),"acceleration":number(100..500),"handling":number(100..500),"driftBoost":number(20..250),"nitroPower":number(50..300),"lives":int(1..5),"trackCount":int(1..5),"tracks":[{"name":string,"roadColor":"#RRGGBB","curbColor":"#RRGGBB","sceneryColor":"#RRGGBB","curveIntensity":number(0..1)}]}}',
+    stack: '{"params":{"blockColors":["#RRGGBB",...],"startWidth":number(80..260),"speed":number(80..400),"speedRamp":number(0..40),"perfectTolerancePx":number(2..25),"targetLevel":int(5..30)}}',
+    draw: '{"params":{"secondsPerPrompt":int(15..120),"brushColors":["#RRGGBB",...],"brushSizes":int[]},"content":{"prompts":[{"word":string,"hint":string}]}}',
+    platformer: '{"params":{"playerColor":"#RRGGBB","enemyColor":"#RRGGBB","platformColor":"#RRGGBB","gravity":number(250..1400),"jumpForce":number(220..700),"moveSpeed":number(100..400),"lives":int(1..5),"levels":int(1..5),"coinsPerLevel":int(3..20),"enemiesPerLevel":int(1..10),"spikesPerLevel":int(0..10),"movingPlatforms":boolean,"difficulty":"easy"|"medium"|"hard","checkpoints":boolean,"combatEnabled":boolean,"enemyBehavior":"patrol"|"chase"|"mixed"}}',
+    'tower-defense': '{"params":{"pathColor":"#RRGGBB","towerColor":"#RRGGBB","enemyColor":"#RRGGBB","startingGold":int(50..500),"lives":int(1..20),"waves":int(1..12),"enemiesPerWave":int(3..25),"towerCost":int(20..200)}}',
+    prototype3d: '{"params":{"mode":"collector"|"survival"|"racing3d"|"space","biome":"fantasy_forest"|"futuristic_cyber"|"cartoon_island"|"deep_space"|"race_circuit","arenaSize":number(16..80),"playerColor":"#RRGGBB","collectibleColor":"#RRGGBB","obstacleColor":"#RRGGBB","collectibleCount":int(3..25),"obstacleCount":int(1..20),"timeLimitSeconds":int(30..300),"objectiveLabel":string,"collectibleName":string,"enemyName":string}}',
   };
 
   const allowedParams = getAllowedMechanicParams(mechanic);
 
   return {
     system:
-      'You are a specialist Game Content Designer. Return ONLY valid JSON with "params" and (for quiz/guess/match/draw) "content". Strictly use ONLY the allowed "params" keys — never add extra keys inside "params".',
+      'You are a specialist Game Content Designer. Return ONLY valid JSON with "params" and (for quiz/guess/match/draw) "content". Strictly use ONLY the allowed "params" keys — never add extra keys inside "params". Derive every number, speed, count, and #RRGGBB color specifically from the user concept, theme, pace, and difficulty; never copy generic defaults.',
     user: [
       `Game: "${title}" (${mechanic})`,
       `Idea: "${idea}"`,
       `Allowed params keys ONLY: [${allowedParams.join(', ')}]. Do NOT include any other keys in params.`,
-      mechanic === 'prototype3d'
-        ? 'Allowed mode: "collector"|"survival"|"racing3d"|"space". Allowed biome: "fantasy_forest"|"futuristic_cyber"|"cartoon_island"|"deep_space"|"race_circuit".'
-        : `Target item count: ${itemCount} (at least 5 for quiz/guess/draw, 4+ pairs for match).`,
-      `Example for ${mechanic}: ${examples[mechanic]}`,
+      mechanic === 'platformer'
+        ? 'Pace & theme guidance: tune gravity, jumpForce, moveSpeed, lives, levels, coinsPerLevel, enemiesPerLevel, spikesPerLevel, movingPlatforms, enemyBehavior, and theme-appropriate #RRGGBB colors to match the concept (e.g. slow careful exploration -> lower moveSpeed/gravity, generous lives, more collectibles; fast tense escape -> higher moveSpeed/gravity, higher jumpForce, more enemies/spikes, chase/mixed behavior).'
+        : mechanic === 'prototype3d'
+          ? 'Allowed mode: "collector"|"survival"|"racing3d"|"space". Allowed biome: "fantasy_forest"|"futuristic_cyber"|"cartoon_island"|"deep_space"|"race_circuit".'
+          : `Target item count: ${itemCount} (at least 5 for quiz/guess/draw, 4+ pairs for match).`,
+      `Output schema & valid ranges for ${mechanic}: ${schemaSpecs[mechanic]}`,
     ].join('\n'),
     maxTokens: 2400,
   };
