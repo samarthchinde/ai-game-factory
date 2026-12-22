@@ -1,14 +1,44 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-density="comfortable">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090b0f" />
+    <meta
+      name="description"
+      content="Describe a game idea, generate a validated GDL spec with specialist AI agents, compile to Phaser 3 or Three.js HTML5, run automated QA gates, and publish everywhere."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="AI Game Factory — Local-First Game Creation Studio" />
+    <meta
+      property="og:description"
+      content="Turn prompts into playable, QA-verified HTML5 games with specialist AI agents running locally on your machine."
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="AI Game Factory — Game Creation Studio" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <link rel="manifest" href="/site.webmanifest" />
     <title>AI Game Factory — Game Creation Studio</title>
     <script>
       try {
-        var t = localStorage.getItem('gf_theme');
-        if (t === 'light' || t === 'dark') {
-          document.documentElement.setAttribute('data-theme', t);
+        var pref = localStorage.getItem('gf_theme') || 'dark';
+        var resolved =
+          pref === 'system'
+            ? window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light'
+              : 'dark'
+            : pref === 'light'
+              ? 'light'
+              : 'dark';
+        document.documentElement.setAttribute('data-theme', resolved);
+        var density = localStorage.getItem('gf_density');
+        if (density === 'compact' || density === 'comfortable') {
+          document.documentElement.setAttribute('data-density', density);
+        }
+        var rm = localStorage.getItem('gf_reduced_motion');
+        if (rm === 'on') {
+          document.documentElement.setAttribute('data-reduced-motion', 'true');
         }
       } catch (e) {}
     </script>

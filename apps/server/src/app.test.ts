@@ -5,6 +5,7 @@ import { getTemplateById } from '@ai-game-factory/gdl';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp, buildGamesApp } from './app.js';
 import { loadConfig } from './config.js';
+import { createRouterFromConfig } from './job-runner.js';
 import { openDatabase, type SqliteDb } from './db/connection.js';
 import { runMigrations } from './db/migrate.js';
 import { ImmutableVersionError } from './errors.js';
@@ -56,7 +57,7 @@ describe('apps/server', () => {
     it('runs migrations idempotently and creates all required tables', () => {
       const db = createMemoryDb();
       const first = runMigrations(db);
-      expect(first).toEqual(['001_init.sql', '002_assets.sql']);
+      expect(first).toEqual(['001_init.sql', '002_assets.sql', '003_asset_metadata.sql']);
 
       const second = runMigrations(db);
       expect(second).toEqual([]);
@@ -274,7 +275,7 @@ describe('apps/server', () => {
       // GET /api/templates, /api/mechanics, /api/doctor
       const tplRes = await app.inject({ method: 'GET', url: '/api/templates' });
       expect(tplRes.statusCode).toBe(200);
-      expect((tplRes.json() as { templates: unknown[] }).templates.length).toBe(8);
+      expect((tplRes.json() as { templates: unknown[] }).templates.length).toBe(11);
 
       const mechRes = await app.inject({ method: 'GET', url: '/api/mechanics' });
       expect(mechRes.statusCode).toBe(200);
@@ -448,6 +449,87 @@ describe('apps/server', () => {
       expect(statsBody.insights.some((i) => i.includes('quit early'))).toBe(true);
 
       await app.close();
+    }, 15_000);
+
+    it('tests, persists, hot-swaps, redacts, and resets local LLM settings via API', async () => {
+      const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gf-llm-cfg-'));
+      tempDirs.push(dataDir);
+
+      const db = createMemoryDb();
+      const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', DATA_DIR: dataDir });
+      const app = buildApp(config, { db });
+
+      // Test mock provider
+      const testRes = await app.inject({
+        method: 'POST',
+        url: '/api/settings/llm/test',
+        payload: { provider: 'mock', model: 'mock-qwen3.5' },
+      });
+      expect(testRes.statusCode).toBe(200);
+      expect((testRes.json() as { reachable: boolean }).reachable).toBe(true);
+
+      // Save local OpenAI-compatible config with secret API key
+      const secretKey = 'sk-unsloth-super-secret-test-key';
+      const putRes = await app.inject({
+        method: 'PUT',
+        url: '/api/settings/llm',
+        payload: {
+          provider: 'openai',
+          baseUrl: 'http://127.0.0.1:59999/v1',
+          model: 'unsloth/Qwen3.5-4B-GGUF',
+          apiKey: secretKey,
+        },
+      });
+      expect(putRes.statusCode).toBe(200);
+      expect(putRes.body).not.toContain(secretKey);
+      const putBody = putRes.json() as {
+        provider: string;
+        mainUrl: string;
+        mainModel: string;
+        hasMainKey: boolean;
+        overrideActive: boolean;
+      };
+      expect(putBody.provider).toBe('openai');
+      expect(putBody.mainUrl).toBe('http://127.0.0.1:59999/v1');
+      expect(putBody.mainModel).toBe('unsloth/Qwen3.5-4B-GGUF');
+      expect(putBody.hasMainKey).toBe(true);
+      expect(putBody.overrideActive).toBe(true);
+
+      // Persisted on disk and never echoed by /api/doctor
+      expect(fs.existsSync(path.join(dataDir, 'llm-config.json'))).toBe(true);
+      const docRes = await app.inject({ method: 'GET', url: '/api/doctor' });
+      expect(docRes.statusCode).toBe(200);
+      expect(docRes.body).not.toContain(secretKey);
+
+      // Reset to .env defaults
+      const resetRes = await app.inject({ method: 'DELETE', url: '/api/settings/llm' });
+      expect(resetRes.statusCode).toBe(200);
+      const resetBody = resetRes.json() as { provider: string; overrideActive: boolean };
+      expect(resetBody.provider).toBe('mock');
+      expect(resetBody.overrideActive).toBe(false);
+      expect(fs.existsSync(path.join(dataDir, 'llm-config.json'))).toBe(false);
+
+      await app.close();
+    });
+
+    it('throws LLM_NOT_CONFIGURED when provider is openai and main.url is empty (no silent mock fallback)', () => {
+      const config = loadConfig({
+        LLM_PROVIDER: 'mock',
+        LLM_MAIN_URL: 'http://localhost:8888/v1',
+        LLM_MAIN_MODEL: 'unsloth/Qwen3.5-4B-GGUF',
+      });
+      const brokenConfig = {
+        ...config,
+        llm: {
+          ...config.llm,
+          provider: 'openai' as const,
+          main: {
+            ...config.llm.main,
+            url: '',
+          },
+        },
+      };
+      expect(() => createRouterFromConfig(brokenConfig, {} as never)).toThrow(/LLM_MAIN_URL/);
     });
   });
 });

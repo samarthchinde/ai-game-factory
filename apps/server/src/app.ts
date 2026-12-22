@@ -14,6 +14,7 @@ import { openDatabase, type SqliteDb } from './db/connection.js';
 import { runMigrations } from './db/migrate.js';
 import { AppError, type ApiErrorBody } from './errors.js';
 import { createRouterFromConfig, JobRunner } from './job-runner.js';
+import { applyPersistedLlmOverlay } from './llm-settings.js';
 import { SqliteBuildRepository } from './repositories/sqlite-build-repository.js';
 import { SqlitePipelineRepository } from './repositories/sqlite-pipeline-repository.js';
 import { SqliteProjectRepository } from './repositories/sqlite-project-repository.js';
@@ -44,7 +45,13 @@ const buildParamsSchema = z.object({
   n: z.coerce.number().int().positive(),
 });
 
-export function buildApp(config: AppConfig, options: BuildAppOptions = {}): FastifyInstance {
+export function buildApp(rawConfig: AppConfig, options: BuildAppOptions = {}): FastifyInstance {
+  const initialLlmDefaults: AppConfig['llm'] = {
+    ...rawConfig.llm,
+    main: { ...rawConfig.llm.main },
+    review: { ...rawConfig.llm.review },
+  };
+  const config = applyPersistedLlmOverlay(rawConfig);
   const ownsDb = !options.db;
   const db = options.db ?? openDatabase(path.join(config.dataDir, 'factory.db'));
   runMigrations(db, options.migrationsDir);
@@ -60,7 +67,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     bodyLimit: 1024 * 1024,
     logger: {
       level: config.logLevel,
-      redact: ['req.headers.authorization'],
+      redact: ['req.headers.authorization', 'req.body.apiKey', 'req.body.review.apiKey'],
     },
   });
 
@@ -187,6 +194,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
 
   registerFactoryRoutes(app, {
     config,
+    initialLlmDefaults,
     projects,
     versions,
     builds,

@@ -24,7 +24,13 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppConfig } from '../config.js';
 import { AppError } from '../errors.js';
-import type { JobEventPayload, JobRunner } from '../job-runner.js';
+import { createRouterFromConfig, type JobEventPayload, type JobRunner } from '../job-runner.js';
+import {
+  clearPersistedLlmConfig,
+  hasPersistedLlmConfig,
+  savePersistedLlmConfig,
+  testLlmCandidate,
+} from '../llm-settings.js';
 import { IpRateLimiter } from '../rate-limit.js';
 import type { SqliteBuildRepository } from '../repositories/sqlite-build-repository.js';
 import type { SqlitePipelineRepository } from '../repositories/sqlite-pipeline-repository.js';
@@ -39,11 +45,11 @@ const createProjectSchema = z
       .object({
         title: z.string().trim().max(100).optional(),
         mechanic: z
-          .enum(['auto', 'quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d'])
+          .enum(['auto', 'quiz', 'guess', 'match', 'dodge', 'race', 'stack', 'draw', 'platformer', 'tower-defense', 'prototype3d'])
           .optional(),
-        gameType: z.enum(['2d', '3d-prototype']).optional(),
+        gameType: z.enum(['auto', '2d', '3d-prototype']).optional(),
         artStyle: z
-          .enum(['cartoon', 'pixel', 'minimalist', 'fantasy', 'futuristic', 'casual'])
+          .enum(['auto', 'cartoon', 'pixel', 'minimalist', 'fantasy', 'futuristic', 'casual'])
           .optional(),
         difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
         locales: z.array(z.string().min(2).max(10)).min(1).max(5).optional(),
@@ -106,8 +112,73 @@ const eventsBatchSchema = z.object({
     .max(50),
 });
 
+const llmTestSchema = z.object({
+  provider: z.enum(['openai', 'mock']),
+  baseUrl: z.string().trim().max(300).optional(),
+  model: z.string().trim().max(200).default('local-model'),
+  apiKey: z.string().max(500).optional(),
+  useSavedKey: z.boolean().default(true),
+});
+
+const llmUpdateSchema = z
+  .object({
+    provider: z.enum(['openai', 'mock']),
+    baseUrl: z.string().trim().max(300).optional(),
+    model: z.string().trim().min(1).max(200),
+    apiKey: z.string().max(500).optional(),
+    keepExistingKey: z.boolean().default(true),
+    review: z
+      .object({
+        enabled: z.boolean().default(false),
+        baseUrl: z.string().trim().max(300).optional(),
+        model: z.string().trim().max(200).optional(),
+        apiKey: z.string().max(500).optional(),
+        keepExistingKey: z.boolean().default(true),
+      })
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.provider === 'openai') {
+      if (!data.baseUrl) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['baseUrl'],
+          message: 'Endpoint URL is required when provider is openai',
+        });
+      } else {
+        try {
+          const parsed = new URL(data.baseUrl);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            throw new Error('Invalid protocol');
+          }
+        } catch {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['baseUrl'],
+            message: 'Endpoint URL must be a valid http:// or https:// URL',
+          });
+        }
+      }
+    }
+    if (data.review?.enabled && data.review.baseUrl) {
+      try {
+        const parsed = new URL(data.review.baseUrl);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          throw new Error('Invalid protocol');
+        }
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['review', 'baseUrl'],
+          message: 'Reviewer URL must be a valid http:// or https:// URL',
+        });
+      }
+    }
+  });
+
 export interface FactoryRouteDeps {
   config: AppConfig;
+  initialLlmDefaults: AppConfig['llm'];
   projects: SqliteProjectRepository;
   versions: SqliteVersionRepository;
   builds: SqliteBuildRepository;
@@ -116,7 +187,7 @@ export interface FactoryRouteDeps {
 }
 
 export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDeps): void {
-  const { config, projects, versions, builds, pipelineRepo, jobRunner } = deps;
+  const { config, initialLlmDefaults, projects, versions, builds, pipelineRepo, jobRunner } = deps;
   const gamesBaseUrl = `http://localhost:${config.gamesPort}`;
   const playUrlFor = (projectId: string, versionNumber: number) =>
     `${gamesBaseUrl}/play/${projectId}/${versionNumber}/`;
@@ -256,6 +327,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     const compiled = await compile(spec, {
       outDir,
       versionId: nextVersion.id,
+      assetsDir: path.join(config.dataDir, 'assets'),
       analyticsUrl: `${config.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
     });
     const build = builds.create({
@@ -320,6 +392,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     const compiled = await compile(spec, {
       outDir,
       versionId: version.id,
+      assetsDir: path.join(config.dataDir, 'assets'),
       analyticsUrl: `${config.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
     });
     const build = builds.create({
@@ -456,12 +529,15 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       { id: 'guess', name: 'Guess', description: 'Progressive clue guessing game', status: 'ready' },
       { id: 'match', name: 'Match', description: 'Memory & pair matching cards', status: 'ready' },
       { id: 'dodge', name: 'Dodge', description: 'Arcade falling-object reflex game', status: 'ready' },
+      { id: 'race', name: 'Arcade Racing', description: '3-circuit racing with drift, nitro, opponents & laps', status: 'ready' },
+      { id: 'platformer', name: '2D Platformer', description: 'Side-scrolling jump, stomp enemies & collect coins', status: 'ready' },
+      { id: 'tower-defense', name: 'Tower Defense', description: 'Build towers along paths to stop monster waves', status: 'ready' },
       { id: 'stack', name: 'Stack', description: 'Timing tower-stacking game', status: 'ready' },
       { id: 'draw', name: 'Draw', description: 'Solo sketch prompt challenge (no AI judging in v1)', status: 'ready' },
     ],
   }));
 
-  app.get('/api/doctor', async () => {
+  async function buildDoctorPayload() {
     let llmReachable = config.llm.provider === 'mock';
     let availableModels: string[] = [];
     let llmError: string | null = null;
@@ -518,12 +594,19 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
           ? 'Unsloth'
           : endpoint.includes(':11434')
             ? 'Ollama'
-            : 'OpenAI-Compatible';
+            : endpoint.includes(':8080')
+              ? 'llama.cpp'
+              : 'OpenAI-Compatible';
 
     return {
       provider: config.llm.provider,
       providerLabel,
       endpoint,
+      mainUrl: config.llm.main.url ?? '',
+      reviewUrl: config.llm.review.url ?? '',
+      hasMainKey: Boolean(config.llm.main.key),
+      hasReviewKey: Boolean(config.llm.review.key),
+      overrideActive: hasPersistedLlmConfig(config.dataDir),
       mainModel: jobRunner.router.main.model,
       reviewModel: jobRunner.router.review.model,
       reviewerIndependent: jobRunner.router.reviewerIndependent,
@@ -536,6 +619,92 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       imageProvider,
       gameFactory3A,
     };
+  }
+
+  app.get('/api/doctor', async () => buildDoctorPayload());
+
+  app.post('/api/settings/llm/test', async (req) => {
+    const parsed = llmTestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Invalid LLM test configuration', parsed.error.issues);
+    }
+    const { provider, baseUrl, model, apiKey, useSavedKey } = parsed.data;
+    const trimmedKey = apiKey?.trim() ?? '';
+    const effectiveKey = trimmedKey.length > 0 ? trimmedKey : useSavedKey ? config.llm.main.key : '';
+    const effectiveUrl = baseUrl?.trim() || config.llm.main.url;
+
+    return testLlmCandidate({
+      provider,
+      baseUrl: effectiveUrl,
+      model: model || config.llm.main.model,
+      apiKey: effectiveKey,
+    });
+  });
+
+  app.put('/api/settings/llm', async (req) => {
+    const parsed = llmUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Invalid LLM configuration', parsed.error.issues);
+    }
+    const data = parsed.data;
+    const trimmedMainKey = data.apiKey?.trim() ?? '';
+    const nextMainKey =
+      trimmedMainKey.length > 0
+        ? trimmedMainKey
+        : data.keepExistingKey
+          ? config.llm.main.key
+          : '';
+    const nextMainUrl =
+      data.provider === 'openai'
+        ? (data.baseUrl?.trim().replace(/\/+$/, '') ?? config.llm.main.url)
+        : config.llm.main.url;
+
+    const reviewEnabled = Boolean(data.review?.enabled && data.provider === 'openai');
+    const trimmedReviewKey = data.review?.apiKey?.trim() ?? '';
+    const nextReviewKey = reviewEnabled
+      ? trimmedReviewKey.length > 0
+        ? trimmedReviewKey
+        : data.review?.keepExistingKey !== false
+          ? config.llm.review.key || nextMainKey
+          : ''
+      : nextMainKey;
+
+    config.llm.provider = data.provider;
+    config.llm.main = {
+      url: nextMainUrl,
+      model: data.model.trim(),
+      key: nextMainKey,
+    };
+    config.llm.review = reviewEnabled
+      ? {
+          url: data.review?.baseUrl?.trim().replace(/\/+$/, '') || nextMainUrl,
+          model: data.review?.model?.trim() || data.model.trim(),
+          key: nextReviewKey,
+        }
+      : {
+          url: nextMainUrl,
+          model: data.model.trim(),
+          key: nextMainKey,
+        };
+
+    savePersistedLlmConfig(config.dataDir, config.llm);
+    jobRunner.updateRouter(createRouterFromConfig(config, pipelineRepo));
+    req.log.info(
+      { provider: config.llm.provider, mainModel: config.llm.main.model, hasMainKey: Boolean(nextMainKey) },
+      'Updated local LLM configuration via UI',
+    );
+
+    return buildDoctorPayload();
+  });
+
+  app.delete('/api/settings/llm', async (req) => {
+    clearPersistedLlmConfig(config.dataDir);
+    config.llm.provider = initialLlmDefaults.provider;
+    config.llm.main = { ...initialLlmDefaults.main };
+    config.llm.review = { ...initialLlmDefaults.review };
+    jobRunner.updateRouter(createRouterFromConfig(config, pipelineRepo));
+    req.log.info({ provider: config.llm.provider }, 'Reset LLM configuration to .env defaults');
+    return buildDoctorPayload();
   });
 
   app.get('/api/projects/:id/versions/:n/screenshots/:name', async (req, reply) => {
@@ -700,6 +869,29 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
     const query = req.query as { includePreview?: string };
     const includePreview = query.includePreview === 'true';
     return pipelineRepo.getProjectStats(id, includePreview);
+  });
+
+  app.get('/api/analytics/insights', async () => {
+    const all = projects.list().slice(0, 50);
+    const summaries = all.map((p) => {
+      const stats = pipelineRepo.getProjectStats(p.id, false);
+      return {
+        projectId: p.id,
+        name: p.name,
+        status: p.status,
+        plays: stats.plays,
+        completionRate: stats.completionRate,
+        replayRate: stats.replayRate,
+        liveScore: stats.liveScore,
+        decision: stats.decision,
+      };
+    });
+    const scaleCandidates = summaries.filter((s) => s.decision === 'scale');
+    return {
+      totalProjects: all.length,
+      scaleCandidates,
+      summaries,
+    };
   });
 
   app.get('/api/projects/:id/assets', async (req) => {

@@ -6,6 +6,7 @@ import {
   mergePartialSpec,
   normalizeSpec,
   validateSpec,
+  type ArtStyle,
   type GdlSpec,
   type MechanicType,
   type Prototype3DSpec,
@@ -18,6 +19,7 @@ import {
 } from '@ai-game-factory/llm';
 import { checkTextSafety, runGates } from '@ai-game-factory/qa';
 import { runArtAndUIPolishAgent, type ArtUIOutput } from './specialists/art-ui-agent.js';
+import { resolveDataDir } from './assets/paths.js';
 import { runAudioAndAnimationAgent, type AudioAnimationOutput } from './specialists/audio-animation-agent.js';
 import { runGameplayPolishAgent } from './specialists/gameplay-polish-agent.js';
 import { extractFallbackTitle } from './title.js';
@@ -124,19 +126,48 @@ function assembleSpecObject(input: {
       timeBonus: 20,
       streakBonus: 25,
     },
-    input: plan.mechanic === 'dodge' || plan.mechanic === 'draw' || plan.mechanic === 'prototype3d' ? ['move', 'tap'] : ['tap'],
+    input:
+      plan.mechanic === 'dodge' ||
+      plan.mechanic === 'race' ||
+      plan.mechanic === 'platformer' ||
+      plan.mechanic === 'draw' ||
+      plan.mechanic === 'prototype3d'
+        ? ['move', 'action', 'tap']
+        : ['tap'],
     theme: {
       palette: themePart.palette,
       fontFamily: themePart.fontFamily,
       emoji: themePart.emoji,
       artStyle: themePart.artStyle,
       backgroundStyle: themePart.backgroundStyle,
-      animations: themePart.animations,
+      animations: {
+        ...themePart.animations,
+        ...(audioPart.animationIntensity ? { intensity: audioPart.animationIntensity } : {}),
+        ...(audioPart.animationDesign ? { design: audioPart.animationDesign } : {}),
+      },
     },
     audio: {
       preset: audioPart.preset,
       sfxVolume: audioPart.sfxVolume,
       music: audioPart.music,
+      ...(audioPart.design ? { design: audioPart.design } : {}),
+    },
+    ui: {
+      subtitle: `${plan.mechanic.toUpperCase()} · ${plan.artStyle.toUpperCase()}`,
+      controlsHint: (
+        plan.controls ||
+        (plan.mechanic === 'platformer'
+          ? `Arrow Keys / A,D to Move · Space to Jump${contentPart.params.combatEnabled ? ' · F / ATK to Attack' : ''}`
+          : 'Arrow Keys / Touch to Play')
+      ).slice(0, 220),
+      hud: {
+        showScore: true,
+        showLives: plan.mechanic === 'platformer' || plan.mechanic === 'dodge' || plan.mechanic === 'race' || plan.mechanic === 'tower-defense',
+        showLevel: plan.mechanic === 'platformer' || plan.mechanic === 'race' || plan.mechanic === 'quiz' || plan.mechanic === 'guess' || plan.mechanic === 'stack',
+        showTimer: plan.mechanic === 'quiz' || plan.mechanic === 'match' || plan.mechanic === 'draw',
+        showCollectibles: plan.mechanic === 'platformer',
+        objectiveText: (plan.coreLoop || 'Complete the objective and set a high score!').slice(0, 180),
+      },
     },
     strings: {},
     social: {
@@ -148,7 +179,14 @@ function assembleSpecObject(input: {
     assets: [...themePart.assets, ...audioPart.assets],
   };
 
-  if (plan.mechanic !== 'dodge' && plan.mechanic !== 'stack' && plan.mechanic !== 'prototype3d') {
+  if (
+    plan.mechanic !== 'dodge' &&
+    plan.mechanic !== 'race' &&
+    plan.mechanic !== 'stack' &&
+    plan.mechanic !== 'platformer' &&
+    plan.mechanic !== 'tower-defense' &&
+    plan.mechanic !== 'prototype3d'
+  ) {
     spec.content = content;
   }
 
@@ -168,11 +206,18 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     if (!tpl) {
       throw new Error(`Template "${input.templateId}" not found`);
     }
-    cb.onStepStart('moderate_prompt', 1);
-    cb.onStepComplete('moderate_prompt', 1, { skipped: true, reason: 'template' });
+    const skip = (name: string, reason: string) => {
+      if (cb.onStepSkip) cb.onStepSkip(name, reason);
+      else cb.onStepComplete(name, 1, { skipped: true, reason });
+    };
+    skip('moderate_prompt', 'Pre-validated starter template');
 
     cb.onStepStart('director', 1);
     cb.onStepComplete('director', 1, { templateId: tpl.id, mechanic: tpl.mechanic });
+    skip('content', 'Loaded from starter template');
+    skip('theme', 'Loaded from starter template');
+    skip('translate', 'Loaded from starter template');
+    skip('assemble', 'Loaded from starter template');
 
     cb.onStepStart('save_version', 1);
     const saved = cb.saveVersion({ spec: tpl.spec, source: 'template' });
@@ -198,7 +243,13 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     cb.onStepStart('qa_gates', 1);
     const qaReport = await runGates(buildDir, tpl.spec, { browser: input.qaBrowser });
     cb.saveQaReport({ buildId: build.id, passed: qaReport.passed, report: qaReport });
-    cb.onStepComplete('qa_gates', 1, { passed: qaReport.passed });
+    if (qaReport.passed) {
+      cb.onStepComplete('qa_gates', 1, { passed: true, qualityScore: qaReport.qualityScore });
+    } else {
+      cb.onStepWarn('qa_gates', 1, { passed: false, qualityScore: qaReport.qualityScore });
+    }
+    skip('review', 'Starter template — AI review skipped');
+    skip('distribution_copy', 'Starter template — listing skipped');
 
     cb.onStepStart('done', 1);
     cb.updateProject({ status: 'ready_for_review' });
@@ -222,11 +273,14 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   // 2. director
   checkCancelled(cb);
   cb.onStepStart('director', 1);
-  const forcedGameType = input.options?.gameType ?? '2d';
-  const forcedArtStyle = input.options?.artStyle ?? 'casual';
+  const requestedGameType = input.options?.gameType ?? 'auto';
+  const requestedArtStyle = input.options?.artStyle;
+  const hasExplicitArtStyle = Boolean(requestedArtStyle && requestedArtStyle !== 'auto');
   const forcedDifficulty = input.options?.difficulty ?? 'medium';
   const planPrompt = buildPlanPrompt(prompt, {
-    mechanic: forcedGameType === '3d-prototype' ? 'auto' : input.options?.mechanic,
+    mechanic: requestedGameType === '3d-prototype' ? 'prototype3d' : input.options?.mechanic,
+    gameType: requestedGameType,
+    artStyle: requestedArtStyle,
     locales: input.options?.locales,
     audience: input.options?.audience,
   });
@@ -239,16 +293,37 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     validate: (v: unknown) => {
       if (!v || typeof v !== 'object') return { ok: false, issues: ['Expected object'] };
       const obj = v as Record<string, unknown>;
-      const validMechs: MechanicType[] = ['quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d'];
+      const validMechs: MechanicType[] = [
+        'quiz',
+        'guess',
+        'match',
+        'dodge',
+        'race',
+        'stack',
+        'draw',
+        'platformer',
+        'tower-defense',
+        'prototype3d',
+      ];
       const issues: string[] = [];
       if (typeof obj.title !== 'string' || !obj.title.trim()) issues.push('title must be non-empty string');
       if (typeof obj.mechanic !== 'string' || !validMechs.includes(obj.mechanic as MechanicType)) {
-        issues.push('mechanic must be one of quiz, guess, match, dodge, stack, draw, prototype3d');
+        issues.push('mechanic must be one of quiz, guess, match, dodge, race, stack, draw, platformer, tower-defense, prototype3d');
       }
       if (issues.length > 0) return { ok: false, issues };
 
+      const llmGameType = obj.gameType === '3d-prototype' ? '3d-prototype' : '2d';
+      const resolvedGameType =
+        requestedGameType === '3d-prototype'
+          ? '3d-prototype'
+          : requestedGameType === '2d'
+            ? '2d'
+            : obj.mechanic === 'prototype3d'
+              ? '3d-prototype'
+              : llmGameType;
+
       const forcedMech: MechanicType =
-        forcedGameType === '3d-prototype'
+        resolvedGameType === '3d-prototype'
           ? 'prototype3d'
           : input.options?.mechanic && input.options.mechanic !== 'auto'
             ? input.options.mechanic
@@ -265,19 +340,42 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
         input.options?.title?.trim() ||
         (rawTitle.length >= 2 && rawTitle.length <= 65 ? rawTitle : extractFallbackTitle(prompt));
 
+      const validArtStyles: ArtStyle[] = ['cartoon', 'pixel', 'minimalist', 'fantasy', 'futuristic', 'casual'];
+      const rawThemeText = `${typeof obj.themeDirection === 'string' ? obj.themeDirection : ''} ${prompt}`.toLowerCase();
+      const inferredFromTheme: ArtStyle = /\b(neon|cyber|cyberpunk|sci-fi|futuristic|space|drone|robot)\b/.test(rawThemeText)
+        ? 'futuristic'
+        : /\b(pixel|retro|8-bit|zombie|apocalyp|post-apocalyp|graveyard)\b/.test(rawThemeText)
+          ? 'pixel'
+          : /\b(fantasy|temple|crystal|magic|dungeon|medieval|jungle|adventure)\b/.test(rawThemeText)
+            ? 'fantasy'
+            : /\b(minimal|minimalist|clean|zen)\b/.test(rawThemeText)
+              ? 'minimalist'
+              : 'cartoon';
+      const llmArtStyle =
+        typeof obj.artStyle === 'string' && validArtStyles.includes(obj.artStyle as ArtStyle)
+          ? (obj.artStyle as ArtStyle)
+          : inferredFromTheme;
+      const resolvedArtStyle: ArtStyle = hasExplicitArtStyle
+        ? (requestedArtStyle as ArtStyle)
+        : llmArtStyle;
+
       return {
         ok: true,
         data: {
           title: safeTitle,
           mechanic: forcedMech,
-          gameType: forcedMech === 'prototype3d' ? '3d-prototype' : forcedGameType,
+          gameType: forcedMech === 'prototype3d' ? '3d-prototype' : resolvedGameType,
           audience: typeof obj.audience === 'string' ? obj.audience : 'all ages',
           locales: forcedLocales,
           difficulty: forcedDifficulty,
-          artStyle: forcedArtStyle,
+          artStyle: resolvedArtStyle,
           themeDirection: typeof obj.themeDirection === 'string' ? obj.themeDirection : 'vibrant arcade',
           itemCount: typeof obj.itemCount === 'number' ? Math.max(5, Math.min(15, Math.round(obj.itemCount))) : 5,
           tone: typeof obj.tone === 'string' ? obj.tone : 'playful',
+          coreLoop: typeof obj.coreLoop === 'string' ? obj.coreLoop : 'Play rounds, score points, and beat your best run',
+          controls: typeof obj.controls === 'string' ? obj.controls : 'Tap, click, or use keyboard arrows/WASD',
+          progression: typeof obj.progression === 'string' ? obj.progression : 'Gradual speed & difficulty ramp with streak bonuses',
+          replayability: typeof obj.replayability === 'string' ? obj.replayability : 'High-score chase and instant replay',
         },
       };
     },
@@ -289,7 +387,12 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     title: plan.title,
     mechanic: plan.mechanic,
     gameType: plan.gameType,
+    artStyle: plan.artStyle,
     locales: plan.locales,
+    coreLoop: plan.coreLoop,
+    controls: plan.controls,
+    progression: plan.progression,
+    replayability: plan.replayability,
   });
 
   // 3. content (Agent 3: Gameplay Polish Agent)
@@ -317,6 +420,9 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   // 4. theme (Agent 1: 2D Art & UI Polish Agent + Agent 2: Audio & Animation Agent)
   checkCancelled(cb);
   cb.onStepStart('theme', 1);
+  const dataDir = input.buildsDir
+    ? path.dirname(input.buildsDir)
+    : resolveDataDir(process.env.DATA_DIR);
   const [artOut, audioOut] = await Promise.all([
     runArtAndUIPolishAgent({
       jobId: input.jobId,
@@ -324,15 +430,23 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
       mechanic: plan.mechanic,
       artStyle: plan.artStyle,
       themeDirection: plan.themeDirection,
+      prompt,
       tone: plan.tone,
       animationEnabled: input.options?.animationEnabled ?? true,
       visualPolishEnabled: input.options?.visualPolishEnabled ?? true,
       router,
+      dataDir,
     }),
     runAudioAndAnimationAgent({
       mechanic: plan.mechanic,
       tone: plan.tone,
       audioEnabled: input.options?.audioEnabled ?? true,
+      title: plan.title,
+      prompt,
+      artStyle: plan.artStyle,
+      animationEnabled: input.options?.animationEnabled ?? true,
+      router,
+      jobId: input.jobId,
     }),
   ]);
   let themePart = artOut;
@@ -405,6 +519,11 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
         : 'Art & UI + Audio & Animation Agents',
     emoji: themePart.emoji.icon,
     artStyle: themePart.artStyle,
+    audioMood: audioPart.design?.mood,
+    audioPreset: audioPart.preset,
+    musicGenre: audioPart.music.genre,
+    animIdleStyle: audioPart.animationDesign?.idleStyle,
+    audioFallbackUsed: audioPart.usedFallback,
     assetCount: totalAssets,
     ...(plan.mechanic === 'prototype3d' ? { glbCount, fallbackCount, themeBiome } : {}),
   });
@@ -413,10 +532,11 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   checkCancelled(cb);
   const extraLocales = plan.locales.slice(1);
   const translations: Record<string, Record<string, unknown>> = {};
-  cb.onStepStart('translate', 1);
   if (extraLocales.length === 0) {
-    cb.onStepComplete('translate', 1, { skipped: true });
+    if (cb.onStepSkip) cb.onStepSkip('translate', 'Single locale only — translation not required');
+    else cb.onStepComplete('translate', 1, { skipped: true, reason: 'Single locale only' });
   } else {
+    cb.onStepStart('translate', 1);
     let translateAttempts = 0;
     for (const loc of extraLocales) {
       const trRes = await router.callJSON<Record<string, unknown>>({
@@ -481,10 +601,12 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
         jobId: input.jobId,
         mechanic: plan.mechanic,
         title: plan.title,
-        prompt: `${prompt}\nFix these validation issues:\n${issueSummary}`,
+        prompt,
         itemCount: plan.itemCount,
         difficulty: plan.difficulty,
         router,
+        previousOutput: contentPart,
+        repairIssues: issueSummary,
       });
       contentPart = { params: repaired.params, content: repaired.content };
     }
@@ -506,9 +628,11 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   checkCancelled(cb);
   cb.onStepStart('compile', 1);
   const buildDir = path.join(input.buildsDir, input.projectId, String(saved.number));
+  const assetsDir = path.resolve(dataDir, 'assets');
   const compiled = await compile(assembledSpec, {
     outDir: buildDir,
     versionId: saved.id,
+    assetsDir,
     analyticsUrl: `${input.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
   });
   const build = cb.saveBuild({
@@ -525,7 +649,15 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   cb.onStepStart('qa_gates', 1);
   const qaReport = await runGates(buildDir, assembledSpec, { browser: input.qaBrowser });
   cb.saveQaReport({ buildId: build.id, passed: qaReport.passed, report: qaReport });
-  cb.onStepComplete('qa_gates', 1, { passed: qaReport.passed });
+  if (qaReport.passed) {
+    cb.onStepComplete('qa_gates', 1, { passed: true, qualityScore: qaReport.qualityScore });
+  } else {
+    cb.onStepWarn('qa_gates', 1, {
+      passed: false,
+      qualityScore: qaReport.qualityScore,
+      warning: qaReport.repairHints[0] ?? 'QA gates did not pass',
+    });
+  }
 
   // 10. review (non-critical: warn & continue on failure)
   checkCancelled(cb);
@@ -636,6 +768,7 @@ export async function runRevisePipeline(input: {
   const compiled = await compile(nextSpec, {
     outDir: buildDir,
     versionId: saved.id,
+    assetsDir: path.resolve(process.env.DATA_DIR ?? path.dirname(input.buildsDir), 'assets'),
     analyticsUrl: `${input.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
   });
   const build = cb.saveBuild({

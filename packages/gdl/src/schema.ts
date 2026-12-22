@@ -60,7 +60,7 @@ export const gdlJsonSchema = {
       type: 'object',
       required: ['type', 'params'],
       properties: {
-        type: { enum: ['quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d'] },
+        type: { enum: ['quiz', 'guess', 'match', 'dodge', 'race', 'stack', 'draw', 'platformer', 'tower-defense', 'prototype3d'] },
         params: { type: 'object' },
       },
     },
@@ -115,6 +115,19 @@ export const gdlJsonSchema = {
           properties: {
             enabled: { type: 'boolean' },
             intensity: { enum: ['subtle', 'normal', 'juicy'] },
+            design: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['idleStyle', 'moveStyle', 'jumpSquash', 'collectFeedback', 'enemyMotion', 'transitionStyle'],
+              properties: {
+                idleStyle: { enum: ['gentle_float', 'breathe', 'hover_bob', 'alert_pulse'] },
+                moveStyle: { enum: ['glide', 'bouncy_run', 'snappy_dash', 'march'] },
+                jumpSquash: { type: 'number', minimum: 0.04, maximum: 0.28 },
+                collectFeedback: { enum: ['sparkle_burst', 'gentle_ripple', 'neon_flash'] },
+                enemyMotion: { enum: ['smooth_glide', 'erratic_dart', 'heavy_patrol'] },
+                transitionStyle: { enum: ['fade', 'flash', 'slide'] },
+              },
+            },
           },
         },
       },
@@ -134,6 +147,31 @@ export const gdlJsonSchema = {
             enabled: { type: 'boolean' },
             genre: { enum: ['upbeat', 'ambient', 'arcade', 'puzzle', 'none'] },
             volume: { type: 'number', minimum: 0, maximum: 1 },
+          },
+        },
+        design: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['mood', 'intensity', 'tempoBpm', 'ambientSoundscape', 'sfxStyle', 'pitchShift'],
+          properties: {
+            mood: { enum: ['calm', 'mysterious', 'energetic', 'heroic', 'tense', 'playful'] },
+            intensity: { enum: ['low', 'medium', 'high'] },
+            tempoBpm: { type: 'number', minimum: 60, maximum: 180 },
+            ambientSoundscape: { enum: ['underwater', 'forest', 'cyber_city', 'dungeon', 'space', 'arcade', 'none'] },
+            sfxStyle: { enum: ['soft_sine', 'warm_triangle', 'crisp_chiptune', 'synth_pulse'] },
+            pitchShift: { type: 'number', minimum: 0.6, maximum: 1.5 },
+            eventCues: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                jump: { type: 'string', maxLength: 60 },
+                collect: { type: 'string', maxLength: 60 },
+                hurt: { type: 'string', maxLength: 60 },
+                checkpoint: { type: 'string', maxLength: 60 },
+                victory: { type: 'string', maxLength: 60 },
+                gameOver: { type: 'string', maxLength: 60 },
+              },
+            },
           },
         },
       },
@@ -165,6 +203,26 @@ export const gdlJsonSchema = {
         },
       },
     },
+    ui: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        subtitle: { type: 'string', maxLength: 140 },
+        controlsHint: { type: 'string', maxLength: 220 },
+        hud: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            showScore: { type: 'boolean' },
+            showLives: { type: 'boolean' },
+            showLevel: { type: 'boolean' },
+            showTimer: { type: 'boolean' },
+            showCollectibles: { type: 'boolean' },
+            objectiveText: { type: 'string', maxLength: 180 },
+          },
+        },
+      },
+    },
     distribution: {
       type: 'object',
       required: ['targets'],
@@ -185,10 +243,12 @@ export const gdlJsonSchema = {
         properties: {
           id: { type: 'string', minLength: 1 },
           name: { type: 'string', minLength: 1 },
-          type: { enum: ['sprite', 'background', 'audio', 'ui', 'spritesheet'] },
+          type: { enum: ['sprite', 'background', 'audio', 'ui', 'spritesheet', 'tilemap', 'material', 'hdri', 'model3d'] },
           path: { type: 'string' },
+          storageKey: { type: 'string', minLength: 1 },
+          sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' },
           dataUri: { type: 'string' },
-          format: { enum: ['svg', 'png', 'webp', 'webaudio', 'glb'] },
+          format: { enum: ['svg', 'png', 'webp', 'webaudio', 'glb', 'gltf', 'json', 'tmj', 'hdr', 'exr'] },
           width: { type: 'number', minimum: 1 },
           height: { type: 'number', minimum: 1 },
           status: { enum: ['ready', 'fallback', 'failed'] },
@@ -200,6 +260,20 @@ export const gdlJsonSchema = {
               frameWidth: { type: 'integer', minimum: 1 },
               frameHeight: { type: 'integer', minimum: 1 },
               frameCount: { type: 'integer', minimum: 1 },
+              animations: {
+                type: 'object',
+                additionalProperties: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['start', 'end', 'frameRate'],
+                  properties: {
+                    start: { type: 'integer', minimum: 0 },
+                    end: { type: 'integer', minimum: 0 },
+                    frameRate: { type: 'number', minimum: 1 },
+                    repeat: { type: 'integer' },
+                  },
+                },
+              },
             },
           },
           provider: { type: 'string', minLength: 1 },
@@ -207,6 +281,7 @@ export const gdlJsonSchema = {
           modelVersion: { type: 'string' },
           source: { type: 'string', minLength: 1 },
           licence: { type: 'string', minLength: 1 },
+          attribution: { type: 'string' },
           commercialSafe: { enum: ['yes', 'restricted', 'unknown'] },
           prompt: { type: 'string' },
         },
@@ -417,6 +492,66 @@ export const gdlJsonSchema = {
       },
     },
     {
+      if: { properties: { mechanic: { properties: { type: { const: 'race' } }, required: ['type'] } } },
+      then: {
+        properties: {
+          mechanic: {
+            properties: {
+              type: { const: 'race' },
+              params: {
+                type: 'object',
+                required: [
+                  'laps',
+                  'opponents',
+                  'maxSpeed',
+                  'acceleration',
+                  'handling',
+                  'driftBoost',
+                  'nitroPower',
+                  'lives',
+                  'trackCount',
+                  'tracks',
+                ],
+                additionalProperties: false,
+                properties: {
+                  laps: { type: 'integer', minimum: 1, maximum: 10 },
+                  opponents: { type: 'integer', minimum: 1, maximum: 6 },
+                  maxSpeed: { type: 'number', minimum: 180, maximum: 600 },
+                  acceleration: { type: 'number', minimum: 80, maximum: 400 },
+                  handling: { type: 'number', minimum: 120, maximum: 420 },
+                  driftBoost: { type: 'number', minimum: 20, maximum: 200 },
+                  nitroPower: { type: 'number', minimum: 50, maximum: 250 },
+                  lives: { type: 'integer', minimum: 1, maximum: 5 },
+                  trackCount: { type: 'integer', minimum: 1, maximum: 5 },
+                  tracks: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 5,
+                    items: {
+                      type: 'object',
+                      required: ['name', 'roadColor', 'curbColor', 'sceneryColor', 'curveIntensity'],
+                      additionalProperties: false,
+                      properties: {
+                        name: { type: 'string', minLength: 1, maxLength: 60 },
+                        roadColor: hexColorSchema,
+                        curbColor: hexColorSchema,
+                        sceneryColor: hexColorSchema,
+                        curveIntensity: { type: 'number', minimum: 0, maximum: 1 },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          content: {
+            type: 'object',
+            maxProperties: 0,
+          },
+        },
+      },
+    },
+    {
       if: { properties: { mechanic: { properties: { type: { const: 'stack' } }, required: ['type'] } } },
       then: {
         properties: {
@@ -506,6 +641,132 @@ export const gdlJsonSchema = {
       },
     },
     {
+      if: { properties: { mechanic: { properties: { type: { const: 'platformer' } }, required: ['type'] } } },
+      then: {
+        properties: {
+          mechanic: {
+            properties: {
+              type: { const: 'platformer' },
+              params: {
+                type: 'object',
+                required: [
+                  'playerColor',
+                  'enemyColor',
+                  'platformColor',
+                  'gravity',
+                  'jumpForce',
+                  'moveSpeed',
+                  'lives',
+                  'levels',
+                  'coinsPerLevel',
+                  'enemiesPerLevel',
+                ],
+                additionalProperties: false,
+                properties: {
+                  playerColor: hexColorSchema,
+                  enemyColor: hexColorSchema,
+                  platformColor: hexColorSchema,
+                  gravity: { type: 'number', minimum: 250, maximum: 1400 },
+                  jumpForce: { type: 'number', minimum: 220, maximum: 700 },
+                  moveSpeed: { type: 'number', minimum: 100, maximum: 400 },
+                  lives: { type: 'integer', minimum: 1, maximum: 5 },
+                  levels: { type: 'integer', minimum: 1, maximum: 5 },
+                  coinsPerLevel: { type: 'integer', minimum: 3, maximum: 20 },
+                  enemiesPerLevel: { type: 'integer', minimum: 1, maximum: 10 },
+                  spikesPerLevel: { type: 'integer', minimum: 0, maximum: 10 },
+                  movingPlatforms: { type: 'boolean' },
+                  difficulty: { enum: ['easy', 'medium', 'hard'] },
+                  seed: { type: 'integer', minimum: 0 },
+                  checkpoints: { type: 'boolean' },
+                  combatEnabled: { type: 'boolean' },
+                  enemyBehavior: { enum: ['patrol', 'chase', 'mixed'] },
+                  collectibleType: { enum: ['coin', 'crystal', 'gem', 'key', 'orb', 'treasure'] },
+                  enemyArchetypes: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 4,
+                    items: { enum: ['ground_patrol', 'flying', 'chase'] },
+                  },
+                  objectives: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 6,
+                    items: {
+                      type: 'object',
+                      required: ['id', 'name', 'description', 'type', 'requiredCount'],
+                      additionalProperties: false,
+                      properties: {
+                        id: { type: 'string', minLength: 1, maxLength: 60 },
+                        name: { type: 'string', minLength: 1, maxLength: 80 },
+                        description: { type: 'string', minLength: 1, maxLength: 200 },
+                        type: {
+                          enum: [
+                            'collect_items',
+                            'collect_key_items',
+                            'activate_checkpoint',
+                            'reach_exit',
+                            'defeat_enemies',
+                          ],
+                        },
+                        itemType: {
+                          enum: ['coin', 'crystal', 'gem', 'key', 'orb', 'treasure', 'enemy', 'checkpoint', 'exit'],
+                        },
+                        requiredCount: { type: 'integer', minimum: 1, maximum: 50 },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          content: {
+            type: 'object',
+            maxProperties: 0,
+          },
+        },
+      },
+    },
+    {
+      if: { properties: { mechanic: { properties: { type: { const: 'tower-defense' } }, required: ['type'] } } },
+      then: {
+        properties: {
+          mechanic: {
+            properties: {
+              type: { const: 'tower-defense' },
+              params: {
+                type: 'object',
+                required: [
+                  'pathColor',
+                  'towerColor',
+                  'enemyColor',
+                  'startingGold',
+                  'lives',
+                  'waves',
+                  'enemiesPerWave',
+                  'towerCost',
+                ],
+                additionalProperties: false,
+                properties: {
+                  pathColor: hexColorSchema,
+                  towerColor: hexColorSchema,
+                  enemyColor: hexColorSchema,
+                  startingGold: { type: 'integer', minimum: 50, maximum: 1000 },
+                  lives: { type: 'integer', minimum: 1, maximum: 20 },
+                  waves: { type: 'integer', minimum: 1, maximum: 10 },
+                  enemiesPerWave: { type: 'integer', minimum: 3, maximum: 20 },
+                  towerCost: { type: 'integer', minimum: 15, maximum: 200 },
+                },
+              },
+            },
+          },
+          content: {
+            type: 'object',
+            maxProperties: 0,
+          },
+        },
+      },
+    },
+    {
       if: { properties: { mechanic: { properties: { type: { const: 'prototype3d' } }, required: ['type'] } } },
       then: {
         properties: {
@@ -525,14 +786,18 @@ export const gdlJsonSchema = {
                 ],
                 additionalProperties: false,
                 properties: {
-                  arenaSize: { type: 'number', minimum: 10, maximum: 60 },
+                  arenaSize: { type: 'number', minimum: 10, maximum: 80 },
                   playerColor: hexColorSchema,
                   collectibleColor: hexColorSchema,
                   obstacleColor: hexColorSchema,
                   collectibleCount: { type: 'integer', minimum: 3, maximum: 30 },
                   obstacleCount: { type: 'integer', minimum: 0, maximum: 20 },
                   timeLimitSeconds: { type: 'number', minimum: 15, maximum: 300 },
-                  biome: { enum: ['fantasy_forest', 'futuristic_cyber', 'cartoon_island'] },
+                  biome: { enum: ['fantasy_forest', 'futuristic_cyber', 'cartoon_island', 'deep_space', 'race_circuit'] },
+                  mode: { enum: ['collector', 'survival', 'racing3d', 'space'] },
+                  objectiveLabel: { type: 'string', minLength: 1, maxLength: 80 },
+                  collectibleName: { type: 'string', minLength: 1, maxLength: 40 },
+                  enemyName: { type: 'string', minLength: 1, maxLength: 40 },
                 },
               },
             },

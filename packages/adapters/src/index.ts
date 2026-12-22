@@ -14,6 +14,8 @@ export const EXPORT_TARGETS = [
   'discord',
   'crazygames',
   'poki',
+  'gamedistribution',
+  'gamesnacks',
   'youtube-playables',
 ] as const;
 
@@ -146,6 +148,26 @@ export function listTargetMetadata(): TargetMetadata[] {
       ],
     },
     {
+      id: 'gamedistribution',
+      name: 'GameDistribution Submission Kit',
+      status: 'needs platform review - not auto-published',
+      description: 'Submission kit with HTML5 ZIP, SDK integration checklist, and metadata for GameDistribution.',
+      deploySteps: [
+        'Review SUBMISSION_CHECKLIST.md and GameDistribution SDK lifecycle hooks.',
+        'VERIFY in the platform\'s current developer docs before submitting.',
+      ],
+    },
+    {
+      id: 'gamesnacks',
+      name: 'GameSnacks Submission Kit',
+      status: 'needs platform review - not auto-published',
+      description: 'Lightweight HTML5 submission kit (<5 MB target) for Google GameSnacks review.',
+      deploySteps: [
+        'Verify bundle size is under GameSnacks limits and review SUBMISSION_CHECKLIST.md.',
+        'VERIFY in the platform\'s current developer docs before submitting.',
+      ],
+    },
+    {
       id: 'youtube-playables',
       name: 'YouTube Playables Kit',
       status: 'needs platform review - not auto-published',
@@ -248,6 +270,20 @@ function buildReadme(target: ExportTarget, spec: GdlSpec, meta: TargetMetadata, 
   return `${lines.join('\n')}\n`;
 }
 
+function addDirToZip(zip: JSZip, absDir: string, relPrefix: string): void {
+  if (!fs.existsSync(absDir)) return;
+  const entries = fs.readdirSync(absDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const absPath = path.join(absDir, entry.name);
+    const relPath = `${relPrefix}/${entry.name}`;
+    if (entry.isDirectory()) {
+      addDirToZip(zip, absPath, relPath);
+    } else if (entry.isFile()) {
+      zip.file(relPath, fs.readFileSync(absPath));
+    }
+  }
+}
+
 export async function exportGame(input: ExportGameInput): Promise<ExportGameResult> {
   const meta = listTargetMetadata().find((m) => m.id === input.target);
   if (!meta) {
@@ -277,6 +313,11 @@ export async function exportGame(input: ExportGameInput): Promise<ExportGameResu
   for (const f of requiredBuildFiles) {
     zip.file(f, fs.readFileSync(path.join(input.buildDir, f)));
   }
+  const manifestPath = path.join(input.buildDir, 'manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    zip.file('manifest.json', fs.readFileSync(manifestPath));
+  }
+  addDirToZip(zip, path.join(input.buildDir, 'assets'), 'assets');
 
   const platformShim = buildPlatformShim(input.target);
   zip.file('platform.js', platformShim);
@@ -314,6 +355,8 @@ export async function exportGame(input: ExportGameInput): Promise<ExportGameResu
   } else if (
     input.target === 'crazygames' ||
     input.target === 'poki' ||
+    input.target === 'gamedistribution' ||
+    input.target === 'gamesnacks' ||
     input.target === 'youtube-playables'
   ) {
     zip.file(

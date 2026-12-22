@@ -1,7 +1,58 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { gdlJsonSchema } from './schema.js';
-import type { LocalizedText, ValidationIssue, ValidationResult } from './types.js';
+import type { LocalizedText, MechanicType, ValidationIssue, ValidationResult } from './types.js';
+
+const MECHANIC_ALLOWED_PARAMS: Record<MechanicType, string[]> = {
+  quiz: ['secondsPerQuestion', 'shuffle'],
+  guess: ['maxAttempts', 'pointsDecayPerClue'],
+  match: ['mode', 'timeLimitSeconds'],
+  dodge: ['playerEmoji', 'obstacleEmojis', 'collectibleEmojis', 'lives', 'baseSpeed', 'speedRamp', 'spawnEveryMs', 'goalScore'],
+  race: ['laps', 'opponents', 'maxSpeed', 'acceleration', 'handling', 'driftBoost', 'nitroPower', 'lives', 'trackCount', 'tracks'],
+  stack: ['blockColors', 'startWidth', 'speed', 'speedRamp', 'perfectTolerancePx', 'targetLevel'],
+  draw: ['secondsPerPrompt', 'brushColors', 'brushSizes'],
+  platformer: [
+    'playerColor',
+    'enemyColor',
+    'platformColor',
+    'gravity',
+    'jumpForce',
+    'moveSpeed',
+    'lives',
+    'levels',
+    'coinsPerLevel',
+    'enemiesPerLevel',
+    'spikesPerLevel',
+    'movingPlatforms',
+    'difficulty',
+    'seed',
+    'checkpoints',
+    'combatEnabled',
+    'enemyBehavior',
+    'collectibleType',
+    'enemyArchetypes',
+    'objectives',
+  ],
+  'tower-defense': ['pathColor', 'towerColor', 'enemyColor', 'startingGold', 'lives', 'waves', 'enemiesPerWave', 'towerCost'],
+  prototype3d: [
+    'arenaSize',
+    'playerColor',
+    'collectibleColor',
+    'obstacleColor',
+    'collectibleCount',
+    'obstacleCount',
+    'timeLimitSeconds',
+    'biome',
+    'mode',
+    'objectiveLabel',
+    'collectibleName',
+    'enemyName',
+  ],
+};
+
+export function getAllowedMechanicParams(mechanic: MechanicType): string[] {
+  return [...(MECHANIC_ALLOWED_PARAMS[mechanic] ?? [])];
+}
 
 const MAX_SPEC_BYTES = 200 * 1024;
 
@@ -108,17 +159,52 @@ export function validateSpec(spec: unknown): ValidationResult {
     });
   }
 
+  const mechanicObj = isRecord(spec) && isRecord(spec.mechanic) ? spec.mechanic : undefined;
+  const mechanicName = typeof mechanicObj?.type === 'string' ? mechanicObj.type : undefined;
+  const allowedParams =
+    mechanicName && mechanicName in MECHANIC_ALLOWED_PARAMS
+      ? MECHANIC_ALLOWED_PARAMS[mechanicName as MechanicType]
+      : undefined;
+
   const validSchema = compiledValidator(spec);
   if (!validSchema && compiledValidator.errors) {
+    const seenKeys = new Set<string>();
     for (const err of compiledValidator.errors) {
       // Skip noisy Ajv "if" keyword wrapper errors
       if (err.keyword === 'if') continue;
       const errPath = err.instancePath ? `$${err.instancePath.replace(/\//g, '.')}` : '$';
-      issues.push({
-        path: errPath,
-        code: `SCHEMA_${err.keyword.toUpperCase()}`,
-        message: `${errPath}: ${err.message ?? 'Schema validation error'}`,
-      });
+      const addProp =
+        err.keyword === 'additionalProperties'
+          ? (err.params as { additionalProperty?: string } | undefined)?.additionalProperty
+          : undefined;
+      const dedupeKey = `${errPath}|${err.keyword}|${addProp ?? err.message ?? ''}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+
+      if (addProp) {
+        const receivedObj =
+          errPath === '$.mechanic.params' && isRecord(mechanicObj?.params)
+            ? mechanicObj.params
+            : undefined;
+        const receivedValue = receivedObj ? receivedObj[addProp] : undefined;
+        const expectedList = errPath === '$.mechanic.params' ? allowedParams : undefined;
+        issues.push({
+          path: `${errPath}.${addProp}`,
+          code: 'SCHEMA_ADDITIONALPROPERTIES',
+          mechanic: mechanicName,
+          invalidProperty: addProp,
+          expectedProperties: expectedList,
+          receivedValue,
+          message: `${errPath}: unexpected property "${addProp}"${receivedValue !== undefined ? ` (received ${JSON.stringify(receivedValue)})` : ''}${expectedList ? ` for mechanic "${mechanicName}". Allowed params: [${expectedList.join(', ')}]` : ''}`,
+        });
+      } else {
+        issues.push({
+          path: errPath,
+          code: `SCHEMA_${err.keyword.toUpperCase()}`,
+          mechanic: errPath.startsWith('$.mechanic') ? mechanicName : undefined,
+          message: `${errPath}: ${err.message ?? 'Schema validation error'}`,
+        });
+      }
     }
   }
 

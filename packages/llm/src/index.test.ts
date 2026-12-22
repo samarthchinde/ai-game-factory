@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildContentPrompt,
   LLMRouter,
   LLMTimeoutError,
   LLMUnauthorizedError,
@@ -167,5 +168,34 @@ Here is the JSON:
 
     expect(res.attempts).toBe(2);
     expect(res.data.mechanic).toBe('quiz');
+  });
+
+  it('builds schema-range content prompts without literal anchoring values', () => {
+    const slowPrompt = buildContentPrompt(
+      'platformer',
+      'Crystal Cave Explorer',
+      'Slow-paced exploration platformer in an ancient crystal cave',
+      6,
+    );
+    const fastPrompt = buildContentPrompt(
+      'platformer',
+      'Jungle Escape Rush',
+      'Fast-paced jungle escape platformer with aggressive enemies',
+      8,
+    );
+
+    // Must not inject hardcoded literal anchoring values
+    expect(slowPrompt.user).not.toContain('#38bdf8');
+    expect(slowPrompt.user).not.toContain('"gravity":760');
+    expect(slowPrompt.user).not.toContain('"jumpForce":390');
+    expect(slowPrompt.user).not.toContain('"moveSpeed":220');
+
+    // Must include schema ranges and distinct game ideas
+    expect(slowPrompt.user).toContain('number(250..1400)');
+    expect(slowPrompt.user).toContain('number(220..700)');
+    expect(slowPrompt.user).toContain('number(100..400)');
+    expect(slowPrompt.user).toContain('Crystal Cave Explorer');
+    expect(fastPrompt.user).toContain('Jungle Escape Rush');
+    expect(slowPrompt.user).not.toBe(fastPrompt.user);
   });
 });

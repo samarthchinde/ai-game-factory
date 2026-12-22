@@ -5,6 +5,7 @@ import {
   type GuessSpec,
   type MatchSpec,
   type QuizSpec,
+  type RaceSpec,
   type StackSpec,
 } from '@ai-game-factory/gdl';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ import {
   advanceGuessItem,
   advanceQuizQuestion,
   answerQuizQuestion,
+  applyTiledMapToPlatformerState,
   calculateScore,
   clearDrawStrokes,
   clearMismatchedSelection,
@@ -20,7 +22,9 @@ import {
   createDrawState,
   createGuessState,
   createMatchState,
+  createPlatformerState,
   createQuizState,
+  createRaceState,
   createStackState,
   dropStackBlock,
   EventBus,
@@ -35,6 +39,8 @@ import {
   selectMatchCard,
   spawnDodgeItem,
   stepDodgeState,
+  stepPlatformer,
+  stepRace,
   stepStackMover,
   submitGuessOption,
   tickQuizTimer,
@@ -233,5 +239,124 @@ describe('@ai-game-factory/runtime pure core', () => {
     drState = clearDrawStrokes(drState);
     drState = finishCurrentDrawPrompt(drState, 'Rocket');
     expect(drState.currentIndex).toBe(1);
+
+    // Race
+    const raceSpec = getTemplateById('arcade-racing')!.spec as RaceSpec;
+    const rState = createRaceState(raceSpec.mechanic.params);
+    expect(rState.opponents.length).toBeGreaterThanOrEqual(1);
+    for (let i = 0; i < 30; i++) {
+      stepRace(rState, { accelerate: true, brake: false, steer: 1, drift: i > 10, nitro: i === 25 }, 0.05);
+    }
+    expect(rState.speed).toBeGreaterThan(100);
+    expect(rState.distance).toBeGreaterThan(10);
+    expect(rState.playerX).not.toBe(0);
+  });
+
+  it('runs 2D platformer coin collection, enemy stomp combat, moving platforms, and spike obstacles', () => {
+    const pState = createPlatformerState({
+      playerColor: '#22c55e',
+      enemyColor: '#ef4444',
+      platformColor: '#334155',
+      gravity: 760,
+      jumpForce: 390,
+      moveSpeed: 220,
+      lives: 3,
+      levels: 3,
+      coinsPerLevel: 6,
+      enemiesPerLevel: 2,
+      spikesPerLevel: 2,
+      movingPlatforms: true,
+    });
+
+    // Moving platform moves on step
+    const movingPlat = pState.platforms.find((p) => typeof p.vx === 'number');
+    expect(movingPlat).toBeDefined();
+    const startPlatX = movingPlat!.x;
+    stepPlatformer(pState, { move: 0, jump: false }, 0.1);
+    expect(movingPlat!.x).not.toBe(startPlatX);
+
+    // Coin collection
+    pState.playerX = pState.coins[0]!.x;
+    pState.playerY = pState.coins[0]!.y;
+    const coinEv = stepPlatformer(pState, { move: 0, jump: false }, 0.016);
+    expect(coinEv.collectedCoin).toBe(true);
+    expect(pState.score).toBeGreaterThanOrEqual(50);
+
+    // Enemy stomp combat
+    const enemy = pState.enemies[0]!;
+    pState.playerX = enemy.x;
+    pState.playerY = enemy.y - 14;
+    pState.vy = 120;
+    const stompEv = stepPlatformer(pState, { move: 0, jump: false }, 0.016);
+    expect(stompEv.stompedEnemy).toBe(true);
+    expect(enemy.alive).toBe(false);
+
+    // Spike obstacle damage
+    expect(pState.spikes.length).toBe(2);
+    const livesBeforeSpike = pState.lives;
+    pState.invulnTimer = 0;
+    pState.vy = 0;
+    pState.playerX = pState.spikes[0]!.x;
+    pState.playerY = pState.spikes[0]!.y;
+    const spikeEv = stepPlatformer(pState, { move: 0, jump: false }, 0.016);
+    expect(spikeEv.hurt).toBe(true);
+    expect(pState.lives).toBe(livesBeforeSpike - 1);
+  });
+
+  it('applies Tiled .tmj tile layers, collisions, and object spawns to platformer state', () => {
+    const pState = createPlatformerState({
+      playerColor: '#38bdf8',
+      enemyColor: '#ef4444',
+      platformColor: '#334155',
+      gravity: 900,
+      jumpForce: 390,
+      moveSpeed: 220,
+      lives: 3,
+      levels: 2,
+      coinsPerLevel: 4,
+      enemiesPerLevel: 1,
+      spikesPerLevel: 1,
+      movingPlatforms: false,
+    });
+    const res = applyTiledMapToPlatformerState(
+      pState,
+      {
+        width: 5,
+        height: 4,
+        tilewidth: 32,
+        tileheight: 32,
+        layers: [
+          {
+            name: 'Decor',
+            type: 'tilelayer',
+            data: [0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          },
+          {
+            name: 'GroundCollision',
+            type: 'tilelayer',
+            properties: [{ name: 'collision', value: true }],
+            data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1],
+          },
+          {
+            name: 'Entities',
+            type: 'objectgroup',
+            objects: [
+              { name: 'player_spawn', x: 16, y: 80 },
+              { name: 'goal', x: 144, y: 80 },
+              { name: 'coin', x: 48, y: 48 },
+              { name: 'enemy', x: 96, y: 80 },
+            ],
+          },
+        ],
+      },
+      800,
+      450,
+    );
+    expect(res.applied).toBe(true);
+    expect(res.tiles.length).toBeGreaterThanOrEqual(8);
+    expect(pState.platforms).toHaveLength(2);
+    expect(pState.coins).toHaveLength(1);
+    expect(pState.enemies).toHaveLength(1);
+    expect(pState.playerX).toBe(80);
   });
 });

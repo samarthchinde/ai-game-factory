@@ -9,8 +9,11 @@ import { createDodgeMechanic } from './mechanics/dodge-mechanic.js';
 import { createDrawMechanic } from './mechanics/draw-mechanic.js';
 import { createGuessMechanic } from './mechanics/guess-mechanic.js';
 import { createMatchMechanic } from './mechanics/match-mechanic.js';
+import { createPlatformerMechanic } from './mechanics/platformer-mechanic.js';
 import { createQuizMechanic } from './mechanics/quiz-mechanic.js';
+import { createRaceMechanic } from './mechanics/race-mechanic.js';
 import { createStackMechanic } from './mechanics/stack-mechanic.js';
+import { createTowerDefenseMechanic } from './mechanics/tower-defense-mechanic.js';
 import { registerMechanic } from './mechanics/registry.js';
 import { BootScene } from './scenes/BootScene.js';
 import { MenuScene } from './scenes/MenuScene.js';
@@ -37,8 +40,11 @@ function ensureDefaultMechanics(): void {
   registerMechanic('guess', createGuessMechanic);
   registerMechanic('match', createMatchMechanic);
   registerMechanic('dodge', createDodgeMechanic);
+  registerMechanic('race', createRaceMechanic);
   registerMechanic('stack', createStackMechanic);
   registerMechanic('draw', createDrawMechanic);
+  registerMechanic('platformer', createPlatformerMechanic);
+  registerMechanic('tower-defense', createTowerDefenseMechanic);
 }
 
 export function startGame(options: StartGameOptions): { destroy(): void } {
@@ -91,6 +97,7 @@ export function startGame(options: StartGameOptions): { destroy(): void } {
       storage.isMuted(),
       spec.audio.sfxVolume ?? 0.75,
       spec.audio.music?.volume ?? 0.25,
+      spec.audio.design,
     ),
     input: new InputBus(),
     platform,
@@ -104,11 +111,20 @@ export function startGame(options: StartGameOptions): { destroy(): void } {
       ? (document.getElementById(container) ?? container)
       : container;
 
+  const isLandscapeGame =
+    (spec.mechanic.type === 'race' ||
+      spec.mechanic.type === 'platformer' ||
+      spec.mechanic.type === 'tower-defense') &&
+    typeof globalThis.window !== 'undefined' &&
+    globalThis.window.innerWidth >= 700;
+  const gameWidth = isLandscapeGame ? 800 : 360;
+  const gameHeight = isLandscapeGame ? 450 : 640;
+
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
-    width: 360,
-    height: 640,
+    width: gameWidth,
+    height: gameHeight,
     backgroundColor: spec.theme.palette.background,
     scale: {
       mode: Phaser.Scale.FIT,

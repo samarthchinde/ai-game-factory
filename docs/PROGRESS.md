@@ -1,5 +1,49 @@
 # Progress Log
 
+## Phase 2.6 — Final 2D Production Readiness & End-to-End QA (Done)
+- **What is done:**
+  - **Strict LLM Provider Configuration (`apps/server/src/job-runner.ts`, `packages/llm/src/errors.ts`):** Removed silent fallback to `MockProvider` when `LLM_PROVIDER=openai` has no `LLM_MAIN_URL`; added `LLM_NOT_CONFIGURED` error code and unit test coverage in `apps/server/src/app.test.ts`.
+  - **3-Viewport Playwright QA & Platformer Bot (`packages/qa/src/browser-gate.ts`, `packages/qa/src/bots/platformer.ts`):** Added `runPlatformerBot` (verifying movement, jump, pause/resume, and results transition), `.webp`/`.tmj` MIME types, and expanded `runBrowserSmokeGate` to test mobile portrait (`390x844`), mobile landscape (`844x390`), and desktop (`1280x720`).
+  - **Self-Contained ZIP Exports (`packages/adapters/src/index.ts`):** Fixed `exportGame()` to include `manifest.json` and recursively package `assets/` alongside root build files so exported `web`/`itch.io` ZIPs run standalone with zero 404s.
+  - **Documentation (`README.md`, `docs/PROGRESS.md`):** Documented the 12-stage pipeline, 5-agent flow, verified vs optional asset adapters, and 3-viewport Playwright QA.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test` — all 17 test files (107 tests) pass with 0 errors.
+  - Live Unsloth (`http://localhost:8888/v1`, `unsloth/Qwen3.5-4B-GGUF`) + Playwright 3-viewport QA + standalone unzipped ZIP verification passed for 3 distinct 2D games:
+    1. `Jungle Slime Hunter` (`platformer`, `cartoon`) — 28.2s, 8/8 QA gates, 0 console/page errors across `1280x720`, `390x844`, `844x390`.
+    2. `Neon Void Weave` (`dodge`, `futuristic`) — 26.1s, 8/8 QA gates, 0 console/page errors across all 3 viewports.
+    3. `Ocean Trivia Dive` (`quiz`, `cartoon`) — 44.2s, 8/8 QA gates, 0 console/page errors across all 3 viewports.
+- **Adapter & Hardware Status:**
+  - **Verified & Active:** Local Unsloth (`unsloth/Qwen3.5-4B-GGUF`), Kenney (`New Platformer Pack (1.1)`, 433 CC0 PNGs), Tiled (`.tmj`), Pixelorama (spritesheet + JSON), Procedural SVG/WebAudio fallbacks.
+  - **Optional / Not Installed:** ComfyUI (`http://127.0.0.1:8188`, not running/installed locally).
+
+## feat/16-ui-product-polish (Done)
+- **What is done:**
+  - **Modular CSS Design System (`apps/web/src/styles/`):** Split monolithic CSS into `tokens.css`, `base.css`, `layout.css`, `components.css`, and `pages.css` with Dark/Light/System theme switching, Comfortable/Compact density, Reduced Motion support, WCAG AA contrast, and zero external CDN dependencies. Added SVG favicon (`public/favicon.svg`) and `site.webmanifest`.
+  - **Shared UI Primitives (`apps/web/src/components/ui/`):** Built typed `Button`, `IconButton`, `CopyButton`, `StatusPill` (human-readable status mapping), `Modal`, `ConfirmDialog`, roving-tabindex `Tabs`, `ToastProvider`/`useToast`, `Skeleton`, `EmptyState`, `ProgressBar`, `Switch`, `SegmentedControl`, `Kbd`, `ScoreRing`, and inline SVG icon + `MechanicArt` library.
+  - **Upgraded App Shell (`StudioLayout`, `Sidebar`, `TopBar`, `ModelStatusBar`, `CommandPalette`, `ShortcutsModal`, `ErrorBoundary`, `NotFoundPage`):** Replaced the tall Model Status banner with a compact TopBar status pill + clickable diagnostic popover; added `Ctrl/Cmd+K` Command Palette, global keyboard shortcuts (`N`, `G+P`, `G+H`, `G+S`, `?`), sidebar recent projects list & workspace menu, footer, ErrorBoundary, and 404 route.
+  - **Public Landing Page (`/`) & Upgraded Create Studio (`/create`):** Built a full product landing page (`LandingPage`) with hero, 4-step workflow, capabilities grid, live starter templates showcase, 8-platform strip, FAQ accordion, and CTAs; upgraded `/create` with non-clipping two-column grid, character meter, `Ctrl/Cmd+Enter` submit, "Inspire me", collapsible config groups with mechanic cards and visual art palette swatches, illustrated template cards with preview modal & filters, and dismissible offline-LLM banner.
+  - **Projects Library (`/projects`) & Modular Project Studio (`/projects/:id`):** Upgraded `ProjectCard` & `ProjectsPage` with mechanic artwork covers, human-readable status pills, relative timestamps, status filter chips, persisted Grid/List view, and Load More pagination. Refactored the 1,085-line `ProjectDetailPage` into `useJobStream`, `PreviewPanel` (Phone/Desktop device frames + fullscreen modal), auto-collapsing `PipelineMonitor`, circular-gauge `QualitySummary`, visual `AssetPreview` cards, and 7 modular tab components (`RefineTab`, `SpecTab` with line-numbered code gutter, `TestsTab` with screenshot lightbox, `ReviewTab` with Approve confirmation, `VersionsTab` with diff modal & Restore confirmation, `PublishTab` with readiness checklist, `StatsTab` with area chart & include-preview toggle).
+  - **Settings (`/settings`):** Left sub-navigation (`General`, `AI Models`, `Image Generation`, `3D Engine (3A)`, `Quality & Browser QA`, `Appearance`, `Keyboard Shortcuts`, `About`), diagnostic cards with copyable endpoints & fix guides, and persisted appearance preferences.
+  - **Direct Local LLM & API Key Configuration (`apps/server`, `apps/web`):** Added `llm-settings.ts` (persisted local overlay in `data/llm-config.json` with secret redaction), `JobRunner.updateRouter()` hot-swap, and Zod-validated `POST /api/settings/llm/test`, `PUT /api/settings/llm`, and `DELETE /api/settings/llm` endpoints. Reformed the `ModelStatusBar` popover and `Settings → AI Models` with `LlmConnectionForm` (quick presets for Unsloth/Ollama/llama.cpp/Mock, Endpoint URL, Bearer API key with Show/Hide toggle, auto-detected model chips, live Test, Save & Connect without restart).
+- **How to test:**
+  - `npm run typecheck && npm run lint && npm test && npm run build` (11 test files, including backend LLM settings persistence/redaction tests, GameFactory-3A tests, and frontend UI unit tests).
+  - Live browser verification on `/` (Landing), `/create`, `/projects`, `/settings`, Command Palette, Model Status popover, and Dark/Light theme toggle.
+- **Known gaps:**
+  - Live Unsloth endpoint (`localhost:8888/v1`) returned 401 during verification; starter templates and full Creator Studio UI verified against running Fastify API (`:8787`) and Vite (`:5174`).
+
+## feat/game-quality-upgrade (Done)
+- **What is done:**
+  - **Game Director Concept Card (`packages/llm`, `packages/agents`):** Extended `buildPlanPrompt` and `DirectorPlan` with structured `coreLoop`, `controls`, `progression`, and `replayability` persisted on the `director` step.
+  - **Genre-Specific Game Kits (`packages/gdl`):** Added `arcade-racing.json` (`Neon Highway Turbo`), `survival-action.json` (`Meteor Swarm Survival`), and `tower-challenge.json` (`Sky Fortress Tower`) templates (11 total templates), all validated against GDL 1.0.
+  - **6-Dimension Gate 24/30 QA Rubric (`packages/qa`):** Added `progressionScore`, `platformReadinessScore`, and `rubric24of30` (`total / 30`, `minDimension`, `passed24of30`) enforcing `>= 24/30` with no dimension `< 3`.
+  - **Publishing Adapters (`packages/adapters`):** Added `gamedistribution` and `gamesnacks` submission-kit adapters (10 total export targets) with `SUBMISSION_CHECKLIST.md` and `platform.js` shims.
+  - **Measure & Learn KPI Engine (`apps/server`, `apps/web`):** Added `liveScore` (0–100) and `decision` (`scale` | `improve` | `stop` | `insufficient_data`) in `getProjectStats()`, plus `GET /api/analytics/insights` and `Gate X/30` display in `QualitySummary`.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test && npm run e2e && npm run doctor` (11 test files, 74 tests pass; all 10 ZIP targets exported).
+  - Live Unsloth (`unsloth/Qwen3.5-4B-GGUF`) + Playwright Chrome verified both 2D (`Neon Weave Racer`, `30/30` rubric, `gamedistribution` + `gamesnacks` ZIPs) and 3D (`Crystal Forest Explorer`, 4 `GameFactory-3A` GLBs, `100/100` QA).
+- **Known gaps:**
+  - Heavyweight local GPU asset models (`FLUX.2-klein-4B`, `TRELLIS.2`, `UniRig`, `ACE-Step`, `MOSS-SoundEffect`, `Qwen3-VL`) are not installed on this 6 GB VRAM machine; `code_asset` GLB, procedural SVG, and WebAudio fallbacks remain active.
+
 ## feat/gamefactory-3a-integration (Done)
 - **What is done:**
   - **Upstream `OpenDCAI/GameFactory-3A` Submodule (`vendor/gamefactory-3a`, Apache 2.0):** Pinned as a Git submodule and audited for Python/CUDA/VRAM requirements on Windows 11 + RTX 3050 (6 GB VRAM).

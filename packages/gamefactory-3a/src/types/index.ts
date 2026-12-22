@@ -58,7 +58,7 @@ export interface Generated3DAsset {
 
 export interface GameFactory3AResult {
   ok: boolean;
-  themeBiome: 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island';
+  themeBiome: 'fantasy_forest' | 'futuristic_cyber' | 'cartoon_island' | 'deep_space' | 'race_circuit';
   assets: Generated3DAsset[];
   manifestEntries: AssetManifestEntry[];
   capabilities: CapabilityReport;

@@ -1,0 +1,53 @@
+{
+  "id": "survival-action",
+  "name": "Meteor Swarm Survival",
+  "description": "Survival action: defend your orbital shield from incoming meteors and alien drones!",
+  "mechanic": "dodge",
+  "spec": {
+    "gdlVersion": "1.0",
+    "identity": {
+      "id": "meteor-swarm-survival",
+      "title": { "en": "Meteor Swarm Survival" },
+      "description": { "en": "Survive escalating meteor waves and collect shield cores!" },
+      "locales": ["en"],
+      "ageRating": "all"
+    },
+    "mechanic": {
+      "type": "dodge",
+      "params": {
+        "playerEmoji": "🛸",
+        "obstacleEmojis": ["☄️", "👾", "💥"],
+        "collectibleEmojis": ["🛡️", "💎"],
+        "lives": 4,
+        "baseSpeed": 195,
+        "speedRamp": 16,
+        "spawnEveryMs": 650,
+        "goalScore": 800
+      }
+    },
+    "scoring": {
+      "pointsPerCorrect": 50,
+      "timeBonus": 15,
+      "streakBonus": 25
+    },
+    "input": ["move", "tap"],
+    "theme": {
+      "palette": {
+        "primary": "#ea580c",
+        "accent": "#38bdf8",
+        "background": "#090d16",
+        "text": "#f8fafc"
+      },
+      "fontFamily": "\"Trebuchet MS\", sans-serif",
+      "emoji": { "icon": "🛸" },
+      "artStyle": "cartoon",
+      "backgroundStyle": "starfield"
+    },
+    "audio": { "preset": "arcade", "sfxVolume": 0.8, "music": { "enabled": true, "genre": "arcade", "volume": 0.3 } },
+    "strings": {},
+    "social": { "scorecard": true, "shareText": "I survived the Meteor Swarm!" },
+    "monetisation": { "adMoments": [] },
+    "distribution": { "targets": ["portal", "web", "itch.io", "crazygames"] }
+  }
+}
+

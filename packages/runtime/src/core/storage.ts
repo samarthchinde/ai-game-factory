@@ -78,5 +78,25 @@ export class GameStorage {
   setMuted(muted: boolean): void {
     this.backend.setItem(this.key('muted'), muted ? 'true' : 'false');
   }
+
+  getSfxVolume(fallback = 0.75): number {
+    const raw = this.backend.getItem(this.key('sfxVolume'));
+    const num = raw !== null ? Number(raw) : fallback;
+    return Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : fallback;
+  }
+
+  setSfxVolume(vol: number): void {
+    this.backend.setItem(this.key('sfxVolume'), String(Math.max(0, Math.min(1, vol))));
+  }
+
+  getMusicVolume(fallback = 0.25): number {
+    const raw = this.backend.getItem(this.key('musicVolume'));
+    const num = raw !== null ? Number(raw) : fallback;
+    return Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : fallback;
+  }
+
+  setMusicVolume(vol: number): void {
+    this.backend.setItem(this.key('musicVolume'), String(Math.max(0, Math.min(1, vol))));
+  }
 }
 

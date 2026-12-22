@@ -22,8 +22,8 @@ export interface StepUpdate {
 export interface GenerationOptions {
   title?: string;
   mechanic?: MechanicType | 'auto';
-  gameType?: GameType;
-  artStyle?: ArtStyle;
+  gameType?: GameType | 'auto';
+  artStyle?: ArtStyle | 'auto';
   difficulty?: 'easy' | 'medium' | 'hard';
   locales?: string[];
   audience?: string;
@@ -43,12 +43,17 @@ export interface DirectorPlan {
   themeDirection: string;
   itemCount: number;
   tone: string;
+  coreLoop?: string;
+  controls?: string;
+  progression?: string;
+  replayability?: string;
 }
 
 export interface PipelineCallbacks {
   onStepStart(name: string, attempts?: number): void;
   onStepComplete(name: string, attempts: number, detail?: Record<string, unknown>): void;
   onStepWarn(name: string, attempts: number, detail?: Record<string, unknown>): void;
+  onStepSkip?(name: string, reason: string): void;
   onStepFail(name: string, attempts: number, detail?: Record<string, unknown>): void;
   isCancelled(): boolean;
   saveVersion(input: {

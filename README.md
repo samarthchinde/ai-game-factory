@@ -5,11 +5,17 @@ Describe a game idea, generate a validated Game Description Language (GDL) spec 
 > See [docs/FACTORY_CONTEXT.md](docs/FACTORY_CONTEXT.md) for the full architecture and Version 1 decisions.
 
 ## Version 1 Capabilities
-- **Three Specialist Agents:**
-  - **2D Art & UI Polish Agent:** Generates coherent palettes, 6 visual themes (`cartoon`, `pixel`, `minimalist`, `fantasy`, `futuristic`, `casual`), layered animated backdrops, and procedural sprite/UI assets.
-  - **Audio & Animation Agent:** Genre-matched procedural WebAudio SFX, looping background music synthesizer (with autoplay unlock and mute persistence), and tween animations.
-  - **Gameplay Polish Agent:** Difficulty-tuned GDL generation across 6 2D mechanics (`quiz`, `guess`, `match`, `dodge`, `stack`, `draw`) plus an experimental **3D Prototype** (`prototype3d` via Three.js).
-- **Asset Registry & Quality Score:** Tracks asset provenance & commercial rights (`assets` table) and computes a real QA `qualityScore` (0–100) and `publishReadiness` status.
+- **12-Stage Pipeline & Specialist Agents:**
+  - **Director, Content/Gameplay, Art/UI + Audio/Animation, AI Review, Distribution Copy** orchestrated via typed pipeline steps persisted in SQLite with real-time SSE streaming.
+  - **2D Art & UI Polish Agent:** Generates coherent palettes, 6 visual themes (`cartoon`, `pixel`, `minimalist`, `fantasy`, `futuristic`, `casual`), layered animated backdrops, and procedural sprite/UI assets, backed by the unified **Asset Orchestrator** (`AssetStorage`, SHA-256 deduplication, SQLite provenance & rights metadata).
+  - **Audio & Animation Agent:** Genre-matched procedural WebAudio SFX, looping background music synthesizer (with autoplay unlock and mute persistence), and tween/spritesheet animations.
+  - **Gameplay Polish Agent:** Difficulty-tuned GDL generation across 2D mechanics (`quiz`, `guess`, `match`, `dodge`, `stack`, `draw`, `platformer`, `race`, `tower-defense`) plus an experimental **3D Prototype** (`prototype3d` via Three.js).
+- **Open-Source 2D Asset Adapters:**
+  - **Verified & Runtime-Active:** Kenney local asset catalog (`data/assets/packs/kenney/catalog.json`), Tiled (`.tmj` tilemap importer), Pixelorama (spritesheet + JSON frame importer), and deterministic procedural SVG/WebAudio fallbacks.
+  - **Optional (Not Installed by Default):** ComfyUI (`http://127.0.0.1:8188`) behind `GpuWorkloadScheduler` (probed honestly; disabled when offline).
+- **Automated QA & Self-Contained Exports:**
+  - Computes QA `qualityScore` (0–100) and `publishReadiness`, and runs Playwright smoke tests (`QA_BROWSER=on`) across `390x844` (mobile portrait), `844x390` (mobile landscape), and `1280x720` (desktop).
+  - Exports self-contained ZIP packages (`web`, `itch.io`, `portal`, `telegram`, `discord`, `crazygames`, `poki`, `gamedistribution`, `gamesnacks`, `youtube-playables`) including `assets/` and `manifest.json`.
 
 ## 5-Command Quick Start (Windows PowerShell / macOS / Linux)
 

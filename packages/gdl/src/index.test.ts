@@ -20,10 +20,10 @@ function cloneSpec(id: string): GdlSpec {
 describe('@ai-game-factory/gdl', () => {
   it('validates all starter templates and valid fixtures for all 6 mechanics', () => {
     const templates = loadTemplates();
-    expect(templates.length).toBe(8);
+    expect(templates.length).toBe(11);
 
     const mechanics = new Set(templates.map((t) => t.mechanic));
-    expect(mechanics).toEqual(new Set(['quiz', 'guess', 'match', 'dodge', 'stack', 'draw', 'prototype3d']));
+    expect(mechanics).toEqual(new Set(['quiz', 'guess', 'match', 'dodge', 'race', 'stack', 'draw', 'prototype3d']));
 
     for (const tpl of templates) {
       const result = validateSpec(tpl.spec);
@@ -59,7 +59,7 @@ describe('@ai-game-factory/gdl', () => {
       },
       {
         name: '5. unknown mechanic type',
-        mutate: (s) => { (s.mechanic as Record<string, unknown>).type = 'platformer'; },
+        mutate: (s) => { (s.mechanic as Record<string, unknown>).type = 'unknown-mech'; },
         expectedCodeOrPath: 'mechanic.type',
       },
       {
@@ -293,6 +293,51 @@ describe('@ai-game-factory/gdl', () => {
       expect(original.audio.preset).toBe('playful');
       expect(original.scoring.pointsPerCorrect).toBe(100);
       expect(validateSpec(merged).ok).toBe(true);
+    });
+  });
+
+  describe('platformer, 3d specs, and structured validation diagnostics', () => {
+    it('validates platformer with spikesPerLevel and movingPlatforms and emits structured diagnostics on extra params', () => {
+      const base = cloneSpec('quiz') as unknown as Record<string, unknown>;
+      const platSpec = {
+        ...base,
+        gameType: '2d',
+        mechanic: {
+          type: 'platformer',
+          params: {
+            playerColor: '#22c55e',
+            enemyColor: '#ef4444',
+            platformColor: '#334155',
+            gravity: 760,
+            jumpForce: 390,
+            moveSpeed: 220,
+            lives: 3,
+            levels: 3,
+            coinsPerLevel: 8,
+            enemiesPerLevel: 3,
+            spikesPerLevel: 2,
+            movingPlatforms: true,
+          },
+        },
+      };
+      delete (platSpec as Record<string, unknown>).content;
+      expect(validateSpec(platSpec).ok).toBe(true);
+
+      // Inject unexpected property and verify structured diagnostic (and deduplication)
+      const badPlat = structuredClone(platSpec);
+      (badPlat.mechanic.params as Record<string, unknown>).extraUnknownFlag = 'nope';
+      const badRes = validateSpec(badPlat);
+      expect(badRes.ok).toBe(false);
+      const addIssues = badRes.issues.filter((i) => i.code === 'SCHEMA_ADDITIONALPROPERTIES');
+      expect(addIssues).toHaveLength(1);
+      expect(addIssues[0]!.invalidProperty).toBe('extraUnknownFlag');
+      expect(addIssues[0]!.mechanic).toBe('platformer');
+      expect(addIssues[0]!.expectedProperties).toContain('spikesPerLevel');
+      expect(addIssues[0]!.receivedValue).toBe('nope');
+
+      // Existing 3D spec still validates cleanly
+      const p3d = cloneSpec('prototype3d');
+      expect(validateSpec(p3d).ok).toBe(true);
     });
   });
 });

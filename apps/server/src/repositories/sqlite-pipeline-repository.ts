@@ -153,7 +153,7 @@ export class SqlitePipelineRepository {
 
     if (existing) {
       const finishedAt =
-        status === 'completed' || status === 'failed' || status === 'warn' ? now : null;
+        status === 'completed' || status === 'failed' || status === 'warn' || status === 'skipped' ? now : null;
       this.db
         .prepare(
           `UPDATE job_steps SET status = ?, attempts = ?, finished_at = ?, detail_json = COALESCE(?, detail_json)
@@ -174,7 +174,7 @@ export class SqlitePipelineRepository {
 
     const id = crypto.randomUUID();
     const finishedAt =
-      status === 'completed' || status === 'failed' || status === 'warn' ? now : null;
+      status === 'completed' || status === 'failed' || status === 'warn' || status === 'skipped' ? now : null;
     this.db
       .prepare(
         `INSERT INTO job_steps (id, job_id, name, status, attempts, started_at, finished_at, detail_json)
@@ -572,6 +572,23 @@ export class SqlitePipelineRepository {
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([date, counts]) => ({ date, ...counts }));
 
+    const liveScore =
+      plays === 0
+        ? 0
+        : Math.round(
+            Math.min(1, completionRate) * 45 +
+              Math.min(1, replayRate * 2) * 35 +
+              Math.min(1, averageSessionDurationSeconds / 120) * 20,
+          );
+    const decision: 'scale' | 'improve' | 'stop' | 'insufficient_data' =
+      plays < 5
+        ? 'insufficient_data'
+        : liveScore >= 70
+          ? 'scale'
+          : liveScore >= 40
+            ? 'improve'
+            : 'stop';
+
     return {
       plays,
       completions,
@@ -580,6 +597,8 @@ export class SqlitePipelineRepository {
       pauseRate,
       averageSessionDurationSeconds,
       averageScore,
+      liveScore,
+      decision,
       byPlatform,
       byLocale,
       byDevice,
@@ -588,10 +607,18 @@ export class SqlitePipelineRepository {
     };
   }
 
-  saveAssets(projectId: string, versionId: string, assets: AssetManifestEntry[]): void {
+  saveAssets(
+    projectId: string,
+    versionId: string,
+    assets: Array<AssetManifestEntry & { sizeBytes?: number; metadata?: Record<string, unknown> }>,
+  ): void {
     const stmt = this.db.prepare(
-      `INSERT INTO assets (id, project_id, version_id, name, asset_type, provider, model_id, model_version, source, licence, commercial_safe, prompt, path, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO assets (
+         id, project_id, version_id, name, asset_type, provider, model_id, model_version,
+         source, licence, commercial_safe, prompt, path,
+         sha256, storage_key, format, size_bytes, width, height, attribution, metadata_json, created_at
+       )
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const now = new Date().toISOString();
     const tx = this.db.transaction(() => {
@@ -610,6 +637,14 @@ export class SqlitePipelineRepository {
           a.commercialSafe,
           a.prompt ?? null,
           a.path ?? null,
+          a.sha256 ?? null,
+          a.storageKey ?? null,
+          a.format ?? null,
+          a.sizeBytes ?? null,
+          a.width ?? null,
+          a.height ?? null,
+          a.attribution ?? null,
+          a.metadata ? JSON.stringify(a.metadata) : null,
           now,
         );
       }
@@ -617,16 +652,69 @@ export class SqlitePipelineRepository {
     tx();
   }
 
+  findAssetBySha256(sha256: string): (AssetManifestEntry & { sizeBytes?: number }) | null {
+    const r = this.db
+      .prepare(
+        `SELECT id, name, asset_type, provider, model_id, model_version, source, licence,
+                commercial_safe, prompt, path, sha256, storage_key, format, size_bytes, width, height, attribution
+         FROM assets WHERE sha256 = ? ORDER BY created_at DESC LIMIT 1`,
+      )
+      .get(sha256) as
+      | {
+          id: string;
+          name: string;
+          asset_type: AssetManifestEntry['type'];
+          provider: string;
+          model_id: string;
+          model_version: string | null;
+          source: string;
+          licence: string;
+          commercial_safe: 'yes' | 'restricted' | 'unknown';
+          prompt: string | null;
+          path: string | null;
+          sha256: string | null;
+          storage_key: string | null;
+          format: AssetManifestEntry['format'] | null;
+          size_bytes: number | null;
+          width: number | null;
+          height: number | null;
+          attribution: string | null;
+        }
+      | undefined;
+    if (!r) return null;
+    return {
+      id: r.id,
+      name: r.name,
+      type: r.asset_type,
+      provider: r.provider,
+      modelId: r.model_id,
+      ...(r.model_version ? { modelVersion: r.model_version } : {}),
+      source: r.source,
+      licence: r.licence,
+      commercialSafe: r.commercial_safe,
+      ...(r.prompt ? { prompt: r.prompt } : {}),
+      ...(r.path ? { path: r.path } : {}),
+      ...(r.sha256 ? { sha256: r.sha256 } : {}),
+      ...(r.storage_key ? { storageKey: r.storage_key } : {}),
+      ...(r.format ? { format: r.format } : {}),
+      ...(r.size_bytes !== null ? { sizeBytes: r.size_bytes } : {}),
+      ...(r.width !== null ? { width: r.width } : {}),
+      ...(r.height !== null ? { height: r.height } : {}),
+      ...(r.attribution ? { attribution: r.attribution } : {}),
+    };
+  }
+
   listAssetsByProject(projectId: string): AssetManifestEntry[] {
     const rows = this.db
       .prepare(
-        `SELECT id, name, asset_type, provider, model_id, model_version, source, licence, commercial_safe, prompt, path
+        `SELECT id, name, asset_type, provider, model_id, model_version, source, licence,
+                commercial_safe, prompt, path, sha256, storage_key, format, width, height, attribution
          FROM assets WHERE project_id = ? ORDER BY created_at DESC`,
       )
       .all(projectId) as Array<{
       id: string;
       name: string;
-      asset_type: 'sprite' | 'background' | 'audio' | 'ui';
+      asset_type: AssetManifestEntry['type'];
       provider: string;
       model_id: string;
       model_version: string | null;
@@ -635,6 +723,12 @@ export class SqlitePipelineRepository {
       commercial_safe: 'yes' | 'restricted' | 'unknown';
       prompt: string | null;
       path: string | null;
+      sha256: string | null;
+      storage_key: string | null;
+      format: AssetManifestEntry['format'] | null;
+      width: number | null;
+      height: number | null;
+      attribution: string | null;
     }>;
     return rows.map((r) => ({
       id: r.id,
@@ -648,6 +742,12 @@ export class SqlitePipelineRepository {
       commercialSafe: r.commercial_safe,
       ...(r.prompt ? { prompt: r.prompt } : {}),
       ...(r.path ? { path: r.path } : {}),
+      ...(r.sha256 ? { sha256: r.sha256 } : {}),
+      ...(r.storage_key ? { storageKey: r.storage_key } : {}),
+      ...(r.format ? { format: r.format } : {}),
+      ...(r.width !== null ? { width: r.width } : {}),
+      ...(r.height !== null ? { height: r.height } : {}),
+      ...(r.attribution ? { attribution: r.attribution } : {}),
     }));
   }
 }

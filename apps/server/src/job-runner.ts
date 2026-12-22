@@ -51,12 +51,18 @@ export function createRouterFromConfig(
   config: AppConfig,
   pipelineRepo: SqlitePipelineRepository,
 ): LLMRouter {
+  if (config.llm.provider !== 'mock' && !config.llm.main.url) {
+    throw new LLMError(
+      'LLM_NOT_CONFIGURED',
+      'LLM_PROVIDER is set to openai but LLM_MAIN_URL is missing. Configure LLM_MAIN_URL or explicitly set LLM_PROVIDER=mock.',
+    );
+  }
   const main: LLMProvider =
-    config.llm.provider === 'mock' || !config.llm.main.url
+    config.llm.provider === 'mock'
       ? new MockProvider({ model: config.llm.main.model })
       : new OpenAICompatibleProvider({
           id: 'openai-main',
-          baseUrl: config.llm.main.url,
+          baseUrl: config.llm.main.url!,
           model: config.llm.main.model,
           apiKey: config.llm.main.key,
           timeoutMs: config.llm.timeoutMs,
@@ -102,9 +108,13 @@ export class JobRunner {
     private readonly versions: SqliteVersionRepository,
     private readonly builds: SqliteBuildRepository,
     private readonly pipelineRepo: SqlitePipelineRepository,
-    public readonly router: LLMRouter,
+    public router: LLMRouter,
   ) {
     this.pipelineRepo.markInterruptedJobs();
+  }
+
+  updateRouter(nextRouter: LLMRouter): void {
+    this.router = nextRouter;
   }
 
   enqueueGenerate(input: {
@@ -206,6 +216,13 @@ export class JobRunner {
       onStepWarn: (name, attempts, detail) => {
         const step = this.pipelineRepo.upsertJobStep(jobId, name, 'warn', attempts, detail);
         this.emitEvent({ type: 'step', jobId, status: 'warn', step });
+      },
+      onStepSkip: (name, reason) => {
+        const step = this.pipelineRepo.upsertJobStep(jobId, name, 'skipped', 1, {
+          skipped: true,
+          reason,
+        });
+        this.emitEvent({ type: 'step', jobId, status: 'skipped', step });
       },
       onStepFail: (name, attempts, detail) => {
         currentStepName = name;

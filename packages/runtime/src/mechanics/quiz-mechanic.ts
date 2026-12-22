@@ -107,7 +107,7 @@ export function createQuizMechanic(): MechanicInstance {
         fontFamily: font,
         fontSize: '17px',
         fontStyle: 'bold',
-        color: palette.text,
+        color: '#f8fafc',
         align: 'center',
         wordWrap: { width: width - 64 },
       })
@@ -142,7 +142,7 @@ export function createQuizMechanic(): MechanicInstance {
         {
           fill: fillColor,
           border: strokeColor,
-          textColor: palette.text,
+          textColor: '#f8fafc',
           fontFamily: font,
           fontSize: '15px',
           radius: 14,

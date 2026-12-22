@@ -52,6 +52,14 @@ export interface QAReportRecord {
     technicalScore?: number;
     visualScore?: number;
     gameplayScore?: number;
+    progressionScore?: number;
+    platformReadinessScore?: number;
+    rubric24of30?: {
+      total: number;
+      max: number;
+      minDimension: number;
+      passed24of30: boolean;
+    };
     publishReadiness?: string;
     repairHints?: string[];
     screenshots?: string[];
@@ -107,6 +115,11 @@ export interface DoctorResponse {
   provider: string;
   providerLabel: string;
   endpoint: string;
+  mainUrl?: string;
+  reviewUrl?: string;
+  hasMainKey?: boolean;
+  hasReviewKey?: boolean;
+  overrideActive?: boolean;
   mainModel: string;
   reviewModel: string;
   reviewerIndependent: boolean;
@@ -139,6 +152,36 @@ export interface DoctorResponse {
       hardwareNote: string;
     }>;
     error?: string;
+  };
+}
+
+export interface LlmTestPayload {
+  provider: 'openai' | 'mock';
+  baseUrl?: string;
+  model: string;
+  apiKey?: string;
+  useSavedKey?: boolean;
+}
+
+export interface LlmTestResponse {
+  reachable: boolean;
+  availableModels: string[];
+  error: string | null;
+  latencyMs: number;
+}
+
+export interface LlmUpdatePayload {
+  provider: 'openai' | 'mock';
+  baseUrl?: string;
+  model: string;
+  apiKey?: string;
+  keepExistingKey?: boolean;
+  review?: {
+    enabled: boolean;
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string;
+    keepExistingKey?: boolean;
   };
 }
 
@@ -196,8 +239,26 @@ export async function fetchTemplates(): Promise<{ templates: TemplateSummary[] }
   return apiRequest<{ templates: TemplateSummary[] }>('/api/templates');
 }
 
-export async function fetchProjects(): Promise<{ items: ProjectItem[]; total: number }> {
-  return apiRequest<{ items: ProjectItem[]; total: number }>('/api/projects?limit=50&offset=0');
+export async function fetchProjects(
+  limit = 50,
+  offset = 0,
+): Promise<{ items: ProjectItem[]; total: number; limit: number; offset: number }> {
+  return apiRequest<{ items: ProjectItem[]; total: number; limit: number; offset: number }>(
+    `/api/projects?limit=${limit}&offset=${offset}`,
+  );
+}
+
+export async function fetchProjectVersion(
+  id: string,
+  versionNumber: number,
+): Promise<{
+  version: VersionItem;
+  build: { id: string; hash: string; sizeBytes: number } | null;
+  qa: QAReportRecord | null;
+  reviews: ReviewItem[];
+  playUrl: string;
+}> {
+  return apiRequest(`/api/projects/${encodeURIComponent(id)}/versions/${versionNumber}`);
 }
 
 export async function fetchProjectDetail(id: string): Promise<ProjectDetailResponse> {
@@ -210,7 +271,7 @@ export async function createProject(payload: {
   options?: {
     title?: string;
     mechanic?: string;
-    gameType?: '2d' | '3d-prototype';
+    gameType?: 'auto' | '2d' | '3d-prototype';
     artStyle?: string;
     difficulty?: 'easy' | 'medium' | 'hard';
     locales?: string[];
@@ -294,6 +355,26 @@ export async function fetchDoctor(): Promise<DoctorResponse> {
   return apiRequest<DoctorResponse>('/api/doctor');
 }
 
+export async function testLlmConnection(payload: LlmTestPayload): Promise<LlmTestResponse> {
+  return apiRequest<LlmTestResponse>('/api/settings/llm/test', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function saveLlmSettings(payload: LlmUpdatePayload): Promise<DoctorResponse> {
+  return apiRequest<DoctorResponse>('/api/settings/llm', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function resetLlmSettings(): Promise<DoctorResponse> {
+  return apiRequest<DoctorResponse>('/api/settings/llm', {
+    method: 'DELETE',
+  });
+}
+
 export interface ExportTargetInfo {
   id: string;
   name: string;
@@ -354,9 +435,30 @@ export interface ProjectStatsResponse {
   insights: string[];
 }
 
-export async function fetchProjectStats(projectId: string): Promise<ProjectStatsResponse> {
+export async function fetchProjectStats(
+  projectId: string,
+  includePreview = false,
+): Promise<ProjectStatsResponse> {
+  const qs = includePreview ? '?includePreview=true' : '';
   return apiRequest<ProjectStatsResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/stats`,
+    `/api/projects/${encodeURIComponent(projectId)}/stats${qs}`,
+  );
+}
+
+export interface PublishReadinessCheck {
+  name: string;
+  status: 'pass' | 'warn' | 'fail';
+  detail: string;
+}
+
+export interface PublishReadinessResponse {
+  ready: boolean;
+  checks: PublishReadinessCheck[];
+}
+
+export async function fetchProjectReadiness(projectId: string): Promise<PublishReadinessResponse> {
+  return apiRequest<PublishReadinessResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/readiness`,
   );
 }
 
