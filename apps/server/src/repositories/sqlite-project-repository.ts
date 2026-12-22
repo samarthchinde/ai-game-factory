@@ -8,6 +8,7 @@ interface ProjectRow {
   prompt: string;
   status: string;
   created_by: string;
+  owner_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -19,6 +20,7 @@ function mapProject(row: ProjectRow): Project {
     prompt: row.prompt,
     status: row.status,
     createdBy: row.created_by,
+    ownerId: row.owner_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -32,13 +34,14 @@ export class SqliteProjectRepository implements ProjectRepository {
     const now = new Date().toISOString();
     const status = input.status ?? 'draft';
     const createdBy = input.createdBy ?? 'local';
+    const ownerId = input.ownerId ?? null;
 
     this.db
       .prepare(
-        `INSERT INTO projects (id, name, prompt, status, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO projects (id, name, prompt, status, created_by, owner_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, input.name, input.prompt, status, createdBy, now, now);
+      .run(id, input.name, input.prompt, status, createdBy, ownerId, now, now);
 
     return {
       id,
@@ -46,6 +49,7 @@ export class SqliteProjectRepository implements ProjectRepository {
       prompt: input.prompt,
       status,
       createdBy,
+      ownerId,
       createdAt: now,
       updatedAt: now,
     };
@@ -54,7 +58,7 @@ export class SqliteProjectRepository implements ProjectRepository {
   getById(id: string): Project | null {
     const row = this.db
       .prepare(
-        `SELECT id, name, prompt, status, created_by, created_at, updated_at
+        `SELECT id, name, prompt, status, created_by, owner_id, created_at, updated_at
          FROM projects WHERE id = ?`,
       )
       .get(id) as ProjectRow | undefined;
@@ -65,10 +69,21 @@ export class SqliteProjectRepository implements ProjectRepository {
   list(): Project[] {
     const rows = this.db
       .prepare(
-        `SELECT id, name, prompt, status, created_by, created_at, updated_at
+        `SELECT id, name, prompt, status, created_by, owner_id, created_at, updated_at
          FROM projects ORDER BY created_at DESC`,
       )
       .all() as ProjectRow[];
+
+    return rows.map(mapProject);
+  }
+
+  listByOwner(ownerId: string): Project[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, name, prompt, status, created_by, owner_id, created_at, updated_at
+         FROM projects WHERE owner_id = ? ORDER BY created_at DESC`,
+      )
+      .all(ownerId) as ProjectRow[];
 
     return rows.map(mapProject);
   }

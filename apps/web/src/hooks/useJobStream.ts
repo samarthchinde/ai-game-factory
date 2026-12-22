@@ -78,6 +78,7 @@ export function useJobStream(
       if (closed || typeof globalThis.EventSource === 'undefined') return;
       const es = new EventSource(
         `${getApiBaseUrl()}/api/jobs/${encodeURIComponent(activeJobId)}/events`,
+        { withCredentials: true },
       );
       activeEs = es;
 

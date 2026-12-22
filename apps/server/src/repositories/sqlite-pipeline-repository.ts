@@ -68,12 +68,16 @@ export class SqlitePipelineRepository {
   createJob(projectId: string, kind: string): JobRecord {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
+    const projRow = this.db
+      .prepare('SELECT owner_id FROM projects WHERE id = ?')
+      .get(projectId) as { owner_id: string | null } | undefined;
+    const ownerId = projRow?.owner_id ?? null;
     this.db
       .prepare(
-        `INSERT INTO jobs (id, project_id, kind, status, error, created_at, finished_at)
-         VALUES (?, ?, ?, 'queued', NULL, ?, NULL)`,
+        `INSERT INTO jobs (id, project_id, owner_id, kind, status, error, created_at, finished_at)
+         VALUES (?, ?, ?, ?, 'queued', NULL, ?, NULL)`,
       )
-      .run(id, projectId, kind, now);
+      .run(id, projectId, ownerId, kind, now);
     return { id, projectId, kind, status: 'queued', error: null, createdAt: now, finishedAt: null };
   }
 
@@ -612,13 +616,17 @@ export class SqlitePipelineRepository {
     versionId: string,
     assets: Array<AssetManifestEntry & { sizeBytes?: number; metadata?: Record<string, unknown> }>,
   ): void {
+    const projRow = this.db
+      .prepare('SELECT owner_id FROM projects WHERE id = ?')
+      .get(projectId) as { owner_id: string | null } | undefined;
+    const ownerId = projRow?.owner_id ?? null;
     const stmt = this.db.prepare(
       `INSERT INTO assets (
-         id, project_id, version_id, name, asset_type, provider, model_id, model_version,
+         id, project_id, version_id, owner_id, name, asset_type, provider, model_id, model_version,
          source, licence, commercial_safe, prompt, path,
          sha256, storage_key, format, size_bytes, width, height, attribution, metadata_json, created_at
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const now = new Date().toISOString();
     const tx = this.db.transaction(() => {
@@ -627,6 +635,7 @@ export class SqlitePipelineRepository {
           crypto.randomUUID(),
           projectId,
           versionId,
+          ownerId,
           a.name,
           a.type,
           a.provider,
