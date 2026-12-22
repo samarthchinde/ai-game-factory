@@ -34,6 +34,12 @@ const envSchema = z
     LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(120_000),
     LLM_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(1),
     QA_BROWSER: z.enum(['on', 'off']).optional(),
+    SESSION_SECRET: optionalTrimmed,
+    SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24 * 30).default(24 * 7),
+    COOKIE_SECURE: z.enum(['auto', 'true', 'false']).default('auto'),
+    ADMIN_USERNAME: optionalTrimmed,
+    ADMIN_EMAIL: optionalTrimmed,
+    ADMIN_PASSWORD: optionalTrimmed,
   })
   .superRefine((data, ctx) => {
     if (data.PORT === data.GAMES_PORT) {
@@ -78,6 +84,14 @@ export interface AppConfig {
     concurrency: number;
   };
   qaBrowser: 'on' | 'off';
+  auth: {
+    sessionSecret?: string;
+    sessionTtlHours: number;
+    cookieSecure: 'auto' | 'true' | 'false';
+    adminUsername?: string;
+    adminEmail?: string;
+    adminPassword?: string;
+  };
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
@@ -116,6 +130,14 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       concurrency: v.LLM_CONCURRENCY,
     },
     qaBrowser: v.QA_BROWSER ?? (v.NODE_ENV === 'test' ? 'off' : 'on'),
+    auth: {
+      sessionSecret: v.SESSION_SECRET,
+      sessionTtlHours: v.SESSION_TTL_HOURS,
+      cookieSecure: v.COOKIE_SECURE,
+      adminUsername: v.ADMIN_USERNAME,
+      adminEmail: v.ADMIN_EMAIL,
+      adminPassword: v.ADMIN_PASSWORD,
+    },
   };
 }
 

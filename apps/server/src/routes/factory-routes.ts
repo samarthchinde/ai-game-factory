@@ -22,6 +22,11 @@ import {
 import { runGates } from '@ai-game-factory/qa';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import {
+  assertProjectOwnership,
+  requireAdminUser,
+  requireAuthUser,
+} from '../auth/middleware.js';
 import type { AppConfig } from '../config.js';
 import { AppError } from '../errors.js';
 import { createRouterFromConfig, type JobEventPayload, type JobRunner } from '../job-runner.js';
@@ -196,16 +201,11 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
 
   app.post('/api/projects', async (req, reply) => {
     genLimiter.check(req.ip);
+    const { user } = requireAuthUser(req);
     const parsed = createProjectSchema.safeParse(req.body);
     if (!parsed.success) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Invalid project input', parsed.error.issues);
     }
-
-    const userHeader = req.headers['x-user'];
-    const createdBy =
-      typeof userHeader === 'string' && userHeader.trim().length > 0
-        ? userHeader.trim().slice(0, 80)
-        : 'local';
 
     const { prompt, templateId, options } = parsed.data;
     let projectName = 'New Game';
@@ -225,7 +225,8 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
       name: projectName,
       prompt: prompt ?? `Template: ${templateId}`,
       status: 'generating',
-      createdBy,
+      createdBy: user.username,
+      ownerId: user.id,
     });
 
     const jobId = jobRunner.enqueueGenerate({
@@ -239,11 +240,12 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.get('/api/projects', async (req) => {
+    const { user } = requireAuthUser(req);
     const parsed = paginationSchema.safeParse(req.query);
     if (!parsed.success) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Invalid pagination query', parsed.error.issues);
     }
-    const all = projects.list();
+    const all = projects.listByOwner(user.id);
     const { limit, offset } = parsed.data;
     return {
       items: all.slice(offset, offset + limit),
@@ -254,11 +256,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.get('/api/projects/:id', async (req) => {
+    const { user } = requireAuthUser(req);
     const { id } = req.params as { id: string };
-    const project = projects.getById(id);
-    if (!project) {
-      throw new AppError(404, 'PROJECT_NOT_FOUND', `Project "${id}" not found`);
-    }
+    const project = assertProjectOwnership(projects, id, user);
 
     const projectVersions = versions.listByProject(id);
     const latestVersion = projectVersions[projectVersions.length - 1] ?? null;
@@ -282,7 +282,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.get('/api/projects/:id/versions/:n', async (req) => {
+    const { user } = requireAuthUser(req);
     const { id, n } = req.params as { id: string; n: string };
+    assertProjectOwnership(projects, id, user);
     const num = Number(n);
     const version = versions.getByProjectAndNumber(id, num);
     if (!version) {
@@ -302,7 +304,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.patch('/api/projects/:id/versions/:n/spec', async (req, reply) => {
+    const { user } = requireAuthUser(req);
     const { id, n } = req.params as { id: string; n: string };
+    assertProjectOwnership(projects, id, user);
     const parent = versions.getByProjectAndNumber(id, Number(n));
     if (!parent) {
       throw new AppError(404, 'VERSION_NOT_FOUND', `Version ${n} not found`);
@@ -350,11 +354,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
 
   app.post('/api/projects/:id/revise', async (req, reply) => {
     genLimiter.check(req.ip);
+    const { user } = requireAuthUser(req);
     const { id } = req.params as { id: string };
-    const project = projects.getById(id);
-    if (!project) {
-      throw new AppError(404, 'PROJECT_NOT_FOUND', `Project "${id}" not found`);
-    }
+    assertProjectOwnership(projects, id, user);
 
     const parsed = reviseSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -381,7 +383,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.post('/api/projects/:id/versions/:n/rebuild', async (req) => {
+    const { user } = requireAuthUser(req);
     const { id, n } = req.params as { id: string; n: string };
+    assertProjectOwnership(projects, id, user);
     const num = Number(n);
     const version = versions.getByProjectAndNumber(id, num);
     if (!version) {
@@ -409,7 +413,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.post('/api/projects/:id/versions/:n/review', async (req, reply) => {
+    const { user } = requireAuthUser(req);
     const { id, n } = req.params as { id: string; n: string };
+    assertProjectOwnership(projects, id, user);
     const version = versions.getByProjectAndNumber(id, Number(n));
     if (!version) {
       throw new AppError(404, 'VERSION_NOT_FOUND', `Version ${n} not found`);
@@ -437,21 +443,25 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.get('/api/jobs/:id', async (req) => {
+    const { user } = requireAuthUser(req);
     const { id } = req.params as { id: string };
     const job = pipelineRepo.getJob(id);
     if (!job) {
       throw new AppError(404, 'JOB_NOT_FOUND', `Job "${id}" not found`);
     }
+    assertProjectOwnership(projects, job.projectId, user);
     const steps = pipelineRepo.listJobSteps(id);
     return { job, steps };
   });
 
   app.get('/api/jobs/:id/events', async (req, reply) => {
+    const { user } = requireAuthUser(req);
     const { id } = req.params as { id: string };
     const job = pipelineRepo.getJob(id);
     if (!job) {
       throw new AppError(404, 'JOB_NOT_FOUND', `Job "${id}" not found`);
     }
+    assertProjectOwnership(projects, job.projectId, user);
 
     reply.raw.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -495,7 +505,13 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.post('/api/jobs/:id/retry', async (req, reply) => {
+    const { user } = requireAuthUser(req);
     const { id } = req.params as { id: string };
+    const job = pipelineRepo.getJob(id);
+    if (!job) {
+      throw new AppError(404, 'JOB_NOT_FOUND', `Job "${id}" not found`);
+    }
+    assertProjectOwnership(projects, job.projectId, user);
     const newJobId = jobRunner.retry(id);
     if (!newJobId) {
       throw new AppError(404, 'JOB_NOT_FOUND', `Job "${id}" not found`);
@@ -504,7 +520,13 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.post('/api/jobs/:id/cancel', async (req) => {
+    const { user } = requireAuthUser(req);
     const { id } = req.params as { id: string };
+    const job = pipelineRepo.getJob(id);
+    if (!job) {
+      throw new AppError(404, 'JOB_NOT_FOUND', `Job "${id}" not found`);
+    }
+    assertProjectOwnership(projects, job.projectId, user);
     const ok = jobRunner.cancel(id);
     if (!ok) {
       throw new AppError(400, 'JOB_CANNOT_CANCEL', `Job "${id}" cannot be cancelled`);
@@ -642,6 +664,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.put('/api/settings/llm', async (req) => {
+    requireAdminUser(req);
     const parsed = llmUpdateSchema.safeParse(req.body);
     if (!parsed.success) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Invalid LLM configuration', parsed.error.issues);
@@ -698,6 +721,7 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.delete('/api/settings/llm', async (req) => {
+    requireAdminUser(req);
     clearPersistedLlmConfig(config.dataDir);
     config.llm.provider = initialLlmDefaults.provider;
     config.llm.main = { ...initialLlmDefaults.main };
@@ -708,7 +732,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.get('/api/projects/:id/versions/:n/screenshots/:name', async (req, reply) => {
+    const { user } = requireAuthUser(req);
     const { id, n, name } = req.params as { id: string; n: string; name: string };
+    assertProjectOwnership(projects, id, user);
     const allowed = new Set(['menu.png', 'play.png', 'results.png']);
     if (!allowed.has(name)) {
       throw new AppError(400, 'INVALID_SCREENSHOT', 'Invalid screenshot name');
@@ -731,7 +757,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   }));
 
   app.get('/api/projects/:id/versions/:n/exports', async (req) => {
+    const { user } = requireAuthUser(req);
     const { id, n } = req.params as { id: string; n: string };
+    assertProjectOwnership(projects, id, user);
     const version = versions.getByProjectAndNumber(id, Number(n));
     if (!version) {
       throw new AppError(404, 'VERSION_NOT_FOUND', `Version ${n} not found`);
@@ -740,7 +768,9 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.post('/api/projects/:id/versions/:n/exports', async (req, reply) => {
+    const { user } = requireAuthUser(req);
     const { id, n } = req.params as { id: string; n: string };
+    assertProjectOwnership(projects, id, user);
     const num = Number(n);
     const version = versions.getByProjectAndNumber(id, num);
     if (!version) {
@@ -813,11 +843,17 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.get('/api/exports/:id/download', async (req, reply) => {
+    const { user } = requireAuthUser(req);
     const { id } = req.params as { id: string };
     const record = pipelineRepo.getExportById(id);
     if (!record) {
       throw new AppError(404, 'EXPORT_NOT_FOUND', `Export "${id}" not found`);
     }
+    const version = versions.getById(record.versionId);
+    if (!version) {
+      throw new AppError(404, 'VERSION_NOT_FOUND', 'Export version not found');
+    }
+    assertProjectOwnership(projects, version.projectId, user);
 
     const exportsRoot = path.resolve(config.dataDir, 'exports');
     const resolved = path.resolve(record.path);
@@ -861,18 +897,17 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.get('/api/projects/:id/stats', async (req) => {
+    const { user } = requireAuthUser(req);
     const { id } = req.params as { id: string };
-    const project = projects.getById(id);
-    if (!project) {
-      throw new AppError(404, 'PROJECT_NOT_FOUND', `Project "${id}" not found`);
-    }
+    assertProjectOwnership(projects, id, user);
     const query = req.query as { includePreview?: string };
     const includePreview = query.includePreview === 'true';
     return pipelineRepo.getProjectStats(id, includePreview);
   });
 
-  app.get('/api/analytics/insights', async () => {
-    const all = projects.list().slice(0, 50);
+  app.get('/api/analytics/insights', async (req) => {
+    const { user } = requireAuthUser(req);
+    const all = projects.listByOwner(user.id).slice(0, 50);
     const summaries = all.map((p) => {
       const stats = pipelineRepo.getProjectStats(p.id, false);
       return {
@@ -895,20 +930,16 @@ export function registerFactoryRoutes(app: FastifyInstance, deps: FactoryRouteDe
   });
 
   app.get('/api/projects/:id/assets', async (req) => {
+    const { user } = requireAuthUser(req);
     const { id } = req.params as { id: string };
-    const project = projects.getById(id);
-    if (!project) {
-      throw new AppError(404, 'PROJECT_NOT_FOUND', `Project "${id}" not found`);
-    }
+    assertProjectOwnership(projects, id, user);
     return { assets: pipelineRepo.listAssetsByProject(id) };
   });
 
   app.get('/api/projects/:id/readiness', async (req) => {
+    const { user } = requireAuthUser(req);
     const { id } = req.params as { id: string };
-    const project = projects.getById(id);
-    if (!project) {
-      throw new AppError(404, 'PROJECT_NOT_FOUND', `Project "${id}" not found`);
-    }
+    assertProjectOwnership(projects, id, user);
     const allVersions = versions.listByProject(id);
     const latest = allVersions[allVersions.length - 1];
     if (!latest) {

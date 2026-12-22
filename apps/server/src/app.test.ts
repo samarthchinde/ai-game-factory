@@ -30,6 +30,38 @@ describe('apps/server', () => {
     return db;
   }
 
+  function extractSessionCookie(setCookieHeader: string | string[] | undefined): string {
+    const list = Array.isArray(setCookieHeader) ? setCookieHeader : setCookieHeader ? [setCookieHeader] : [];
+    for (const c of list) {
+      const first = c.split(';')[0] ?? '';
+      if (first.startsWith('gf_session=')) return first;
+    }
+    return '';
+  }
+
+  async function setupAndAuthAdmin(
+    app: ReturnType<typeof buildApp>,
+    username = 'admin-test',
+  ): Promise<{ headers: { cookie: string; 'x-csrf-token': string }; userId: string }> {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/auth/setup',
+      payload: {
+        username,
+        email: `${username}@studio.local`,
+        displayName: 'Test Admin',
+        password: 'StrongPassword123!',
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    const body = res.json() as { user: { id: string }; csrfToken: string };
+    const cookie = extractSessionCookie(res.headers['set-cookie']);
+    return {
+      headers: { cookie, 'x-csrf-token': body.csrfToken },
+      userId: body.user.id,
+    };
+  }
+
   describe('config validation', () => {
     it('loads valid defaults with mock provider and falls back review config to main', () => {
       const config = loadConfig({
@@ -57,7 +89,13 @@ describe('apps/server', () => {
     it('runs migrations idempotently and creates all required tables', () => {
       const db = createMemoryDb();
       const first = runMigrations(db);
-      expect(first).toEqual(['001_init.sql', '002_assets.sql', '003_asset_metadata.sql']);
+      expect(first).toEqual([
+        '001_init.sql',
+        '002_assets.sql',
+        '003_asset_metadata.sql',
+        '004_auth_and_ownership.sql',
+        '005_login_activity.sql',
+      ]);
 
       const second = runMigrations(db);
       expect(second).toEqual([]);
@@ -205,9 +243,12 @@ describe('apps/server', () => {
       const versionRepo = new SqliteVersionRepository(db);
       const tpl = getTemplateById('quiz')!;
 
+      const { headers: authHeaders, userId } = await setupAndAuthAdmin(app);
+
       const project = projectRepo.create({
         name: 'Quiz Build Test',
         prompt: 'Test build',
+        ownerId: userId,
       });
       versionRepo.create({
         projectId: project.id,
@@ -218,6 +259,7 @@ describe('apps/server', () => {
       const buildRes = await app.inject({
         method: 'POST',
         url: `/api/projects/${project.id}/versions/1/build`,
+        headers: authHeaders,
       });
       expect(buildRes.statusCode).toBe(201);
       const buildBody = buildRes.json() as { hash: string; playUrl: string; files: string[] };
@@ -271,16 +313,17 @@ describe('apps/server', () => {
       const db = createMemoryDb();
       const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', DATA_DIR: dataDir });
       const app = buildApp(config, { db });
+      const { headers: authHeaders } = await setupAndAuthAdmin(app, 'intern-1');
 
       // GET /api/templates, /api/mechanics, /api/doctor
-      const tplRes = await app.inject({ method: 'GET', url: '/api/templates' });
+      const tplRes = await app.inject({ method: 'GET', url: '/api/templates', headers: authHeaders });
       expect(tplRes.statusCode).toBe(200);
       expect((tplRes.json() as { templates: unknown[] }).templates.length).toBe(11);
 
-      const mechRes = await app.inject({ method: 'GET', url: '/api/mechanics' });
+      const mechRes = await app.inject({ method: 'GET', url: '/api/mechanics', headers: authHeaders });
       expect(mechRes.statusCode).toBe(200);
 
-      const docRes = await app.inject({ method: 'GET', url: '/api/doctor' });
+      const docRes = await app.inject({ method: 'GET', url: '/api/doctor', headers: authHeaders });
       expect(docRes.statusCode).toBe(200);
       const docBody = docRes.json() as { provider: string; providerLabel: string; endpoint: string; checkedAt: string };
       expect(docBody.provider).toBe('mock');
@@ -292,7 +335,7 @@ describe('apps/server', () => {
       const createRes = await app.inject({
         method: 'POST',
         url: '/api/projects',
-        headers: { 'x-user': 'intern-1' },
+        headers: authHeaders,
         payload: { prompt: 'A two-minute quiz about Indian cities' },
       });
       expect(createRes.statusCode).toBe(201);
@@ -303,7 +346,7 @@ describe('apps/server', () => {
       let jobStatus = 'queued';
       let steps: Array<{ name: string; status: string }> = [];
       for (let i = 0; i < 40; i++) {
-        const jRes = await app.inject({ method: 'GET', url: `/api/jobs/${jobId}` });
+        const jRes = await app.inject({ method: 'GET', url: `/api/jobs/${jobId}`, headers: authHeaders });
         const body = jRes.json() as { job: { status: string }; steps: Array<{ name: string; status: string }> };
         jobStatus = body.job.status;
         steps = body.steps;
@@ -314,13 +357,13 @@ describe('apps/server', () => {
       expect(steps).toHaveLength(12);
 
       // SSE endpoint returns snapshot for completed job
-      const sseRes = await app.inject({ method: 'GET', url: `/api/jobs/${jobId}/events` });
+      const sseRes = await app.inject({ method: 'GET', url: `/api/jobs/${jobId}/events`, headers: authHeaders });
       expect(sseRes.statusCode).toBe(200);
       expect(sseRes.headers['content-type']).toContain('text/event-stream');
       expect(sseRes.body).toContain('"type":"snapshot"');
 
       // GET /api/projects/:id
-      const detailRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}` });
+      const detailRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}`, headers: authHeaders });
       expect(detailRes.statusCode).toBe(200);
       const detail = detailRes.json() as {
         project: { status: string };
@@ -331,11 +374,11 @@ describe('apps/server', () => {
       expect(detail.playUrl).toContain(`/play/${project.id}/1/`);
       expect(detail.latestQa.passed).toBe(true);
 
-      const assetsRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/assets` });
+      const assetsRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/assets`, headers: authHeaders });
       expect(assetsRes.statusCode).toBe(200);
       expect((assetsRes.json() as { assets: unknown[] }).assets.length).toBeGreaterThan(0);
 
-      const readyRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/readiness` });
+      const readyRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/readiness`, headers: authHeaders });
       expect(readyRes.statusCode).toBe(200);
       expect((readyRes.json() as { ready: boolean }).ready).toBe(true);
 
@@ -343,24 +386,26 @@ describe('apps/server', () => {
       const revRes = await app.inject({
         method: 'POST',
         url: `/api/projects/${project.id}/revise`,
+        headers: authHeaders,
         payload: { instruction: 'Make audio arcade and increase points' },
       });
       expect(revRes.statusCode).toBe(202);
       const { jobId: revJobId } = revRes.json() as { jobId: string };
       for (let i = 0; i < 40; i++) {
-        const jRes = await app.inject({ method: 'GET', url: `/api/jobs/${revJobId}` });
+        const jRes = await app.inject({ method: 'GET', url: `/api/jobs/${revJobId}`, headers: authHeaders });
         if ((jRes.json() as { job: { status: string } }).job.status === 'completed') break;
         await new Promise((r) => setTimeout(r, 50));
       }
 
       // Manual spec PATCH -> creates v3
-      const v2Res = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/versions/2` });
+      const v2Res = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/versions/2`, headers: authHeaders });
       expect(v2Res.statusCode).toBe(200);
       const v2Spec = JSON.parse((v2Res.json() as { version: { specJson: string } }).version.specJson);
       v2Spec.audio.preset = 'calm';
       const patchRes = await app.inject({
         method: 'PATCH',
         url: `/api/projects/${project.id}/versions/2/spec`,
+        headers: authHeaders,
         payload: { spec: v2Spec },
       });
       expect(patchRes.statusCode).toBe(201);
@@ -370,6 +415,7 @@ describe('apps/server', () => {
       const blockedExport = await app.inject({
         method: 'POST',
         url: `/api/projects/${project.id}/versions/3/exports`,
+        headers: authHeaders,
         payload: { targets: ['itch.io'], rightsReviewed: true },
       });
       expect(blockedExport.statusCode).toBe(403);
@@ -378,6 +424,7 @@ describe('apps/server', () => {
       const approveRes = await app.inject({
         method: 'POST',
         url: `/api/projects/${project.id}/versions/3/review`,
+        headers: authHeaders,
         payload: { decision: 'approve', notes: 'Looks great!', reviewer: 'intern-1' },
       });
       expect(approveRes.statusCode).toBe(201);
@@ -387,6 +434,7 @@ describe('apps/server', () => {
       const exportRes = await app.inject({
         method: 'POST',
         url: `/api/projects/${project.id}/versions/3/exports`,
+        headers: authHeaders,
         payload: { targets: ['portal', 'itch.io', 'telegram'], rightsReviewed: true },
       });
       expect(exportRes.statusCode).toBe(201);
@@ -397,6 +445,7 @@ describe('apps/server', () => {
       const dlRes = await app.inject({
         method: 'GET',
         url: `/api/exports/${exportBody.exports[0]!.id}/download`,
+        headers: authHeaders,
       });
       expect(dlRes.statusCode).toBe(200);
       expect(dlRes.headers['content-type']).toBe('application/zip');
@@ -406,7 +455,7 @@ describe('apps/server', () => {
         `INSERT INTO exports (id, version_id, target, path, status, notes_json, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
       ).run('bad-export', (v2Res.json() as { version: { id: string } }).version.id, 'web', path.join(dataDir, '..', 'evil.zip'), 'ready', null, new Date().toISOString());
-      const badDl = await app.inject({ method: 'GET', url: '/api/exports/bad-export/download' });
+      const badDl = await app.inject({ method: 'GET', url: '/api/exports/bad-export/download', headers: authHeaders });
       expect(badDl.statusCode).toBe(403);
 
       // Portal HTML page lists approved game
@@ -433,7 +482,7 @@ describe('apps/server', () => {
       expect(evtRes.statusCode).toBe(202);
       expect(evtRes.json()).toEqual({ accepted: 5, ignored: 1 });
 
-      const statsRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/stats` });
+      const statsRes = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/stats`, headers: authHeaders });
       expect(statsRes.statusCode).toBe(200);
       const statsBody = statsRes.json() as {
         plays: number;
@@ -458,11 +507,13 @@ describe('apps/server', () => {
       const db = createMemoryDb();
       const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', DATA_DIR: dataDir });
       const app = buildApp(config, { db });
+      const { headers: authHeaders } = await setupAndAuthAdmin(app);
 
       // Test mock provider
       const testRes = await app.inject({
         method: 'POST',
         url: '/api/settings/llm/test',
+        headers: authHeaders,
         payload: { provider: 'mock', model: 'mock-qwen3.5' },
       });
       expect(testRes.statusCode).toBe(200);
@@ -473,6 +524,7 @@ describe('apps/server', () => {
       const putRes = await app.inject({
         method: 'PUT',
         url: '/api/settings/llm',
+        headers: authHeaders,
         payload: {
           provider: 'openai',
           baseUrl: 'http://127.0.0.1:59999/v1',
@@ -497,12 +549,12 @@ describe('apps/server', () => {
 
       // Persisted on disk and never echoed by /api/doctor
       expect(fs.existsSync(path.join(dataDir, 'llm-config.json'))).toBe(true);
-      const docRes = await app.inject({ method: 'GET', url: '/api/doctor' });
+      const docRes = await app.inject({ method: 'GET', url: '/api/doctor', headers: authHeaders });
       expect(docRes.statusCode).toBe(200);
       expect(docRes.body).not.toContain(secretKey);
 
       // Reset to .env defaults
-      const resetRes = await app.inject({ method: 'DELETE', url: '/api/settings/llm' });
+      const resetRes = await app.inject({ method: 'DELETE', url: '/api/settings/llm', headers: authHeaders });
       expect(resetRes.statusCode).toBe(200);
       const resetBody = resetRes.json() as { provider: string; overrideActive: boolean };
       expect(resetBody.provider).toBe('mock');

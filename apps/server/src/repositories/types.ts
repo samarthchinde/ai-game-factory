@@ -4,6 +4,7 @@ export interface Project {
   prompt: string;
   status: string;
   createdBy: string;
+  ownerId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -14,12 +15,14 @@ export interface CreateProjectInput {
   prompt: string;
   status?: string;
   createdBy?: string;
+  ownerId?: string | null;
 }
 
 export interface ProjectRepository {
   create(input: CreateProjectInput): Project;
   getById(id: string): Project | null;
   list(): Project[];
+  listByOwner(ownerId: string): Project[];
 }
 
 export type VersionSource = 'agent' | 'human' | 'template';

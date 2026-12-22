@@ -209,16 +209,77 @@ export function setUserName(name: string): void {
   }
 }
 
+let inMemoryCsrfToken: string | null = null;
+
+export function setCsrfToken(token: string | null): void {
+  inMemoryCsrfToken = token;
+}
+
+export function getCsrfToken(): string | null {
+  if (inMemoryCsrfToken) return inMemoryCsrfToken;
+  if (typeof document !== 'undefined' && document.cookie) {
+    for (const part of document.cookie.split(';')) {
+      const idx = part.indexOf('=');
+      if (idx === -1) continue;
+      if (part.slice(0, idx).trim() === 'gf_csrf') {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      }
+    }
+  }
+  return null;
+}
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  email: string;
+  displayName: string;
+  role: 'admin' | 'user';
+  isActive: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt: string | null;
+  projectCount?: number;
+  loginCount?: number;
+}
+
+export interface LoginActivityRecord {
+  id: string;
+  userId: string | null;
+  identifier: string;
+  eventType: 'login_success' | 'login_failed';
+  ipAddress: string | null;
+  userAgent: string | null;
+  failureReason: string | null;
+  createdAt: string;
+}
+
+export interface AuthStatusResponse {
+  authenticated: boolean;
+  needsSetup: boolean;
+  hasExistingProjects: boolean;
+  user: AuthUser | null;
+  csrfToken?: string;
+}
+
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set('Accept', 'application/json');
-  headers.set('X-User', getUserName());
+  const method = (init?.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    const csrf = getCsrfToken();
+    if (csrf) {
+      headers.set('X-CSRF-Token', csrf);
+    }
+  }
   if (init?.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
   const res = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
+    credentials: 'include',
     headers,
   });
   const body = await res.json().catch(() => ({}));
@@ -229,6 +290,154 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(errMsg);
   }
   return body as T;
+}
+
+export async function fetchAuthStatus(): Promise<AuthStatusResponse> {
+  const res = await apiRequest<AuthStatusResponse>('/api/auth/status');
+  if (res.csrfToken) setCsrfToken(res.csrfToken);
+  return res;
+}
+
+export async function setupInitialAdmin(input: {
+  username: string;
+  email: string;
+  displayName?: string;
+  password: string;
+}): Promise<{ user: AuthUser; csrfToken: string; migratedProjects: number }> {
+  const res = await apiRequest<{ user: AuthUser; csrfToken: string; migratedProjects: number }>(
+    '/api/auth/setup',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+  setCsrfToken(res.csrfToken);
+  return res;
+}
+
+export async function registerAccount(input: {
+  displayName: string;
+  username: string;
+  email: string;
+  password: string;
+}): Promise<{ user: AuthUser; message: string }> {
+  return apiRequest<{ user: AuthUser; message: string }>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function loginUser(
+  identifier: string,
+  password: string,
+): Promise<{ user: AuthUser; csrfToken: string }> {
+  const res = await apiRequest<{ user: AuthUser; csrfToken: string }>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ identifier, password }),
+  });
+  setCsrfToken(res.csrfToken);
+  return res;
+}
+
+export async function logoutUser(): Promise<void> {
+  try {
+    await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+  } finally {
+    setCsrfToken(null);
+  }
+}
+
+export async function updateOwnProfile(patch: {
+  displayName?: string;
+  email?: string;
+}): Promise<{ user: AuthUser }> {
+  return apiRequest<{ user: AuthUser }>('/api/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+}
+
+export async function changeOwnPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ ok: boolean }> {
+  return apiRequest<{ ok: boolean }>('/api/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
+export async function fetchAdminUsers(params?: {
+  q?: string;
+  role?: 'admin' | 'user' | '';
+  status?: 'active' | 'inactive' | '';
+}): Promise<{ users: AuthUser[] }> {
+  const sp = new URLSearchParams();
+  if (params?.q?.trim()) sp.set('q', params.q.trim());
+  if (params?.role) sp.set('role', params.role);
+  if (params?.status) sp.set('status', params.status);
+  const qs = sp.toString();
+  return apiRequest<{ users: AuthUser[] }>(`/api/admin/users${qs ? `?${qs}` : ''}`);
+}
+
+export async function fetchAdminUserActivity(
+  id: string,
+): Promise<{ user: AuthUser; activity: LoginActivityRecord[] }> {
+  return apiRequest<{ user: AuthUser; activity: LoginActivityRecord[] }>(
+    `/api/admin/users/${encodeURIComponent(id)}/activity`,
+  );
+}
+
+export async function createAdminUser(input: {
+  username: string;
+  email: string;
+  displayName: string;
+  password: string;
+  role: 'admin' | 'user';
+  isActive?: boolean;
+}): Promise<{ user: AuthUser }> {
+  return apiRequest<{ user: AuthUser }>('/api/admin/users', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateAdminUser(
+  id: string,
+  patch: {
+    username?: string;
+    email?: string;
+    displayName?: string;
+    role?: 'admin' | 'user';
+    isActive?: boolean;
+  },
+): Promise<{ user: AuthUser }> {
+  return apiRequest<{ user: AuthUser }>(`/api/admin/users/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+}
+
+export async function resetAdminUserPassword(
+  id: string,
+  newPassword: string,
+): Promise<{ ok: boolean }> {
+  return apiRequest<{ ok: boolean }>(
+    `/api/admin/users/${encodeURIComponent(id)}/reset-password`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ newPassword }),
+    },
+  );
+}
+
+export async function deleteAdminUser(id: string, reassign = false): Promise<{ ok: boolean }> {
+  return apiRequest<{ ok: boolean }>(
+    `/api/admin/users/${encodeURIComponent(id)}${reassign ? '?reassign=true' : ''}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }
 
 export async function fetchHealth(): Promise<HealthResponse> {

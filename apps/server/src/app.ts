@@ -9,6 +9,14 @@ import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { SqliteAuthRepository } from './auth/auth-repository.js';
+import { registerAuthRoutes } from './auth/auth-routes.js';
+import { AuthService } from './auth/auth-service.js';
+import {
+  assertProjectOwnership,
+  registerAuthMiddleware,
+  requireAuthUser,
+} from './auth/middleware.js';
 import type { AppConfig } from './config.js';
 import { openDatabase, type SqliteDb } from './db/connection.js';
 import { runMigrations } from './db/migrate.js';
@@ -60,6 +68,8 @@ export function buildApp(rawConfig: AppConfig, options: BuildAppOptions = {}): F
   const versions = new SqliteVersionRepository(db);
   const builds = new SqliteBuildRepository(db);
   const pipelineRepo = new SqlitePipelineRepository(db);
+  const authRepo = new SqliteAuthRepository(db);
+  const authService = new AuthService(authRepo, config);
   const router = createRouterFromConfig(config, pipelineRepo);
   const jobRunner = new JobRunner(config, projects, versions, builds, pipelineRepo, router);
 
@@ -67,14 +77,32 @@ export function buildApp(rawConfig: AppConfig, options: BuildAppOptions = {}): F
     bodyLimit: 1024 * 1024,
     logger: {
       level: config.logLevel,
-      redact: ['req.headers.authorization', 'req.body.apiKey', 'req.body.review.apiKey'],
+      redact: [
+        'req.headers.authorization',
+        'req.headers.cookie',
+        'req.body.password',
+        'req.body.currentPassword',
+        'req.body.newPassword',
+        'req.body.apiKey',
+        'req.body.review.apiKey',
+      ],
     },
   });
 
   const gamesOrigin = `http://localhost:${config.gamesPort}`;
+  const webOrigins = config.webOrigin
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
   app.register(cors, {
-    origin: config.nodeEnv === 'test' ? true : [config.webOrigin, gamesOrigin],
+    origin: config.nodeEnv === 'test' ? true : [...webOrigins, gamesOrigin],
     credentials: true,
+  });
+
+  registerAuthMiddleware(app, authService);
+
+  app.addHook('onReady', async () => {
+    await authService.bootstrapAdminFromEnvIfConfigured();
   });
 
   app.setErrorHandler((err: FastifyError | AppError | Error, _req, reply) => {
@@ -138,11 +166,8 @@ export function buildApp(rawConfig: AppConfig, options: BuildAppOptions = {}): F
       throw new AppError(400, 'INVALID_PARAMS', 'Invalid project id or version number', parsed.error.issues);
     }
     const { id: projectId, n: versionNumber } = parsed.data;
-
-    const project = projects.getById(projectId);
-    if (!project) {
-      throw new AppError(404, 'PROJECT_NOT_FOUND', `Project "${projectId}" not found`);
-    }
+    const { user } = requireAuthUser(req);
+    assertProjectOwnership(projects, projectId, user);
 
     const version = versions.getByProjectAndNumber(projectId, versionNumber);
     if (!version) {
@@ -191,6 +216,8 @@ export function buildApp(rawConfig: AppConfig, options: BuildAppOptions = {}): F
       throw err;
     }
   });
+
+  registerAuthRoutes(app, authService, config);
 
   registerFactoryRoutes(app, {
     config,

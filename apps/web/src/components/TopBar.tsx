@@ -23,6 +23,8 @@ function getBreadcrumbs(pathname: string, projectTitle?: string) {
     ];
   }
   if (pathname === '/settings') return [{ label: 'Settings & Diagnostics' }];
+  if (pathname === '/profile') return [{ label: 'Account Profile' }];
+  if (pathname === '/admin/users') return [{ label: 'User Management' }];
   return [{ label: 'Not Found' }];
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { getUserName, type ProjectItem } from '../api.js';
+import { type ProjectItem } from '../api.js';
+import { useAuth } from '../auth/AuthContext.js';
 import {
   BrandMarkIcon,
   ChevronLeftIcon,
@@ -35,7 +36,9 @@ export function Sidebar({
   onOpenShortcuts,
 }: SidebarProps) {
   const navigate = useNavigate();
-  const userName = getUserName();
+  const { user, logout } = useAuth();
+  const userName = user?.displayName || user?.username || 'User';
+  const roleLabel = user?.role === 'admin' ? 'Administrator' : 'Creator';
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -134,6 +137,18 @@ export function Sidebar({
               <SettingsIcon size={16} />
               <span className="nav-label">Settings</span>
             </NavLink>
+
+            {user?.role === 'admin' && (
+              <NavLink
+                to="/admin/users"
+                onClick={onNavigate}
+                title={collapsed ? 'User Management' : undefined}
+                className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}
+              >
+                <LayersIcon size={16} />
+                <span className="nav-label">User Management</span>
+              </NavLink>
+            )}
           </nav>
         </div>
 
@@ -159,6 +174,19 @@ export function Sidebar({
       <div className="sidebar-footer" ref={menuRef}>
         {menuOpen && (
           <div className="sidebar-user-menu" role="menu" aria-label="Workspace menu">
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item-btn"
+              onClick={() => {
+                setMenuOpen(false);
+                navigate('/profile');
+                onNavigate?.();
+              }}
+            >
+              <HomeIcon size={15} />
+              <span>Account Profile</span>
+            </button>
             <button
               type="button"
               role="menuitem"
@@ -196,6 +224,18 @@ export function Sidebar({
               <KeyboardIcon size={15} />
               <span>Keyboard Shortcuts</span>
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item-btn"
+              onClick={() => {
+                setMenuOpen(false);
+                void logout();
+              }}
+            >
+              <ChevronLeftIcon size={15} />
+              <span>Sign Out</span>
+            </button>
           </div>
         )}
 
@@ -205,14 +245,14 @@ export function Sidebar({
           onClick={() => setMenuOpen((o) => !o)}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
-          title={`Workspace: ${userName}`}
+          title={`Signed in as ${userName} (${roleLabel})`}
         >
           <span className="sidebar-avatar" aria-hidden="true">
-            {userName.slice(0, 2)}
+            {userName.slice(0, 2).toUpperCase()}
           </span>
           <span className="sidebar-user-meta">
             <strong className="small-text truncate">{userName}</strong>
-            <span className="caption-text subtle">Local Workspace</span>
+            <span className="caption-text subtle">{roleLabel}</span>
           </span>
         </button>
       </div>
