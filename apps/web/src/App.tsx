@@ -15,6 +15,7 @@ import { NotFoundPage } from './pages/NotFoundPage.js';
 import { ProfilePage } from './pages/ProfilePage.js';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.js';
 import { ProjectsPage } from './pages/ProjectsPage.js';
+import { RegisterPage } from './pages/RegisterPage.js';
 import { SettingsPage } from './pages/SettingsPage.js';
 
 type ServerState =
@@ -92,6 +93,7 @@ function AppShell({
     return (
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={status === 'setup' ? <Navigate to="/login" replace /> : <RegisterPage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );
@@ -107,6 +109,7 @@ function AppShell({
       >
         <Routes>
           <Route path="/login" element={<Navigate to="/" replace />} />
+          <Route path="/register" element={<Navigate to="/" replace />} />
           <Route path="/" element={<LandingPage />} />
           <Route path="/create" element={<CreatePage />} />
           <Route path="/projects" element={<ProjectsPage />} />

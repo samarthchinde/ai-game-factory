@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   createAdminUser,
   deleteAdminUser,
+  fetchAdminUserActivity,
   fetchAdminUsers,
   resetAdminUserPassword,
   updateAdminUser,
   type AuthUser,
+  type LoginActivityRecord,
 } from '../api.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { Button } from '../components/ui/Button.js';
@@ -26,6 +28,8 @@ export function AdminUsersPage() {
 
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'' | 'admin' | 'user'>('');
+  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>('');
   const [loading, setLoading] = useState(true);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -49,23 +53,46 @@ export function AdminUsersPage() {
   const [deleteTarget, setDeleteTarget] = useState<AuthUser | null>(null);
   const [reassignOnDelete, setReassignOnDelete] = useState(true);
 
-  const loadUsers = useCallback(async (query: string) => {
+  const [detailTarget, setDetailTarget] = useState<AuthUser | null>(null);
+  const [detailActivity, setDetailActivity] = useState<LoginActivityRecord[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetchAdminUsers(query);
+      const res = await fetchAdminUsers({
+        q: search,
+        role: roleFilter,
+        status: statusFilter,
+      });
       setUsers(res.users);
     } catch (err) {
       notify({ tone: 'err', title: err instanceof Error ? err.message : 'Failed to load users.' });
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [notify, roleFilter, search, statusFilter]);
 
   useEffect(() => {
     if (currentUser?.role === 'admin') {
-      void loadUsers(search);
+      void loadUsers();
     }
-  }, [currentUser?.role, loadUsers, search]);
+  }, [currentUser?.role, loadUsers]);
+
+  const openDetails = async (u: AuthUser) => {
+    setDetailTarget(u);
+    setDetailActivity([]);
+    setDetailLoading(true);
+    try {
+      const res = await fetchAdminUserActivity(u.id);
+      setDetailTarget(res.user);
+      setDetailActivity(res.activity);
+    } catch (err) {
+      notify({ tone: 'err', title: err instanceof Error ? err.message : 'Failed to load user activity.' });
+    } finally {
+      setDetailLoading(false);
+    }
+  };
 
   if (currentUser?.role !== 'admin') {
     return (
@@ -96,7 +123,7 @@ export function AdminUsersPage() {
       setNewDisplayName('');
       setNewPassword('');
       setNewRole('user');
-      await loadUsers(search);
+      await loadUsers();
     } catch (err) {
       notify({ tone: 'err', title: err instanceof Error ? err.message : 'Failed to create user.' });
     } finally {
@@ -127,7 +154,7 @@ export function AdminUsersPage() {
       });
       notify({ tone: 'ok', title: `Updated @${editUsername.trim()}` });
       setEditTarget(null);
-      await loadUsers(search);
+      await loadUsers();
     } catch (err) {
       notify({ tone: 'err', title: err instanceof Error ? err.message : 'Failed to update user.' });
     } finally {
@@ -140,7 +167,7 @@ export function AdminUsersPage() {
     try {
       await updateAdminUser(u.id, { isActive: !u.isActive });
       notify({ tone: 'ok', title: `${u.isActive ? 'Deactivated' : 'Activated'} @${u.username}` });
-      await loadUsers(search);
+      await loadUsers();
     } catch (err) {
       notify({ tone: 'err', title: err instanceof Error ? err.message : 'Failed to update account status.' });
     } finally {
@@ -171,7 +198,7 @@ export function AdminUsersPage() {
       await deleteAdminUser(deleteTarget.id, reassignOnDelete);
       notify({ tone: 'ok', title: `Deleted user @${deleteTarget.username}` });
       setDeleteTarget(null);
-      await loadUsers(search);
+      await loadUsers();
     } catch (err) {
       notify({ tone: 'err', title: err instanceof Error ? err.message : 'Failed to delete user.' });
     } finally {
@@ -195,14 +222,36 @@ export function AdminUsersPage() {
 
       <div className="panel">
         <div className="admin-toolbar">
-          <input
-            type="search"
-            className="input admin-search-input"
-            placeholder="Search by username, email, or display name..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search users"
-          />
+          <div className="admin-filters">
+            <input
+              type="search"
+              className="input admin-search-input"
+              placeholder="Search by full name, username, or email..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search users"
+            />
+            <select
+              className="input admin-filter-select"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value as '' | 'admin' | 'user')}
+              aria-label="Filter by role"
+            >
+              <option value="">All Roles</option>
+              <option value="admin">Admin</option>
+              <option value="user">User</option>
+            </select>
+            <select
+              className="input admin-filter-select"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as '' | 'active' | 'inactive')}
+              aria-label="Filter by status"
+            >
+              <option value="">All Status</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
           <span className="caption-text subtle">{users.length} account(s)</span>
         </div>
 
@@ -210,25 +259,27 @@ export function AdminUsersPage() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>User</th>
+                <th>Full Name</th>
+                <th>Username</th>
+                <th>Email</th>
                 <th>Role</th>
                 <th>Status</th>
-                <th>Projects</th>
                 <th>Created</th>
                 <th>Last Login</th>
+                <th>Logins</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="subtle">
+                  <td colSpan={9} className="subtle">
                     Loading users...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="subtle">
+                  <td colSpan={9} className="subtle">
                     No matching users found.
                   </td>
                 </tr>
@@ -238,13 +289,10 @@ export function AdminUsersPage() {
                   return (
                     <tr key={u.id}>
                       <td>
-                        <div className="admin-user-cell">
-                          <strong>{u.displayName}</strong>
-                          <span className="caption-text subtle">
-                            @{u.username} · {u.email}
-                          </span>
-                        </div>
+                        <strong>{u.displayName}</strong>
                       </td>
+                      <td>@{u.username}</td>
+                      <td className="caption-text">{u.email}</td>
                       <td>
                         <span className={`role-badge role-${u.role}`}>{u.role}</span>
                       </td>
@@ -253,11 +301,14 @@ export function AdminUsersPage() {
                           {u.isActive ? 'Active' : 'Inactive'}
                         </span>
                       </td>
-                      <td>{u.projectCount ?? 0}</td>
                       <td className="caption-text">{formatDate(u.createdAt)}</td>
                       <td className="caption-text">{formatDate(u.lastLoginAt)}</td>
+                      <td>{u.loginCount ?? 0}</td>
                       <td>
                         <div className="admin-actions">
+                          <Button size="sm" variant="secondary" onClick={() => void openDetails(u)}>
+                            Details
+                          </Button>
                           <Button size="sm" variant="secondary" onClick={() => openEdit(u)}>
                             Edit
                           </Button>
@@ -490,6 +541,72 @@ export function AdminUsersPage() {
             </Button>
           </div>
         </div>
+      </Modal>
+      <Modal
+        open={Boolean(detailTarget)}
+        title={detailTarget ? `User Details — ${detailTarget.displayName}` : 'User Details'}
+        onClose={() => setDetailTarget(null)}
+      >
+        {detailTarget && (
+          <div className="auth-form">
+            <div className="detail-kv-grid">
+              <div>
+                <span className="caption-text subtle">Username</span>
+                <div>@{detailTarget.username}</div>
+              </div>
+              <div>
+                <span className="caption-text subtle">Email</span>
+                <div>{detailTarget.email}</div>
+              </div>
+              <div>
+                <span className="caption-text subtle">Role & Status</span>
+                <div>
+                  {detailTarget.role} · {detailTarget.isActive ? 'Active' : 'Inactive'}
+                </div>
+              </div>
+              <div>
+                <span className="caption-text subtle">Projects / Total Logins</span>
+                <div>
+                  {detailTarget.projectCount ?? 0} project(s) · {detailTarget.loginCount ?? 0} login(s)
+                </div>
+              </div>
+              <div>
+                <span className="caption-text subtle">Created</span>
+                <div className="caption-text">{formatDate(detailTarget.createdAt)}</div>
+              </div>
+              <div>
+                <span className="caption-text subtle">Last Login</span>
+                <div className="caption-text">{formatDate(detailTarget.lastLoginAt)}</div>
+              </div>
+            </div>
+
+            <div className="activity-section">
+              <strong className="small-text">Recent Login Activity</strong>
+              {detailLoading ? (
+                <p className="caption-text subtle">Loading login history...</p>
+              ) : detailActivity.length === 0 ? (
+                <p className="caption-text subtle">No login activity recorded yet.</p>
+              ) : (
+                <div className="activity-list">
+                  {detailActivity.map((act) => (
+                    <div key={act.id} className="activity-row">
+                      <span
+                        className={`status-badge ${act.eventType === 'login_success' ? 'status-active' : 'status-inactive'}`}
+                      >
+                        {act.eventType === 'login_success' ? 'Success' : 'Failed'}
+                      </span>
+                      <span className="caption-text">
+                        {act.failureReason ? `(${act.failureReason}) ` : ''}
+                        {act.ipAddress ?? 'local'}
+                      </span>
+                      <span className="caption-text subtle">{formatDate(act.createdAt)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

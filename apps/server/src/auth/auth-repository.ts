@@ -29,6 +29,24 @@ export interface PublicUser {
   updatedAt: string;
   lastLoginAt: string | null;
   projectCount?: number;
+  loginCount?: number;
+}
+
+export interface LoginActivityRecord {
+  id: string;
+  userId: string | null;
+  identifier: string;
+  eventType: 'login_success' | 'login_failed';
+  ipAddress: string | null;
+  userAgent: string | null;
+  failureReason: string | null;
+  createdAt: string;
+}
+
+export interface ListUsersFilter {
+  search?: string;
+  role?: UserRole;
+  status?: 'active' | 'inactive';
 }
 
 export interface SessionRecord {
@@ -56,6 +74,7 @@ interface UserRow {
   updated_at: string;
   last_login_at: string | null;
   project_count?: number;
+  login_count?: number;
 }
 
 function mapUserRow(row: UserRow): UserRecord {
@@ -74,7 +93,11 @@ function mapUserRow(row: UserRow): UserRecord {
   };
 }
 
-export function toPublicUser(user: UserRecord, projectCount?: number): PublicUser {
+export function toPublicUser(
+  user: UserRecord,
+  projectCount?: number,
+  loginCount?: number,
+): PublicUser {
   return {
     id: user.id,
     username: user.username,
@@ -87,6 +110,7 @@ export function toPublicUser(user: UserRecord, projectCount?: number): PublicUse
     updatedAt: user.updatedAt,
     lastLoginAt: user.lastLoginAt,
     ...(projectCount !== undefined ? { projectCount } : {}),
+    ...(loginCount !== undefined ? { loginCount } : {}),
   };
 }
 
@@ -135,30 +159,116 @@ export class SqliteAuthRepository {
     return row ? mapUserRow(row) : null;
   }
 
-  listUsers(search?: string): PublicUser[] {
-    const q = search?.trim();
-    const rows = (q
-      ? this.db
-          .prepare(
-            `SELECT u.id, u.username, u.email, u.display_name, u.password_hash, u.role,
-                    u.is_active, u.must_change_password, u.created_at, u.updated_at, u.last_login_at,
-                    (SELECT COUNT(*) FROM projects p WHERE p.owner_id = u.id) AS project_count
-             FROM users u
-             WHERE u.username LIKE ? OR u.email LIKE ? OR u.display_name LIKE ?
-             ORDER BY u.created_at ASC`,
-          )
-          .all(`%${q}%`, `%${q}%`, `%${q}%`)
-      : this.db
-          .prepare(
-            `SELECT u.id, u.username, u.email, u.display_name, u.password_hash, u.role,
-                    u.is_active, u.must_change_password, u.created_at, u.updated_at, u.last_login_at,
-                    (SELECT COUNT(*) FROM projects p WHERE p.owner_id = u.id) AS project_count
-             FROM users u
-             ORDER BY u.created_at ASC`,
-          )
-          .all()) as UserRow[];
+  getPrimaryAdminId(): string | null {
+    const row = this.db
+      .prepare(`SELECT id FROM users WHERE role = 'admin' ORDER BY created_at ASC LIMIT 1`)
+      .get() as { id: string } | undefined;
+    return row?.id ?? null;
+  }
 
-    return rows.map((r) => toPublicUser(mapUserRow(r), r.project_count ?? 0));
+  listUsers(filter: ListUsersFilter = {}): PublicUser[] {
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+
+    const q = filter.search?.trim();
+    if (q) {
+      clauses.push('(u.username LIKE ? OR u.email LIKE ? OR u.display_name LIKE ?)');
+      params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+    }
+    if (filter.role === 'admin' || filter.role === 'user') {
+      clauses.push('u.role = ?');
+      params.push(filter.role);
+    }
+    if (filter.status === 'active') {
+      clauses.push('u.is_active = 1');
+    } else if (filter.status === 'inactive') {
+      clauses.push('u.is_active = 0');
+    }
+
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const rows = this.db
+      .prepare(
+        `SELECT u.id, u.username, u.email, u.display_name, u.password_hash, u.role,
+                u.is_active, u.must_change_password, u.created_at, u.updated_at, u.last_login_at,
+                (SELECT COUNT(*) FROM projects p WHERE p.owner_id = u.id) AS project_count,
+                (SELECT COUNT(*) FROM login_activity la WHERE la.user_id = u.id AND la.event_type = 'login_success') AS login_count
+         FROM users u
+         ${where}
+         ORDER BY u.created_at ASC`,
+      )
+      .all(...params) as UserRow[];
+
+    return rows.map((r) => toPublicUser(mapUserRow(r), r.project_count ?? 0, r.login_count ?? 0));
+  }
+
+  recordLoginActivity(input: {
+    userId?: string | null;
+    identifier: string;
+    eventType: 'login_success' | 'login_failed';
+    ipAddress?: string | null;
+    userAgent?: string | null;
+    failureReason?: string | null;
+  }): LoginActivityRecord {
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO login_activity (
+           id, user_id, identifier, event_type, ip_address, user_agent, failure_reason, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        input.userId ?? null,
+        input.identifier.slice(0, 120),
+        input.eventType,
+        input.ipAddress ?? null,
+        input.userAgent ? input.userAgent.slice(0, 240) : null,
+        input.failureReason ?? null,
+        createdAt,
+      );
+    return {
+      id,
+      userId: input.userId ?? null,
+      identifier: input.identifier.slice(0, 120),
+      eventType: input.eventType,
+      ipAddress: input.ipAddress ?? null,
+      userAgent: input.userAgent ? input.userAgent.slice(0, 240) : null,
+      failureReason: input.failureReason ?? null,
+      createdAt,
+    };
+  }
+
+  listLoginActivityForUser(userId: string, limit = 50): LoginActivityRecord[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, user_id, identifier, event_type, ip_address, user_agent, failure_reason, created_at
+         FROM login_activity
+         WHERE user_id = ?
+         ORDER BY created_at DESC
+         LIMIT ?`,
+      )
+      .all(userId, Math.max(1, Math.min(200, limit))) as Array<{
+      id: string;
+      user_id: string | null;
+      identifier: string;
+      event_type: 'login_success' | 'login_failed';
+      ip_address: string | null;
+      user_agent: string | null;
+      failure_reason: string | null;
+      created_at: string;
+    }>;
+
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      identifier: r.identifier,
+      eventType: r.event_type,
+      ipAddress: r.ip_address,
+      userAgent: r.user_agent,
+      failureReason: r.failure_reason,
+      createdAt: r.created_at,
+    }));
   }
 
   createUser(input: {

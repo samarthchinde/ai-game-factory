@@ -35,6 +35,15 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Password is required').max(128),
 });
 
+const registerSchema = z
+  .object({
+    displayName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(80),
+    username: usernameSchema,
+    email: z.string().trim().email('Valid email address is required').max(120),
+    password: passwordSchema,
+  })
+  .strict();
+
 const updateProfileSchema = z
   .object({
     displayName: z.string().trim().min(1).max(80).optional(),
@@ -118,6 +127,23 @@ export function registerAuthRoutes(
     });
   });
 
+  app.post('/api/auth/register', async (req, reply) => {
+    const parsed = registerSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        parsed.error.issues[0]?.message ?? 'Invalid registration input',
+        parsed.error.issues,
+      );
+    }
+    const user = await auth.registerUser(parsed.data);
+    return reply.status(201).send({
+      user,
+      message: 'Account created successfully. You can now sign in.',
+    });
+  });
+
   app.post('/api/auth/login', async (req, reply) => {
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -181,9 +207,17 @@ export function registerAuthRoutes(
 
   app.get('/api/admin/users', async (req) => {
     requireAdminUser(req);
-    const query = req.query as { q?: string };
-    const users = auth.listUsers(query.q);
+    const query = req.query as { q?: string; role?: string; status?: string };
+    const role = query.role === 'admin' || query.role === 'user' ? query.role : undefined;
+    const status = query.status === 'active' || query.status === 'inactive' ? query.status : undefined;
+    const users = auth.listUsers({ search: query.q, role, status });
     return { users };
+  });
+
+  app.get('/api/admin/users/:id/activity', async (req) => {
+    requireAdminUser(req);
+    const { id } = req.params as { id: string };
+    return auth.getUserDetails(id);
   });
 
   app.post('/api/admin/users', async (req, reply) => {

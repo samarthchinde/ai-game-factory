@@ -22,6 +22,7 @@ const PUBLIC_API_ROUTES = new Set([
   'GET /api/health',
   'GET /api/auth/status',
   'POST /api/auth/setup',
+  'POST /api/auth/register',
   'POST /api/auth/login',
   'POST /api/auth/logout',
   'POST /api/events',

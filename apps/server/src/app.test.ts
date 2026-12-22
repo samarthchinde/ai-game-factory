@@ -94,6 +94,7 @@ describe('apps/server', () => {
         '002_assets.sql',
         '003_asset_metadata.sql',
         '004_auth_and_ownership.sql',
+        '005_login_activity.sql',
       ]);
 
       const second = runMigrations(db);

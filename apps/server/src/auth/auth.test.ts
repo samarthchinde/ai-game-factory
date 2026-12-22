@@ -453,5 +453,133 @@ describe('multi-user authentication, RBAC & project isolation', () => {
 
     await app.close();
   });
+
+  it('14: supports self-registration, rejects role escalation/duplicates, tracks login activity & counts, and protects primary admin', async () => {
+    const { app } = createTestApp();
+    const admin = await setupAdmin(app);
+
+    // Reject self-registration attempting to set role: admin
+    const escalRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: {
+        displayName: 'Mallory',
+        username: 'mallory',
+        email: 'mallory@studio.local',
+        password: 'MalloryPassword123!',
+        role: 'admin',
+      },
+    });
+    expect(escalRes.statusCode).toBe(400);
+
+    // Valid self-registration assigns 'user' role
+    const regRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: {
+        displayName: 'Bob Designer',
+        username: 'bob',
+        email: 'bob@studio.local',
+        password: 'BobPassword123!',
+      },
+    });
+    expect(regRes.statusCode).toBe(201);
+    const bob = (regRes.json() as { user: { id: string; role: string } }).user;
+    expect(bob.role).toBe('user');
+
+    // Duplicate username & email rejected
+    const dupUser = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: {
+        displayName: 'Bob Two',
+        username: 'bob',
+        email: 'bob2@studio.local',
+        password: 'BobPassword123!',
+      },
+    });
+    expect(dupUser.statusCode).toBe(409);
+
+    const dupEmail = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: {
+        displayName: 'Bob Three',
+        username: 'bob3',
+        email: 'bob@studio.local',
+        password: 'BobPassword123!',
+      },
+    });
+    expect(dupEmail.statusCode).toBe(409);
+
+    // Failed login + 2 successful logins for Bob
+    const badBob = await loginAs(app, 'bob', 'WrongBob123!');
+    expect(badBob.res.statusCode).toBe(401);
+
+    const okBob1 = await loginAs(app, 'bob', 'BobPassword123!');
+    expect(okBob1.res.statusCode).toBe(200);
+    const okBob2 = await loginAs(app, 'bob@studio.local', 'BobPassword123!');
+    expect(okBob2.res.statusCode).toBe(200);
+
+    // Admin sees Bob in filtered user list with loginCount === 2 and lastLoginAt populated
+    const filteredUsers = await app.inject({
+      method: 'GET',
+      url: '/api/admin/users?role=user&status=active',
+      headers: admin.headers,
+    });
+    expect(filteredUsers.statusCode).toBe(200);
+    const listed = (filteredUsers.json() as { users: Array<{ id: string; loginCount: number; lastLoginAt: string | null }> }).users;
+    const listedBob = listed.find((u) => u.id === bob.id);
+    expect(listedBob).toBeDefined();
+    expect(listedBob!.loginCount).toBe(2);
+    expect(listedBob!.lastLoginAt).toBeTruthy();
+
+    // Admin views Bob's login activity (2 success + 1 failed)
+    const actRes = await app.inject({
+      method: 'GET',
+      url: `/api/admin/users/${bob.id}/activity`,
+      headers: admin.headers,
+    });
+    expect(actRes.statusCode).toBe(200);
+    const actBody = actRes.json() as {
+      activity: Array<{ eventType: string; failureReason: string | null }>;
+    };
+    expect(actBody.activity.filter((a) => a.eventType === 'login_success')).toHaveLength(2);
+    expect(actBody.activity.filter((a) => a.eventType === 'login_failed')).toHaveLength(1);
+    expect(actBody.activity.find((a) => a.eventType === 'login_failed')?.failureReason).toBe('invalid_password');
+
+    // Regular user cannot view activity endpoint
+    const bobActRes = await app.inject({
+      method: 'GET',
+      url: `/api/admin/users/${bob.id}/activity`,
+      headers: okBob2.headers,
+    });
+    expect(bobActRes.statusCode).toBe(403);
+
+    // Even when a second admin exists, primary admin cannot be deleted
+    const secondAdminRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/users',
+      headers: admin.headers,
+      payload: {
+        username: 'admin2',
+        email: 'admin2@studio.local',
+        displayName: 'Second Admin',
+        password: 'Admin2Password123!',
+        role: 'admin',
+      },
+    });
+    expect(secondAdminRes.statusCode).toBe(201);
+    const admin2Login = await loginAs(app, 'admin2', 'Admin2Password123!');
+    const deletePrimary = await app.inject({
+      method: 'DELETE',
+      url: `/api/admin/users/${admin.user.id}`,
+      headers: admin2Login.headers,
+    });
+    expect(deletePrimary.statusCode).toBe(400);
+    expect((deletePrimary.json() as { error: { code: string } }).error.code).toBe('PRIMARY_ADMIN_PROTECTED');
+
+    await app.close();
+  });
 });
 

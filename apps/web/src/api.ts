@@ -241,6 +241,18 @@ export interface AuthUser {
   updatedAt: string;
   lastLoginAt: string | null;
   projectCount?: number;
+  loginCount?: number;
+}
+
+export interface LoginActivityRecord {
+  id: string;
+  userId: string | null;
+  identifier: string;
+  eventType: 'login_success' | 'login_failed';
+  ipAddress: string | null;
+  userAgent: string | null;
+  failureReason: string | null;
+  createdAt: string;
 }
 
 export interface AuthStatusResponse {
@@ -303,6 +315,18 @@ export async function setupInitialAdmin(input: {
   return res;
 }
 
+export async function registerAccount(input: {
+  displayName: string;
+  username: string;
+  email: string;
+  password: string;
+}): Promise<{ user: AuthUser; message: string }> {
+  return apiRequest<{ user: AuthUser; message: string }>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export async function loginUser(
   identifier: string,
   password: string,
@@ -343,9 +367,25 @@ export async function changeOwnPassword(
   });
 }
 
-export async function fetchAdminUsers(q?: string): Promise<{ users: AuthUser[] }> {
-  const qs = q && q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
-  return apiRequest<{ users: AuthUser[] }>(`/api/admin/users${qs}`);
+export async function fetchAdminUsers(params?: {
+  q?: string;
+  role?: 'admin' | 'user' | '';
+  status?: 'active' | 'inactive' | '';
+}): Promise<{ users: AuthUser[] }> {
+  const sp = new URLSearchParams();
+  if (params?.q?.trim()) sp.set('q', params.q.trim());
+  if (params?.role) sp.set('role', params.role);
+  if (params?.status) sp.set('status', params.status);
+  const qs = sp.toString();
+  return apiRequest<{ users: AuthUser[] }>(`/api/admin/users${qs ? `?${qs}` : ''}`);
+}
+
+export async function fetchAdminUserActivity(
+  id: string,
+): Promise<{ user: AuthUser; activity: LoginActivityRecord[] }> {
+  return apiRequest<{ user: AuthUser; activity: LoginActivityRecord[] }>(
+    `/api/admin/users/${encodeURIComponent(id)}/activity`,
+  );
 }
 
 export async function createAdminUser(input: {

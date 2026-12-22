@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 import { Button } from '../components/ui/Button.js';
@@ -6,10 +7,15 @@ import { BrandMarkIcon } from '../components/ui/icons.js';
 
 export function LoginPage() {
   const { status, hasExistingProjects, login, setupAdmin } = useAuth();
+  const location = useLocation();
+  const navState = (location.state ?? {}) as {
+    registeredIdentifier?: string;
+    registeredMessage?: string;
+  };
   const isSetup = status === 'setup';
   useDocumentTitle(isSetup ? 'Initial Admin Setup' : 'Sign In');
 
-  const [identifier, setIdentifier] = useState('');
+  const [identifier, setIdentifier] = useState(navState.registeredIdentifier ?? '');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -102,6 +108,12 @@ export function LoginPage() {
             {error && (
               <div className="auth-error" role="alert">
                 {error}
+              </div>
+            )}
+
+            {navState.registeredMessage && !error && (
+              <div className="auth-success" role="status">
+                {navState.registeredMessage}
               </div>
             )}
 
@@ -204,6 +216,12 @@ export function LoginPage() {
               </div>
             )}
 
+            {navState.registeredMessage && !error && (
+              <div className="auth-success" role="status">
+                {navState.registeredMessage}
+              </div>
+            )}
+
             <form className="auth-form" onSubmit={handleLogin} noValidate>
               <label className="field-label">
                 <span>Username or Email</span>
@@ -248,6 +266,13 @@ export function LoginPage() {
                 {submitting ? 'Signing in...' : 'Sign In'}
               </Button>
             </form>
+
+            <div className="auth-footer">
+              <span className="subtle small-text">New to AI Game Factory?</span>{' '}
+              <Link to="/register" className="auth-link">
+                Create New Account (Sign Up)
+              </Link>
+            </div>
           </>
         )}
       </div>

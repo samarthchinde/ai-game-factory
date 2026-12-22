@@ -4,6 +4,8 @@ import path from 'node:path';
 import type { AppConfig } from '../config.js';
 import { AppError } from '../errors.js';
 import {
+  type ListUsersFilter,
+  type LoginActivityRecord,
   type PublicUser,
   type SessionRecord,
   SqliteAuthRepository,
@@ -125,6 +127,37 @@ export class AuthService {
     };
   }
 
+  async registerUser(input: {
+    displayName: string;
+    username: string;
+    email: string;
+    password: string;
+  }): Promise<PublicUser> {
+    const existingByUsername = this.repo.findByIdentifier(input.username);
+    if (existingByUsername) {
+      throw new AppError(409, 'DUPLICATE_USERNAME', 'That username is already taken.');
+    }
+    const existingByEmail = this.repo.findByIdentifier(input.email);
+    if (existingByEmail) {
+      throw new AppError(409, 'DUPLICATE_EMAIL', 'That email address is already registered.');
+    }
+    const passwordHash = await hashPassword(input.password);
+    try {
+      const created = this.repo.createUser({
+        username: input.username,
+        email: input.email,
+        displayName: input.displayName,
+        passwordHash,
+        role: 'user',
+        isActive: true,
+        mustChangePassword: false,
+      });
+      return toPublicUser(created, 0, 0);
+    } catch {
+      throw new AppError(409, 'DUPLICATE_USER', 'Username or email is already registered.');
+    }
+  }
+
   private assertNotLocked(key: string): void {
     const attempt = this.repo.getLoginAttempt(key);
     if (!attempt || !attempt.lockedUntil) return;
@@ -168,13 +201,34 @@ export class AuthService {
     const acctKey = `acct:${normalizedId}`;
     const ipKey = `ip:${input.ipAddress || 'unknown'}`;
 
-    this.assertNotLocked(acctKey);
-    this.assertNotLocked(ipKey);
-
     const user = this.repo.findByIdentifier(input.identifier);
+
+    try {
+      this.assertNotLocked(acctKey);
+      this.assertNotLocked(ipKey);
+    } catch (err) {
+      this.repo.recordLoginActivity({
+        userId: user?.id ?? null,
+        identifier: input.identifier.trim(),
+        eventType: 'login_failed',
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        failureReason: 'rate_limited',
+      });
+      throw err;
+    }
+
     if (!user) {
       this.recordFailedAttempt(acctKey);
       this.recordFailedAttempt(ipKey);
+      this.repo.recordLoginActivity({
+        userId: null,
+        identifier: input.identifier.trim(),
+        eventType: 'login_failed',
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        failureReason: 'unknown_user',
+      });
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid username/email or password.');
     }
 
@@ -182,10 +236,26 @@ export class AuthService {
     if (!ok) {
       this.recordFailedAttempt(acctKey);
       this.recordFailedAttempt(ipKey);
+      this.repo.recordLoginActivity({
+        userId: user.id,
+        identifier: input.identifier.trim(),
+        eventType: 'login_failed',
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        failureReason: 'invalid_password',
+      });
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid username/email or password.');
     }
 
     if (!user.isActive) {
+      this.repo.recordLoginActivity({
+        userId: user.id,
+        identifier: input.identifier.trim(),
+        eventType: 'login_failed',
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        failureReason: 'account_disabled',
+      });
       throw new AppError(403, 'ACCOUNT_DISABLED', 'Your account has been deactivated. Contact an administrator.');
     }
 
@@ -193,6 +263,13 @@ export class AuthService {
     this.repo.clearLoginAttempt(ipKey);
 
     const lastLoginAt = this.repo.recordLastLogin(user.id);
+    this.repo.recordLoginActivity({
+      userId: user.id,
+      identifier: user.username,
+      eventType: 'login_success',
+      ipAddress: input.ipAddress,
+      userAgent: input.userAgent,
+    });
     const { token, session } = this.createSessionForUser(user.id, input.ipAddress, input.userAgent);
     return {
       user: toPublicUser({ ...user, lastLoginAt }),
@@ -284,8 +361,18 @@ export class AuthService {
     this.repo.deleteSessionsForUser(userId, currentSessionId);
   }
 
-  listUsers(search?: string): PublicUser[] {
-    return this.repo.listUsers(search);
+  listUsers(filter: ListUsersFilter = {}): PublicUser[] {
+    return this.repo.listUsers(filter);
+  }
+
+  getUserDetails(targetId: string): { user: PublicUser; activity: LoginActivityRecord[] } {
+    const users = this.repo.listUsers();
+    const found = users.find((u) => u.id === targetId);
+    if (!found) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
+    const activity = this.repo.listLoginActivityForUser(targetId, 50);
+    return { user: found, activity };
   }
 
   async adminCreateUser(input: {
@@ -388,6 +475,9 @@ export class AuthService {
     const target = this.repo.findById(targetId);
     if (!target) {
       throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
+    if (target.id === this.repo.getPrimaryAdminId()) {
+      throw new AppError(400, 'PRIMARY_ADMIN_PROTECTED', 'The primary administrator account cannot be deleted.');
     }
     if (target.role === 'admin' && target.isActive && this.repo.countActiveAdmins() <= 1) {
       throw new AppError(400, 'LAST_ADMIN_PROTECTED', 'Cannot delete the last active administrator.');
