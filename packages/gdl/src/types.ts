@@ -16,26 +16,62 @@ export type ArtStyle = 'cartoon' | 'pixel' | 'minimalist' | 'fantasy' | 'futuris
 export type BackgroundStyle = 'gradient' | 'starfield' | 'grid' | 'waves' | 'particles';
 export type MusicGenre = 'upbeat' | 'ambient' | 'arcade' | 'puzzle' | 'none';
 
+export type AssetType =
+  | 'sprite'
+  | 'background'
+  | 'audio'
+  | 'ui'
+  | 'spritesheet'
+  | 'tilemap'
+  | 'material'
+  | 'hdri'
+  | 'model3d';
+
+export type AssetFormat =
+  | 'svg'
+  | 'png'
+  | 'webp'
+  | 'webaudio'
+  | 'glb'
+  | 'gltf'
+  | 'json'
+  | 'tmj'
+  | 'hdr'
+  | 'exr';
+
+export interface SpriteAnimationDef {
+  start: number;
+  end: number;
+  frameRate: number;
+  repeat?: number;
+}
+
+export interface SpriteSheetSpec {
+  frameWidth: number;
+  frameHeight: number;
+  frameCount: number;
+  animations?: Record<string, SpriteAnimationDef>;
+}
+
 export interface AssetManifestEntry {
   id: string;
   name: string;
-  type: 'sprite' | 'background' | 'audio' | 'ui' | 'spritesheet';
+  type: AssetType;
   path?: string;
+  storageKey?: string;
+  sha256?: string;
   dataUri?: string;
-  format?: 'svg' | 'png' | 'webp' | 'webaudio' | 'glb';
+  format?: AssetFormat;
   width?: number;
   height?: number;
   status?: 'ready' | 'fallback' | 'failed';
-  spriteSheet?: {
-    frameWidth: number;
-    frameHeight: number;
-    frameCount: number;
-  };
+  spriteSheet?: SpriteSheetSpec;
   provider: string;
   modelId: string;
   modelVersion?: string;
   source: string;
   licence: string;
+  attribution?: string;
   commercialSafe: 'yes' | 'restricted' | 'unknown';
   prompt?: string;
 }
@@ -69,6 +105,32 @@ export interface ScoringSection {
   streakBonus: number;
 }
 
+export interface AnimationDesignSpec {
+  idleStyle: 'gentle_float' | 'breathe' | 'hover_bob' | 'alert_pulse';
+  moveStyle: 'glide' | 'bouncy_run' | 'snappy_dash' | 'march';
+  jumpSquash: number;
+  collectFeedback: 'sparkle_burst' | 'gentle_ripple' | 'neon_flash';
+  enemyMotion: 'smooth_glide' | 'erratic_dart' | 'heavy_patrol';
+  transitionStyle: 'fade' | 'flash' | 'slide';
+}
+
+export interface AudioDesignSpec {
+  mood: 'calm' | 'mysterious' | 'energetic' | 'heroic' | 'tense' | 'playful';
+  intensity: 'low' | 'medium' | 'high';
+  tempoBpm: number;
+  ambientSoundscape: 'underwater' | 'forest' | 'cyber_city' | 'dungeon' | 'space' | 'arcade' | 'none';
+  sfxStyle: 'soft_sine' | 'warm_triangle' | 'crisp_chiptune' | 'synth_pulse';
+  pitchShift: number;
+  eventCues?: {
+    jump?: string;
+    collect?: string;
+    hurt?: string;
+    checkpoint?: string;
+    victory?: string;
+    gameOver?: string;
+  };
+}
+
 export interface ThemeSection {
   palette: {
     primary: string;
@@ -85,6 +147,7 @@ export interface ThemeSection {
   animations?: {
     enabled: boolean;
     intensity: 'subtle' | 'normal' | 'juicy';
+    design?: AnimationDesignSpec;
   };
 }
 
@@ -96,6 +159,7 @@ export interface AudioSection {
     genre: MusicGenre;
     volume: number;
   };
+  design?: AudioDesignSpec;
 }
 
 export interface SocialSection {
@@ -219,6 +283,32 @@ export interface DrawContent {
   prompts: DrawPrompt[];
 }
 
+export type PlatformerCollectibleType =
+  | 'coin'
+  | 'crystal'
+  | 'gem'
+  | 'key'
+  | 'orb'
+  | 'treasure';
+
+export type PlatformerEnemyArchetype = 'ground_patrol' | 'flying' | 'chase';
+
+export type PlatformerObjectiveType =
+  | 'collect_items'
+  | 'collect_key_items'
+  | 'activate_checkpoint'
+  | 'reach_exit'
+  | 'defeat_enemies';
+
+export interface PlatformerObjective {
+  id: string;
+  name: string;
+  description: string;
+  type: PlatformerObjectiveType;
+  itemType?: PlatformerCollectibleType | 'enemy' | 'checkpoint' | 'exit';
+  requiredCount: number;
+}
+
 export interface PlatformerParams {
   playerColor: string;
   enemyColor: string;
@@ -232,6 +322,14 @@ export interface PlatformerParams {
   enemiesPerLevel: number;
   spikesPerLevel?: number;
   movingPlatforms?: boolean;
+  difficulty?: 'easy' | 'medium' | 'hard';
+  seed?: number;
+  checkpoints?: boolean;
+  combatEnabled?: boolean;
+  enemyBehavior?: 'patrol' | 'chase' | 'mixed';
+  collectibleType?: PlatformerCollectibleType;
+  enemyArchetypes?: PlatformerEnemyArchetype[];
+  objectives?: PlatformerObjective[];
 }
 
 export interface TowerDefenseParams {
@@ -274,6 +372,21 @@ export type MechanicSection =
   | { type: 'tower-defense'; params: TowerDefenseParams }
   | { type: 'prototype3d'; params: Prototype3DParams };
 
+export interface UiHudConfig {
+  showScore?: boolean;
+  showLives?: boolean;
+  showLevel?: boolean;
+  showTimer?: boolean;
+  showCollectibles?: boolean;
+  objectiveText?: string;
+}
+
+export interface UiConfig {
+  subtitle?: string;
+  controlsHint?: string;
+  hud?: UiHudConfig;
+}
+
 export interface GdlBaseSpec {
   gdlVersion: '1.0';
   gameType?: GameType;
@@ -282,6 +395,7 @@ export interface GdlBaseSpec {
   input: InputMode[];
   theme: ThemeSection;
   audio: AudioSection;
+  ui?: UiConfig;
   strings: Record<string, Record<string, string>>;
   social: SocialSection;
   monetisation: MonetisationSection;

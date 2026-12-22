@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { resolveDataDir } from '@ai-game-factory/agents';
 import { z } from 'zod';
 
 const optionalNonEmptyUrl = z
@@ -32,7 +33,7 @@ const envSchema = z
     LLM_REVIEW_KEY: optionalTrimmed,
     LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(120_000),
     LLM_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(1),
-    QA_BROWSER: z.enum(['on', 'off']).default('off'),
+    QA_BROWSER: z.enum(['on', 'off']).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.PORT === data.GAMES_PORT) {
@@ -95,7 +96,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     port: v.PORT,
     gamesPort: v.GAMES_PORT,
     host: v.HOST,
-    dataDir: path.resolve(v.DATA_DIR),
+    dataDir: resolveDataDir(v.DATA_DIR),
     publicBaseUrl: v.PUBLIC_BASE_URL,
     webOrigin: v.WEB_ORIGIN,
     staticWebDir: v.STATIC_WEB_DIR ? path.resolve(v.STATIC_WEB_DIR) : undefined,
@@ -114,7 +115,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       timeoutMs: v.LLM_TIMEOUT_MS,
       concurrency: v.LLM_CONCURRENCY,
     },
-    qaBrowser: v.QA_BROWSER,
+    qaBrowser: v.QA_BROWSER ?? (v.NODE_ENV === 'test' ? 'off' : 'on'),
   };
 }
 

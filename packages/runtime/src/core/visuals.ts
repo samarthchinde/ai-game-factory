@@ -47,7 +47,7 @@ export function renderStyledBackground(scene: Phaser.Scene, spec: GdlSpec): void
   const style = spec.theme.backgroundStyle ?? 'gradient';
 
   if (scene.textures.exists('gf_asset_backdrop')) {
-    scene.add.image(width / 2, height / 2, 'gf_asset_backdrop').setDisplaySize(width, height).setAlpha(0.36).setDepth(-11);
+    scene.add.image(width / 2, height / 2, 'gf_asset_backdrop').setDisplaySize(width, height).setAlpha(0.68).setDepth(-11);
   }
 
   // Soft layered gradient bands + radial spotlight
@@ -291,4 +291,22 @@ export function spawnScorePopup(
     ease: 'Cubic.easeOut',
     onComplete: () => popup.destroy(),
   });
+}
+
+export function playLandingDust(scene: Phaser.Scene, x: number, y: number, color = '#e2e8f0'): void {
+  const tint = hexToInt(color, 0xe2e8f0);
+  for (let i = 0; i < 4; i++) {
+    const dir = i < 2 ? -1 : 1;
+    const dot = scene.add.circle(x + dir * (4 + i * 3), y + 14, 3.5, tint, 0.7).setDepth(12);
+    scene.tweens.add({
+      targets: dot,
+      x: dot.x + dir * (12 + i * 4),
+      y: dot.y - 6,
+      alpha: 0,
+      scale: 0.4,
+      duration: 220,
+      ease: 'Quad.easeOut',
+      onComplete: () => dot.destroy(),
+    });
+  }
 }

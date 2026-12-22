@@ -2,6 +2,7 @@ export type LLMTask =
   | 'plan'
   | 'content'
   | 'theme'
+  | 'audio_animation'
   | 'translate'
   | 'revise'
   | 'distribution'

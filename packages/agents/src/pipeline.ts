@@ -6,6 +6,7 @@ import {
   mergePartialSpec,
   normalizeSpec,
   validateSpec,
+  type ArtStyle,
   type GdlSpec,
   type MechanicType,
   type Prototype3DSpec,
@@ -18,6 +19,7 @@ import {
 } from '@ai-game-factory/llm';
 import { checkTextSafety, runGates } from '@ai-game-factory/qa';
 import { runArtAndUIPolishAgent, type ArtUIOutput } from './specialists/art-ui-agent.js';
+import { resolveDataDir } from './assets/paths.js';
 import { runAudioAndAnimationAgent, type AudioAnimationOutput } from './specialists/audio-animation-agent.js';
 import { runGameplayPolishAgent } from './specialists/gameplay-polish-agent.js';
 import { extractFallbackTitle } from './title.js';
@@ -138,12 +140,34 @@ function assembleSpecObject(input: {
       emoji: themePart.emoji,
       artStyle: themePart.artStyle,
       backgroundStyle: themePart.backgroundStyle,
-      animations: themePart.animations,
+      animations: {
+        ...themePart.animations,
+        ...(audioPart.animationIntensity ? { intensity: audioPart.animationIntensity } : {}),
+        ...(audioPart.animationDesign ? { design: audioPart.animationDesign } : {}),
+      },
     },
     audio: {
       preset: audioPart.preset,
       sfxVolume: audioPart.sfxVolume,
       music: audioPart.music,
+      ...(audioPart.design ? { design: audioPart.design } : {}),
+    },
+    ui: {
+      subtitle: `${plan.mechanic.toUpperCase()} · ${plan.artStyle.toUpperCase()}`,
+      controlsHint: (
+        plan.controls ||
+        (plan.mechanic === 'platformer'
+          ? `Arrow Keys / A,D to Move · Space to Jump${contentPart.params.combatEnabled ? ' · F / ATK to Attack' : ''}`
+          : 'Arrow Keys / Touch to Play')
+      ).slice(0, 220),
+      hud: {
+        showScore: true,
+        showLives: plan.mechanic === 'platformer' || plan.mechanic === 'dodge' || plan.mechanic === 'race' || plan.mechanic === 'tower-defense',
+        showLevel: plan.mechanic === 'platformer' || plan.mechanic === 'race' || plan.mechanic === 'quiz' || plan.mechanic === 'guess' || plan.mechanic === 'stack',
+        showTimer: plan.mechanic === 'quiz' || plan.mechanic === 'match' || plan.mechanic === 'draw',
+        showCollectibles: plan.mechanic === 'platformer',
+        objectiveText: (plan.coreLoop || 'Complete the objective and set a high score!').slice(0, 180),
+      },
     },
     strings: {},
     social: {
@@ -250,11 +274,13 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   checkCancelled(cb);
   cb.onStepStart('director', 1);
   const requestedGameType = input.options?.gameType ?? 'auto';
-  const forcedArtStyle = input.options?.artStyle ?? 'casual';
+  const requestedArtStyle = input.options?.artStyle;
+  const hasExplicitArtStyle = Boolean(requestedArtStyle && requestedArtStyle !== 'auto');
   const forcedDifficulty = input.options?.difficulty ?? 'medium';
   const planPrompt = buildPlanPrompt(prompt, {
     mechanic: requestedGameType === '3d-prototype' ? 'prototype3d' : input.options?.mechanic,
     gameType: requestedGameType,
+    artStyle: requestedArtStyle,
     locales: input.options?.locales,
     audience: input.options?.audience,
   });
@@ -314,6 +340,25 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
         input.options?.title?.trim() ||
         (rawTitle.length >= 2 && rawTitle.length <= 65 ? rawTitle : extractFallbackTitle(prompt));
 
+      const validArtStyles: ArtStyle[] = ['cartoon', 'pixel', 'minimalist', 'fantasy', 'futuristic', 'casual'];
+      const rawThemeText = `${typeof obj.themeDirection === 'string' ? obj.themeDirection : ''} ${prompt}`.toLowerCase();
+      const inferredFromTheme: ArtStyle = /\b(neon|cyber|cyberpunk|sci-fi|futuristic|space|drone|robot)\b/.test(rawThemeText)
+        ? 'futuristic'
+        : /\b(pixel|retro|8-bit|zombie|apocalyp|post-apocalyp|graveyard)\b/.test(rawThemeText)
+          ? 'pixel'
+          : /\b(fantasy|temple|crystal|magic|dungeon|medieval|jungle|adventure)\b/.test(rawThemeText)
+            ? 'fantasy'
+            : /\b(minimal|minimalist|clean|zen)\b/.test(rawThemeText)
+              ? 'minimalist'
+              : 'cartoon';
+      const llmArtStyle =
+        typeof obj.artStyle === 'string' && validArtStyles.includes(obj.artStyle as ArtStyle)
+          ? (obj.artStyle as ArtStyle)
+          : inferredFromTheme;
+      const resolvedArtStyle: ArtStyle = hasExplicitArtStyle
+        ? (requestedArtStyle as ArtStyle)
+        : llmArtStyle;
+
       return {
         ok: true,
         data: {
@@ -323,7 +368,7 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
           audience: typeof obj.audience === 'string' ? obj.audience : 'all ages',
           locales: forcedLocales,
           difficulty: forcedDifficulty,
-          artStyle: forcedArtStyle,
+          artStyle: resolvedArtStyle,
           themeDirection: typeof obj.themeDirection === 'string' ? obj.themeDirection : 'vibrant arcade',
           itemCount: typeof obj.itemCount === 'number' ? Math.max(5, Math.min(15, Math.round(obj.itemCount))) : 5,
           tone: typeof obj.tone === 'string' ? obj.tone : 'playful',
@@ -342,6 +387,7 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
     title: plan.title,
     mechanic: plan.mechanic,
     gameType: plan.gameType,
+    artStyle: plan.artStyle,
     locales: plan.locales,
     coreLoop: plan.coreLoop,
     controls: plan.controls,
@@ -374,6 +420,9 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   // 4. theme (Agent 1: 2D Art & UI Polish Agent + Agent 2: Audio & Animation Agent)
   checkCancelled(cb);
   cb.onStepStart('theme', 1);
+  const dataDir = input.buildsDir
+    ? path.dirname(input.buildsDir)
+    : resolveDataDir(process.env.DATA_DIR);
   const [artOut, audioOut] = await Promise.all([
     runArtAndUIPolishAgent({
       jobId: input.jobId,
@@ -381,15 +430,23 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
       mechanic: plan.mechanic,
       artStyle: plan.artStyle,
       themeDirection: plan.themeDirection,
+      prompt,
       tone: plan.tone,
       animationEnabled: input.options?.animationEnabled ?? true,
       visualPolishEnabled: input.options?.visualPolishEnabled ?? true,
       router,
+      dataDir,
     }),
     runAudioAndAnimationAgent({
       mechanic: plan.mechanic,
       tone: plan.tone,
       audioEnabled: input.options?.audioEnabled ?? true,
+      title: plan.title,
+      prompt,
+      artStyle: plan.artStyle,
+      animationEnabled: input.options?.animationEnabled ?? true,
+      router,
+      jobId: input.jobId,
     }),
   ]);
   let themePart = artOut;
@@ -462,6 +519,11 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
         : 'Art & UI + Audio & Animation Agents',
     emoji: themePart.emoji.icon,
     artStyle: themePart.artStyle,
+    audioMood: audioPart.design?.mood,
+    audioPreset: audioPart.preset,
+    musicGenre: audioPart.music.genre,
+    animIdleStyle: audioPart.animationDesign?.idleStyle,
+    audioFallbackUsed: audioPart.usedFallback,
     assetCount: totalAssets,
     ...(plan.mechanic === 'prototype3d' ? { glbCount, fallbackCount, themeBiome } : {}),
   });
@@ -566,9 +628,11 @@ export async function runGenerationPipeline(input: GenerationPipelineInput): Pro
   checkCancelled(cb);
   cb.onStepStart('compile', 1);
   const buildDir = path.join(input.buildsDir, input.projectId, String(saved.number));
+  const assetsDir = path.resolve(dataDir, 'assets');
   const compiled = await compile(assembledSpec, {
     outDir: buildDir,
     versionId: saved.id,
+    assetsDir,
     analyticsUrl: `${input.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
   });
   const build = cb.saveBuild({
@@ -704,6 +768,7 @@ export async function runRevisePipeline(input: {
   const compiled = await compile(nextSpec, {
     outDir: buildDir,
     versionId: saved.id,
+    assetsDir: path.resolve(process.env.DATA_DIR ?? path.dirname(input.buildsDir), 'assets'),
     analyticsUrl: `${input.publicBaseUrl.replace(/\/+$/, '')}/api/events`,
   });
   const build = cb.saveBuild({

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { getUiString, resolveLocalizedText } from '../core/i18n.js';
+import { computeResponsiveLayout } from '../core/ui-config.js';
 import {
   addIdleFloatTween,
   burstParticles,
@@ -19,42 +20,47 @@ export class ResultsScene extends Phaser.Scene {
   create(): void {
     const session = this.registry.get('session') as RuntimeSession;
     const { spec } = session;
-    const { width } = this.scale;
+    const { width, height } = this.scale;
+    const layout = computeResponsiveLayout(width, height);
     const palette = spec.theme.palette;
     const font = spec.theme.fontFamily;
     const primaryInt = hexToInt(palette.primary, 0xf97316);
     const accentInt = hexToInt(palette.accent, 0xfacc15);
+    const isVictory = session.lastCompleted !== false;
 
     this.cameras.main.setBackgroundColor(palette.background);
     this.cameras.main.fadeIn(140, 2, 6, 23);
     renderStyledBackground(this, spec);
     session.audio.stopMusic();
 
-    const cardW = Math.min(340, width - 28);
-    drawStyledPanel(this, width / 2, 198, cardW, 224, {
+    drawStyledPanel(this, width / 2, layout.cardY, layout.cardWidth, layout.cardHeight, {
       fill: 0x0f172a,
-      border: accentInt,
-      alpha: 0.88,
+      border: isVictory ? accentInt : 0xef4444,
+      alpha: 0.9,
       radius: 22,
       depth: 0,
     });
 
+    const cardTop = layout.cardY - layout.cardHeight / 2;
     const resIcon = this.add
-      .text(width / 2, 120, spec.theme.emoji.icon, { fontSize: '52px' })
+      .text(width / 2, cardTop + 44, isVictory ? spec.theme.emoji.icon : '💥', { fontSize: '46px' })
       .setOrigin(0.5)
       .setDepth(2);
     addIdleFloatTween(this, resIcon, spec.theme.animations?.enabled !== false);
 
-    if (spec.theme.animations?.enabled !== false && session.lastScore > 0) {
-      burstParticles(this, width / 2, 120, palette.accent, 14);
+    if (spec.theme.animations?.enabled !== false && isVictory && session.lastScore > 0) {
+      burstParticles(this, width / 2, cardTop + 44, palette.accent, 14);
     }
 
+    const heading = isVictory
+      ? getUiString('resultsTitle', session.locale, spec.strings)
+      : getUiString('gameOver', session.locale, spec.strings);
     this.add
-      .text(width / 2, 182, getUiString('resultsTitle', session.locale, spec.strings), {
+      .text(width / 2, cardTop + 98, heading, {
         fontFamily: font,
-        fontSize: '22px',
+        fontSize: layout.compact ? '20px' : '22px',
         fontStyle: 'bold',
-        color: palette.text,
+        color: isVictory ? '#f8fafc' : '#fca5a5',
       })
       .setOrigin(0.5)
       .setDepth(2);
@@ -63,9 +69,9 @@ export class ResultsScene extends Phaser.Scene {
     const bestLabel = getUiString('bestScore', session.locale, spec.strings);
 
     this.add
-      .text(width / 2, 236, `${scoreLabel}: ${session.lastScore}`, {
+      .text(width / 2, cardTop + 144, `${scoreLabel}: ${session.lastScore}`, {
         fontFamily: font,
-        fontSize: '28px',
+        fontSize: '26px',
         fontStyle: 'bold',
         color: palette.accent,
       })
@@ -73,10 +79,10 @@ export class ResultsScene extends Phaser.Scene {
       .setDepth(2);
 
     this.add
-      .text(width / 2, 276, `★ ${bestLabel}: ${session.bestScore}`, {
+      .text(width / 2, cardTop + 182, `★ ${bestLabel}: ${session.bestScore}`, {
         fontFamily: font,
-        fontSize: '15px',
-        color: palette.text,
+        fontSize: '14px',
+        color: '#cbd5e1',
       })
       .setOrigin(0.5)
       .setDepth(2);
@@ -91,22 +97,24 @@ export class ResultsScene extends Phaser.Scene {
       }
     };
 
-    // Replay button (>= 48px)
-    drawBeveledButton(this, width / 2, 360, 232, 52, getUiString('playAgain', session.locale, spec.strings), {
+    const btnY1 = layout.firstButtonY;
+    const btnY2 = btnY1 + layout.buttonHeight + layout.buttonGap;
+    const btnY3 = btnY2 + layout.buttonHeight + layout.buttonGap;
+
+    drawBeveledButton(this, width / 2, btnY1, layout.buttonWidth, layout.buttonHeight + 4, getUiString('playAgain', session.locale, spec.strings), {
       fill: primaryInt,
       border: accentInt,
       fontFamily: font,
-      fontSize: '17px',
+      fontSize: '16px',
       onClick: () => doReplay(false),
     });
 
-    // Share button (>= 48px)
-    const shareBtn = drawBeveledButton(this, width / 2, 428, 232, 48, getUiString('share', session.locale, spec.strings), {
+    const shareBtn = drawBeveledButton(this, width / 2, btnY2, layout.buttonWidth, layout.buttonHeight, getUiString('share', session.locale, spec.strings), {
       fill: 0x1e293b,
       border: 0x64748b,
-      textColor: palette.text,
+      textColor: '#f8fafc',
       fontFamily: font,
-      fontSize: '15px',
+      fontSize: '14px',
       onClick: async () => {
         const shareText = resolveLocalizedText(spec.social.shareText, session.locale);
         const ok = await session.platform.share(`${shareText} (${session.lastScore})`);
@@ -116,13 +124,12 @@ export class ResultsScene extends Phaser.Scene {
       },
     });
 
-    // Back to Menu button (>= 48px)
-    drawBeveledButton(this, width / 2, 492, 232, 48, getUiString('menu', session.locale, spec.strings), {
+    drawBeveledButton(this, width / 2, btnY3, layout.buttonWidth, layout.buttonHeight, getUiString('menu', session.locale, spec.strings), {
       fill: 0x1e293b,
       border: 0x64748b,
-      textColor: palette.text,
+      textColor: '#f8fafc',
       fontFamily: font,
-      fontSize: '15px',
+      fontSize: '14px',
       onClick: () => {
         if (session.testMode) {
           this.scene.start('MenuScene');
@@ -136,6 +143,7 @@ export class ResultsScene extends Phaser.Scene {
       setGlobalTestHooks({
         getState: () => ({
           screen: 'results',
+          victory: isVictory,
           score: session.lastScore,
           bestScore: session.bestScore,
         }),

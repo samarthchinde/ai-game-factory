@@ -115,6 +115,62 @@ export async function runGameplayPolishAgent(input: {
     const ma = tunedParams.maxAttempts;
     if (input.difficulty === 'easy') tunedParams.maxAttempts = Math.max(4, ma);
     if (input.difficulty === 'hard') tunedParams.maxAttempts = Math.min(2, ma);
+  } else if (input.mechanic === 'platformer') {
+    tunedParams.difficulty = input.difficulty;
+    if (typeof tunedParams.seed !== 'number') {
+      const h = Array.from(input.title).reduce((acc, ch) => (acc * 33 + ch.charCodeAt(0)) >>> 0, 5381);
+      tunedParams.seed = h % 1_000_000;
+    }
+    if (tunedParams.checkpoints === undefined) {
+      tunedParams.checkpoints = true;
+    }
+    const promptText = input.prompt.toLowerCase();
+    if (tunedParams.combatEnabled === undefined) {
+      tunedParams.combatEnabled = /\b(fight|combat|attack|sword|battle|slash|defeat enemies)\b/.test(promptText);
+    }
+    if (tunedParams.enemyBehavior === undefined) {
+      tunedParams.enemyBehavior =
+        input.difficulty === 'hard' || tunedParams.combatEnabled ? 'mixed' : 'patrol';
+    }
+    const lives = typeof tunedParams.lives === 'number' ? tunedParams.lives : 3;
+    const enemies = typeof tunedParams.enemiesPerLevel === 'number' ? tunedParams.enemiesPerLevel : 2;
+    const spikes = typeof tunedParams.spikesPerLevel === 'number' ? tunedParams.spikesPerLevel : 2;
+    const grav = typeof tunedParams.gravity === 'number' ? tunedParams.gravity : 900;
+    const minJump = Math.ceil(Math.sqrt(2 * grav * 96));
+    if (typeof tunedParams.jumpForce !== 'number' || tunedParams.jumpForce < minJump) {
+      tunedParams.jumpForce = Math.min(720, minJump);
+    }
+    if (input.difficulty === 'easy') {
+      tunedParams.lives = Math.max(4, lives);
+      tunedParams.enemiesPerLevel = Math.min(2, enemies);
+      tunedParams.spikesPerLevel = Math.min(1, spikes);
+    } else if (input.difficulty === 'hard') {
+      tunedParams.lives = Math.min(3, lives);
+      tunedParams.enemiesPerLevel = Math.max(3, enemies);
+      tunedParams.spikesPerLevel = Math.max(3, spikes);
+      tunedParams.movingPlatforms = true;
+    }
+
+    if (Array.isArray(tunedParams.objectives)) {
+      const finalCoins = typeof tunedParams.coinsPerLevel === 'number' ? tunedParams.coinsPerLevel : 8;
+      const finalEnemies = typeof tunedParams.enemiesPerLevel === 'number' ? tunedParams.enemiesPerLevel : 3;
+      tunedParams.objectives = tunedParams.objectives
+        .filter((o): o is Record<string, unknown> => Boolean(o && typeof o === 'object'))
+        .map((o) => {
+          const objType = String(o.type ?? '');
+          let reqCount = typeof o.requiredCount === 'number' ? Math.max(1, Math.round(o.requiredCount)) : 1;
+          if (objType === 'collect_items') {
+            reqCount = Math.min(reqCount, finalCoins);
+          } else if (objType === 'collect_key_items') {
+            reqCount = Math.min(reqCount, 8);
+          } else if (objType === 'defeat_enemies') {
+            reqCount = Math.min(reqCount, finalEnemies);
+          } else if (objType === 'activate_checkpoint' || objType === 'reach_exit') {
+            reqCount = 1;
+          }
+          return { ...o, requiredCount: reqCount };
+        });
+    }
   }
 
   return {

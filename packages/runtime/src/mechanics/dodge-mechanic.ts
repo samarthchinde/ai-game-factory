@@ -57,7 +57,7 @@ export function createDodgeMechanic(): MechanicInstance {
       scene.add.text(24, 76, `❤️ ${state.lives}`, {
         fontFamily: font,
         fontSize: '15px',
-        color: palette.text,
+        color: '#f8fafc',
       }).setOrigin(0, 0.5),
       scene.add.text(width - 24, 76, `${scoreLabel}: ${state.score}`, {
         fontFamily: font,
@@ -68,7 +68,14 @@ export function createDodgeMechanic(): MechanicInstance {
     ]);
 
     for (const item of state.items) {
-      const texKey = item.kind === 'collectible' ? 'gf_asset_collectible-sprite' : 'gf_asset_obstacle-sprite';
+      const texKey =
+        item.kind === 'collectible'
+          ? scene.textures.exists('gf_asset_collectible')
+            ? 'gf_asset_collectible'
+            : 'gf_asset_collectible-sprite'
+          : scene.textures.exists('gf_asset_enemy')
+            ? 'gf_asset_enemy'
+            : 'gf_asset_obstacle-sprite';
       if (scene.textures.exists(texKey)) {
         container.add(scene.add.image(item.x, item.y, texKey).setDisplaySize(32, 32));
       } else {
@@ -76,8 +83,9 @@ export function createDodgeMechanic(): MechanicInstance {
       }
     }
 
-    if (scene.textures.exists('gf_asset_hero-sprite')) {
-      container.add(scene.add.image(state.playerX, 560, 'gf_asset_hero-sprite').setDisplaySize(44, 44));
+    const heroTex = scene.textures.exists('gf_asset_player') ? 'gf_asset_player' : 'gf_asset_hero-sprite';
+    if (scene.textures.exists(heroTex)) {
+      container.add(scene.add.image(state.playerX, 560, heroTex).setDisplaySize(44, 44));
     } else {
       container.add(
         scene.add.text(state.playerX, 560, spec.mechanic.params.playerEmoji, { fontSize: '36px' }).setOrigin(0.5),

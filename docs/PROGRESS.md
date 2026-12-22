@@ -1,5 +1,21 @@
 # Progress Log
 
+## Phase 2.6 — Final 2D Production Readiness & End-to-End QA (Done)
+- **What is done:**
+  - **Strict LLM Provider Configuration (`apps/server/src/job-runner.ts`, `packages/llm/src/errors.ts`):** Removed silent fallback to `MockProvider` when `LLM_PROVIDER=openai` has no `LLM_MAIN_URL`; added `LLM_NOT_CONFIGURED` error code and unit test coverage in `apps/server/src/app.test.ts`.
+  - **3-Viewport Playwright QA & Platformer Bot (`packages/qa/src/browser-gate.ts`, `packages/qa/src/bots/platformer.ts`):** Added `runPlatformerBot` (verifying movement, jump, pause/resume, and results transition), `.webp`/`.tmj` MIME types, and expanded `runBrowserSmokeGate` to test mobile portrait (`390x844`), mobile landscape (`844x390`), and desktop (`1280x720`).
+  - **Self-Contained ZIP Exports (`packages/adapters/src/index.ts`):** Fixed `exportGame()` to include `manifest.json` and recursively package `assets/` alongside root build files so exported `web`/`itch.io` ZIPs run standalone with zero 404s.
+  - **Documentation (`README.md`, `docs/PROGRESS.md`):** Documented the 12-stage pipeline, 5-agent flow, verified vs optional asset adapters, and 3-viewport Playwright QA.
+- **How to test:**
+  - `npm run build && npm run typecheck && npm run lint && npm test` — all 17 test files (107 tests) pass with 0 errors.
+  - Live Unsloth (`http://localhost:8888/v1`, `unsloth/Qwen3.5-4B-GGUF`) + Playwright 3-viewport QA + standalone unzipped ZIP verification passed for 3 distinct 2D games:
+    1. `Jungle Slime Hunter` (`platformer`, `cartoon`) — 28.2s, 8/8 QA gates, 0 console/page errors across `1280x720`, `390x844`, `844x390`.
+    2. `Neon Void Weave` (`dodge`, `futuristic`) — 26.1s, 8/8 QA gates, 0 console/page errors across all 3 viewports.
+    3. `Ocean Trivia Dive` (`quiz`, `cartoon`) — 44.2s, 8/8 QA gates, 0 console/page errors across all 3 viewports.
+- **Adapter & Hardware Status:**
+  - **Verified & Active:** Local Unsloth (`unsloth/Qwen3.5-4B-GGUF`), Kenney (`New Platformer Pack (1.1)`, 433 CC0 PNGs), Tiled (`.tmj`), Pixelorama (spritesheet + JSON), Procedural SVG/WebAudio fallbacks.
+  - **Optional / Not Installed:** ComfyUI (`http://127.0.0.1:8188`, not running/installed locally).
+
 ## feat/16-ui-product-polish (Done)
 - **What is done:**
   - **Modular CSS Design System (`apps/web/src/styles/`):** Split monolithic CSS into `tokens.css`, `base.css`, `layout.css`, `components.css`, and `pages.css` with Dark/Light/System theme switching, Comfortable/Compact density, Reduced Motion support, WCAG AA contrast, and zero external CDN dependencies. Added SVG favicon (`public/favicon.svg`) and `site.webmanifest`.

@@ -97,10 +97,21 @@ export class MockProvider implements LLMProvider {
                     : mechanic === 'race'
                       ? 'Turbo Drift Highway'
                       : `Mock ${mechanic.toUpperCase()} Game`;
+        const inferredArtStyle =
+          lower.includes('neon') || lower.includes('cyber') || lower.includes('futuristic') || lower.includes('space')
+            ? 'futuristic'
+            : lower.includes('zombie') || lower.includes('pixel') || lower.includes('retro') || lower.includes('apocalyp')
+              ? 'pixel'
+              : lower.includes('fantasy') || lower.includes('crystal') || lower.includes('temple') || lower.includes('jungle')
+                ? 'fantasy'
+                : lower.includes('minimal') || lower.includes('zen')
+                  ? 'minimalist'
+                  : 'cartoon';
         payload = {
           title,
           gameType: detected.gameType,
           mechanic,
+          artStyle: inferredArtStyle,
           audience: 'students and casual players',
           locales,
           difficulty: 'medium',
@@ -325,6 +336,73 @@ export class MockProvider implements LLMProvider {
           problems: ['Could include a few harder bonus questions'],
           suggestions: ['Add more regional landmarks in the next version'],
         };
+        break;
+      }
+      case 'audio_animation': {
+        const conceptMatch = userText.match(/Concept:\s*"([^\n"]+)"/i);
+        const lowerAudio = (conceptMatch?.[1] ?? userText).toLowerCase();
+        const isUnderwater = lowerAudio.includes('underwater') || lowerAudio.includes('ocean') || lowerAudio.includes('peaceful');
+        payload = isUnderwater
+          ? {
+              audio: {
+                preset: 'calm',
+                musicGenre: 'ambient',
+                sfxVolume: 0.65,
+                musicVolume: 0.25,
+                mood: 'calm',
+                intensity: 'low',
+                tempoBpm: 76,
+                ambientSoundscape: 'underwater',
+                sfxStyle: 'soft_sine',
+                pitchShift: 0.85,
+                eventCues: {
+                  jump: 'bubble_rise',
+                  collect: 'pearl_chime',
+                  hurt: 'deep_thud',
+                  victory: 'ocean_swell',
+                  gameOver: 'fade_echo',
+                },
+              },
+              animation: {
+                intensity: 'subtle',
+                idleStyle: 'gentle_float',
+                moveStyle: 'glide',
+                jumpSquash: 0.06,
+                collectFeedback: 'gentle_ripple',
+                enemyMotion: 'smooth_glide',
+                transitionStyle: 'fade',
+              },
+            }
+          : {
+              audio: {
+                preset: 'arcade',
+                musicGenre: 'arcade',
+                sfxVolume: 0.8,
+                musicVolume: 0.32,
+                mood: 'energetic',
+                intensity: 'high',
+                tempoBpm: 142,
+                ambientSoundscape: 'arcade',
+                sfxStyle: 'synth_pulse',
+                pitchShift: 1.15,
+                eventCues: {
+                  jump: 'boost_up',
+                  collect: 'energy_ping',
+                  hurt: 'shield_zap',
+                  victory: 'fanfare_synth',
+                  gameOver: 'power_down',
+                },
+              },
+              animation: {
+                intensity: 'juicy',
+                idleStyle: 'alert_pulse',
+                moveStyle: 'snappy_dash',
+                jumpSquash: 0.14,
+                collectFeedback: 'neon_flash',
+                enemyMotion: 'erratic_dart',
+                transitionStyle: 'flash',
+              },
+            };
         break;
       }
     }

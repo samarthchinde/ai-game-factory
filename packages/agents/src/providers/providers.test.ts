@@ -1,4 +1,6 @@
+import { LLMRouter, MockProvider } from '@ai-game-factory/llm';
 import { describe, expect, it } from 'vitest';
+import { runAudioAndAnimationAgent } from '../specialists/audio-animation-agent.js';
 import { validateAssetBatch, validateAssetEntry } from './asset-validator.js';
 import {
   generateGameAssetsWithFallback,
@@ -91,6 +93,54 @@ describe('V2 asset providers', () => {
     expect(fluxStatus.reachable).toBe(false);
     expect(fluxStatus.fallbackActive).toBe(true);
     expect(fluxStatus.error).toContain('IMAGE_API_URL');
+  });
+
+  it('generates prompt-aware audio/animation specs via LLM and falls back safely on invalid output', async () => {
+    const router = new LLMRouter({ main: new MockProvider() });
+
+    const underwater = await runAudioAndAnimationAgent({
+      mechanic: 'dodge',
+      tone: 'calm',
+      audioEnabled: true,
+      title: 'Pearl Diver',
+      prompt: 'Peaceful underwater exploration collecting glowing pearls',
+      artStyle: 'cartoon',
+      router,
+    });
+    expect(underwater.usedFallback).toBe(false);
+    expect(underwater.preset).toBe('calm');
+    expect(underwater.design?.ambientSoundscape).toBe('underwater');
+    expect(underwater.animationDesign?.idleStyle).toBe('gentle_float');
+
+    const cyberpunk = await runAudioAndAnimationAgent({
+      mechanic: 'platformer',
+      tone: 'intense',
+      audioEnabled: true,
+      title: 'Neon Escaper',
+      prompt: 'Fast-paced neon cyberpunk survival robot escaping drones',
+      artStyle: 'futuristic',
+      router,
+    });
+    expect(cyberpunk.usedFallback).toBe(false);
+    expect(cyberpunk.preset).toBe('arcade');
+    expect(cyberpunk.design?.tempoBpm).toBeGreaterThan(underwater.design!.tempoBpm);
+    expect(cyberpunk.animationDesign?.moveStyle).toBe('snappy_dash');
+
+    // Invalid LLM output triggers safe deterministic fallback
+    const failingRouter = new LLMRouter({ main: new MockProvider({ failFirstN: 5 }) });
+    const fallbackOut = await runAudioAndAnimationAgent({
+      mechanic: 'platformer',
+      tone: 'energetic',
+      audioEnabled: true,
+      title: 'Fallback Run',
+      prompt: 'Neon city',
+      artStyle: 'futuristic',
+      router: failingRouter,
+    });
+    expect(fallbackOut.usedFallback).toBe(true);
+    expect(fallbackOut.preset).toBe('arcade');
+    expect(fallbackOut.design?.ambientSoundscape).toBe('cyber_city');
+    expect(fallbackOut.assets).toHaveLength(2);
   });
 });
 

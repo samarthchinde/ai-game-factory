@@ -32,6 +32,7 @@ const MECHANICS: Array<{ id: string; label: string; desc: string }> = [
 ];
 
 const ART_STYLES: Array<{ id: string; label: string; colors: [string, string, string] }> = [
+  { id: 'auto', label: 'Auto (AI)', colors: ['#0f172a', '#f59e0b', '#38bdf8'] },
   { id: 'cartoon', label: 'Cartoon', colors: ['#1e1b4b', '#f97316', '#facc15'] },
   { id: 'pixel', label: 'Pixel Art', colors: ['#090d16', '#22c55e', '#eab308'] },
   { id: 'minimalist', label: 'Minimal', colors: ['#f8fafc', '#0f172a', '#0284c7'] },

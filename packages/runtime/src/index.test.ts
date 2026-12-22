@@ -14,6 +14,7 @@ import {
   advanceGuessItem,
   advanceQuizQuestion,
   answerQuizQuestion,
+  applyTiledMapToPlatformerState,
   calculateScore,
   clearDrawStrokes,
   clearMismatchedSelection,
@@ -292,10 +293,70 @@ describe('@ai-game-factory/runtime pure core', () => {
 
     // Spike obstacle damage
     expect(pState.spikes.length).toBe(2);
+    const livesBeforeSpike = pState.lives;
+    pState.invulnTimer = 0;
+    pState.vy = 0;
     pState.playerX = pState.spikes[0]!.x;
     pState.playerY = pState.spikes[0]!.y;
     const spikeEv = stepPlatformer(pState, { move: 0, jump: false }, 0.016);
     expect(spikeEv.hurt).toBe(true);
-    expect(pState.lives).toBe(2);
+    expect(pState.lives).toBe(livesBeforeSpike - 1);
+  });
+
+  it('applies Tiled .tmj tile layers, collisions, and object spawns to platformer state', () => {
+    const pState = createPlatformerState({
+      playerColor: '#38bdf8',
+      enemyColor: '#ef4444',
+      platformColor: '#334155',
+      gravity: 900,
+      jumpForce: 390,
+      moveSpeed: 220,
+      lives: 3,
+      levels: 2,
+      coinsPerLevel: 4,
+      enemiesPerLevel: 1,
+      spikesPerLevel: 1,
+      movingPlatforms: false,
+    });
+    const res = applyTiledMapToPlatformerState(
+      pState,
+      {
+        width: 5,
+        height: 4,
+        tilewidth: 32,
+        tileheight: 32,
+        layers: [
+          {
+            name: 'Decor',
+            type: 'tilelayer',
+            data: [0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          },
+          {
+            name: 'GroundCollision',
+            type: 'tilelayer',
+            properties: [{ name: 'collision', value: true }],
+            data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1],
+          },
+          {
+            name: 'Entities',
+            type: 'objectgroup',
+            objects: [
+              { name: 'player_spawn', x: 16, y: 80 },
+              { name: 'goal', x: 144, y: 80 },
+              { name: 'coin', x: 48, y: 48 },
+              { name: 'enemy', x: 96, y: 80 },
+            ],
+          },
+        ],
+      },
+      800,
+      450,
+    );
+    expect(res.applied).toBe(true);
+    expect(res.tiles.length).toBeGreaterThanOrEqual(8);
+    expect(pState.platforms).toHaveLength(2);
+    expect(pState.coins).toHaveLength(1);
+    expect(pState.enemies).toHaveLength(1);
+    expect(pState.playerX).toBe(80);
   });
 });

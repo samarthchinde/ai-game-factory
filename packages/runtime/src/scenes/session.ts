@@ -15,6 +15,7 @@ export interface RuntimeSession {
   input: InputBus;
   platform: PlatformAdapter;
   lastScore: number;
+  lastCompleted?: boolean;
   bestScore: number;
   testMode: boolean;
 }

@@ -97,6 +97,7 @@ export function startGame(options: StartGameOptions): { destroy(): void } {
       storage.isMuted(),
       spec.audio.sfxVolume ?? 0.75,
       spec.audio.music?.volume ?? 0.25,
+      spec.audio.design,
     ),
     input: new InputBus(),
     platform,

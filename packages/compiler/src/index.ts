@@ -18,6 +18,7 @@ export const DEFAULT_MAX_BYTES = 6 * 1024 * 1024;
 export interface CompileOptions {
   outDir: string;
   runtimeDist?: string;
+  assetsDir?: string;
   analyticsUrl?: string;
   platform?: string;
   versionId?: string;
@@ -220,22 +221,58 @@ export async function compile(rawSpec: unknown, options: CompileOptions): Promis
     'runtime-config.json': Buffer.from(runtimeConfigStr, 'utf8'),
   };
 
-  // Write inline SVG, PNG, and WebP dataUri assets to assets/<id>.<ext> so they are inspectable static files
+  const assetsRoot = options.assetsDir
+    ? path.resolve(options.assetsDir)
+    : process.env.DATA_DIR
+      ? path.resolve(process.env.DATA_DIR, 'assets')
+      : undefined;
+
+  // Write inline dataUri assets or copy storageKey-referenced assets from DATA_DIR/assets
   for (const asset of spec.assets ?? []) {
-    if (!asset.dataUri) continue;
     const safeId = asset.id.replace(/[^a-zA-Z0-9_-]/g, '_');
-    if (asset.dataUri.startsWith('data:image/svg+xml;utf8,')) {
-      const svgText = decodeURIComponent(asset.dataUri.slice('data:image/svg+xml;utf8,'.length));
-      fileBuffers[`assets/${safeId}.svg`] = Buffer.from(svgText, 'utf8');
-    } else if (asset.dataUri.startsWith('data:image/png;base64,')) {
-      const b64 = asset.dataUri.slice('data:image/png;base64,'.length);
-      fileBuffers[`assets/${safeId}.png`] = Buffer.from(b64, 'base64');
-    } else if (asset.dataUri.startsWith('data:image/webp;base64,')) {
-      const b64 = asset.dataUri.slice('data:image/webp;base64,'.length);
-      fileBuffers[`assets/${safeId}.webp`] = Buffer.from(b64, 'base64');
-    } else if (asset.dataUri.startsWith('data:model/gltf-binary;base64,')) {
-      const b64 = asset.dataUri.slice('data:model/gltf-binary;base64,'.length);
-      fileBuffers[`assets/3d/${safeId}.glb`] = Buffer.from(b64, 'base64');
+    if (asset.dataUri) {
+      if (asset.dataUri.startsWith('data:image/svg+xml;utf8,')) {
+        const svgText = decodeURIComponent(asset.dataUri.slice('data:image/svg+xml;utf8,'.length));
+        fileBuffers[`assets/${safeId}.svg`] = Buffer.from(svgText, 'utf8');
+      } else if (asset.dataUri.startsWith('data:image/png;base64,')) {
+        const b64 = asset.dataUri.slice('data:image/png;base64,'.length);
+        fileBuffers[`assets/${safeId}.png`] = Buffer.from(b64, 'base64');
+      } else if (asset.dataUri.startsWith('data:image/webp;base64,')) {
+        const b64 = asset.dataUri.slice('data:image/webp;base64,'.length);
+        fileBuffers[`assets/${safeId}.webp`] = Buffer.from(b64, 'base64');
+      } else if (asset.dataUri.startsWith('data:model/gltf-binary;base64,')) {
+        const b64 = asset.dataUri.slice('data:model/gltf-binary;base64,'.length);
+        fileBuffers[`assets/3d/${safeId}.glb`] = Buffer.from(b64, 'base64');
+      }
+    } else if (asset.storageKey) {
+      if (!assetsRoot) {
+        throw new Error(`Asset "${asset.id}" references storageKey "${asset.storageKey}" but assetsDir is not configured`);
+      }
+      if (path.isAbsolute(asset.storageKey) || asset.storageKey.includes('..')) {
+        throw new Error(`Unsafe storageKey "${asset.storageKey}" for asset "${asset.id}"`);
+      }
+      const srcPath = path.resolve(assetsRoot, asset.storageKey);
+      if (!srcPath.startsWith(assetsRoot + path.sep)) {
+        throw new Error(`Path traversal detected in storageKey "${asset.storageKey}"`);
+      }
+      if (!fs.existsSync(srcPath) || !fs.statSync(srcPath).isFile()) {
+        throw new Error(`Missing stored asset file for "${asset.id}" at "${asset.storageKey}"`);
+      }
+      const buf = fs.readFileSync(srcPath);
+      if (buf.byteLength === 0) {
+        throw new Error(`Stored asset "${asset.id}" at "${asset.storageKey}" is empty`);
+      }
+      if (asset.sha256 && sha256(buf) !== asset.sha256) {
+        throw new Error(`SHA-256 mismatch for stored asset "${asset.id}"`);
+      }
+      const ext = path.extname(srcPath) || (asset.format ? `.${asset.format}` : '');
+      const destRel =
+        asset.path && !asset.path.includes('..') && !path.isAbsolute(asset.path)
+          ? asset.path.replace(/\\/g, '/')
+          : asset.format === 'glb' || asset.format === 'gltf'
+            ? `assets/3d/${safeId}${ext}`
+            : `assets/${safeId}${ext}`;
+      fileBuffers[destRel] = buf;
     }
   }
 

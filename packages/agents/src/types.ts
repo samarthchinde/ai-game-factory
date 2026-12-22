@@ -23,7 +23,7 @@ export interface GenerationOptions {
   title?: string;
   mechanic?: MechanicType | 'auto';
   gameType?: GameType | 'auto';
-  artStyle?: ArtStyle;
+  artStyle?: ArtStyle | 'auto';
   difficulty?: 'easy' | 'medium' | 'hard';
   locales?: string[];
   audience?: string;
